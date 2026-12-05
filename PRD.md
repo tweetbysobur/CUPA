@@ -1,0 +1,835 @@
+# CUPA
+
+## Product Requirements Document
+
+| | |
+|---|---|
+| Version | 1.1 |
+| Status | Draft for review |
+| Last updated | 5 December 2026 |
+| Source | CUPA PRD draft v1.0 (5 December 2026) |
+
+---
+
+## 1. Product Definition
+
+CUPA is an **Autonomous Security & Intelligence Agent**. It helps users protect digital assets through continuous monitoring, threat detection, risk investigation, and controlled security operations.
+
+CUPA analyses wallet activity, investigates suspicious tokens, evaluates smart contract risks, identifies dangerous permissions, and assesses transaction safety. Users interact with CUPA through natural language to investigate security concerns, monitor portfolios, understand risks, and initiate authorised protective actions.
+
+CUPA combines blockchain intelligence, market data, deterministic security analysis, and language-model reasoning. Deterministic checks produce the security evidence. Language-model reasoning orchestrates tools and explains results. Reasoning never replaces the checks.
+
+### 1.1 Meaning of "autonomous"
+
+Autonomy in CUPA covers investigation, monitoring, classification, alerting, reporting, and the preparation of protective actions. Autonomy does not cover signing or executing anything that changes user assets or permissions. Those steps always require explicit wallet-owner authorisation (see section 7.8 and section 10).
+
+### 1.2 Vision
+
+Make advanced digital asset security accessible through a system that understands threats, investigates risks, and helps users make safer decisions.
+
+### 1.3 Mission
+
+Give individuals a reliable security system that continuously evaluates wallet exposure, identifies suspicious activity, and supports informed security decisions.
+
+### 1.4 Product principles
+
+1. Security findings are evidence-based and explainable.
+2. Users retain control over transactions and wallet permissions.
+3. Language-model reasoning does not replace deterministic security checks.
+4. Missing or unavailable data is never presented as proof of safety.
+5. Every action has a clear status and an auditable outcome.
+6. The product communicates uncertainty honestly.
+7. CUPA never collects or exposes private keys or seed phrases.
+8. The product never shows data it cannot back. Unfinished capabilities are removed or marked as unavailable, never simulated.
+
+---
+
+## 2. Terminology
+
+These terms are used consistently throughout this document and must be used consistently in the product.
+
+| Term | Meaning |
+|---|---|
+| Confirmed finding | A condition verified by a completed check, with evidence, source, and timestamp. |
+| Potential risk | A condition suggested by indirect, partial, or heuristic evidence that has not been confirmed. |
+| Unavailable check | A check that could not be completed or is not supported for this asset or network. It is neither a finding nor evidence of safety. |
+| Deterministic check | A rule-based check that returns the same result for the same input data. |
+| Language-model reasoning | Interpretation, orchestration, and explanation performed by a language model. It is the only place AI terminology applies. |
+| Protected action | Any action that changes user assets or permissions (see section 7.8). |
+| Investigation | A recorded run of checks against a wallet, token, contract, or transaction. |
+| Incident | A security event raised by monitoring or by an investigation, with severity and evidence. |
+
+---
+
+## 3. Problem Statement
+
+Digital asset users interact with wallets, tokens, decentralised applications, and smart contracts across several networks. The risks are hard to evaluate consistently:
+
+- Malicious or impersonated tokens.
+- Unsafe smart contracts.
+- Hidden token restrictions.
+- Unlimited or outdated approvals.
+- Wallet-draining permissions.
+- Suspicious transactions.
+- Low-liquidity assets.
+- Unsafe trade parameters.
+- Fragmented security information.
+- Delayed awareness of suspicious wallet activity.
+
+Users need one system that investigates these risks, explains the evidence, monitors relevant activity, and helps them take controlled protective action.
+
+---
+
+## 4. Target Users
+
+**Primary users**
+
+- Individual digital asset holders.
+- Active token traders.
+- DeFi users.
+- Users managing multiple wallets.
+- Users who interact with unfamiliar tokens and contracts.
+- Users who need ongoing visibility into wallet security.
+
+**Secondary users**
+
+- Web3 developers.
+- Security-conscious communities.
+- Advanced users managing several blockchain accounts.
+
+**User needs**
+
+- Understand wallet security.
+- Investigate tokens and contracts.
+- Identify risky permissions.
+- Assess transactions before signing.
+- Monitor wallet activity and receive relevant alerts.
+- Ask security questions in natural language.
+- Review evidence.
+- Approve or reject protective actions.
+
+---
+
+## 5. Goals and Non-Goals
+
+### 5.1 Goals
+
+1. Support wallet intelligence across selected EVM networks and Solana.
+2. Provide wallet and portfolio visibility.
+3. Assess token and contract risks.
+4. Identify risky approvals and permissions.
+5. Evaluate transaction risks before execution.
+6. Monitor supported wallet activity.
+7. Provide a natural-language security investigator.
+8. Prepare protective actions for explicit user approval.
+9. Notify users about relevant security events.
+10. Maintain an auditable record of investigations and actions.
+
+### 5.2 Non-goals for the initial release
+
+- Custody user assets.
+- Request or store seed phrases or private keys.
+- Sign transactions without the wallet owner's explicit approval.
+- Guarantee that a token, contract, or transaction is safe.
+- Replace professional smart contract audits.
+- Support every blockchain from the first release.
+- Execute trades autonomously without user authorisation.
+- Treat market data as a substitute for security verification.
+
+---
+
+## 6. Supported Networks
+
+**Initial EVM networks**
+
+- Ethereum
+- Base
+- BNB Smart Chain
+- Arbitrum
+- Polygon
+
+**Initial Solana network**
+
+- Solana Mainnet
+
+EVM and Solana are the only ecosystems in scope for the initial release.
+
+For each network, the following must be defined and documented before the network is offered to users:
+
+- Chain identifier.
+- Native currency.
+- RPC or data-provider configuration.
+- Token and contract data availability.
+- Wallet activity retrieval method.
+- Transaction simulation availability.
+- Approval or delegate inspection method.
+- Supported security checks.
+- Known coverage limitations.
+
+A network must not be marked as fully supported until its core read and security capabilities have been tested. Coverage differences between networks must be visible to the user.
+
+---
+
+## 7. Core Product Modules
+
+CUPA has nine modules. Section 12 maps each module to its functional requirements.
+
+### 7.1 Wallet Intelligence
+
+**Purpose:** Give users a clear view of wallet assets, activity, and security exposure.
+
+**Requirements**
+
+- Connect supported wallets through established wallet connection standards.
+- Allow users to add public wallet addresses for read-only monitoring.
+- Support multiple wallets and supported networks.
+- Retrieve token and native asset balances.
+- Display portfolio valuation where reliable pricing data is available.
+- Show relevant transaction history.
+- Identify asset concentration and notable portfolio changes.
+- Link wallet findings to relevant security investigations.
+- Distinguish unavailable data from zero balances or confirmed absence of activity.
+
+### 7.2 Portfolio Intelligence
+
+**Purpose:** Help users understand the composition and changes in their holdings.
+
+**Requirements**
+
+- Display total portfolio value where pricing coverage permits.
+- Group assets by wallet and network.
+- Show token balances and available market values.
+- Display allocation and concentration.
+- Highlight significant balance changes.
+- Identify assets with missing, stale, or unreliable pricing.
+- Link portfolio assets to token investigations.
+
+Portfolio valuation is informational. It must not be presented as a security verdict.
+
+### 7.3 Token and Contract Intelligence
+
+**Purpose:** Investigate token and contract characteristics before users interact with them.
+
+**Requirements**
+
+- Accept a token or contract address and a network.
+- Validate address format and network compatibility.
+- Retrieve available token metadata.
+- Retrieve market and liquidity information where supported.
+- Evaluate trading activity and liquidity conditions.
+- Inspect holder concentration when reliable data is available.
+- Identify verified or unverified source status where supported.
+- Inspect ownership and privileged roles where supported.
+- Detect minting, pausing, blacklist, transfer restriction, or upgradeability capabilities where technically applicable.
+- Identify proxy contracts and implementation details where supported.
+- For Solana assets, inspect mint authority, freeze authority, delegates, token program, and relevant token extensions.
+- Present evidence, severity, confidence, data source, and timestamp for each finding.
+- Classify every result as a confirmed finding, a potential risk, or an unavailable check.
+
+### 7.4 Approval Guardian
+
+**Purpose:** Help users identify and manage risky wallet permissions.
+
+**EVM requirements**
+
+- Retrieve token allowances for supported assets and spenders.
+- Identify unlimited or unusually large allowances.
+- Identify approvals associated with flagged contracts where evidence exists.
+- Explain the asset, spender, allowance, and potential exposure.
+- Prepare approval revocation transactions.
+- Require wallet-owner approval and signing.
+- Verify the resulting on-chain state after execution.
+
+**Solana requirements**
+
+- Inspect relevant token delegates and authorities.
+- Identify permissions that may allow another account to move or control tokens.
+- Explain the scope of the permission.
+- Prepare supported revocation or authority-change instructions.
+- Require wallet-owner approval and signing.
+- Verify the resulting state.
+
+CUPA must not claim that all permissions have been inspected when network or indexer coverage is incomplete.
+
+### 7.5 Safe Trade Engine
+
+**Purpose:** Help users assess trade conditions and transaction risks before signing.
+
+**Requirements**
+
+- Inspect the token and relevant contract.
+- Evaluate available liquidity and trading activity.
+- Estimate price impact where supported.
+- Evaluate slippage settings.
+- Identify suspicious or restrictive token behaviour where detectable.
+- Simulate transactions where a reliable simulation service is available.
+- Present a pre-trade risk report.
+- Explain important warnings in plain language.
+- Require explicit user approval through the connected wallet.
+- Track and verify submitted transactions.
+
+CUPA must not describe a trade as safe or guaranteed. It reports the checks performed, the findings, and the remaining uncertainty.
+
+### 7.6 Wallet Guardian
+
+**Purpose:** Monitor supported wallets for relevant security events.
+
+**Requirements**
+
+- Monitor supported wallet addresses.
+- Detect relevant inbound and outbound transactions.
+- Identify interactions with flagged contracts where evidence is available.
+- Detect notable asset movements and portfolio changes.
+- Identify suspicious approval or permission changes where supported.
+- Generate incidents with severity and evidence.
+- Maintain incident history.
+- Notify users according to alert preferences.
+
+Monitoring may use provider subscriptions, indexed data, or scheduled polling. The interface must disclose monitoring coverage and delays.
+
+### 7.7 AI Security Investigator
+
+**Purpose:** Let users investigate security questions through natural language. This is the module that uses language-model reasoning.
+
+**Example requests**
+
+- "Check whether this token has suspicious contract permissions."
+- "Why is this wallet marked high risk?"
+- "Show me approvals that I should review."
+- "Investigate this transaction."
+- "Explain the risks before I trade this token."
+- "Summarise the security events affecting my wallet."
+
+**Requirements**
+
+- Interpret the user's request.
+- Identify the relevant network, wallet, token, contract, or transaction.
+- Select from approved investigation tools only.
+- Retrieve structured data from trusted integrations.
+- Coordinate deterministic security checks.
+- Interpret findings without inventing evidence.
+- Distinguish confirmed findings, potential risks, and unavailable checks.
+- Explain reasoning and supporting evidence.
+- Ask for missing information when necessary.
+- Require explicit approval before protected actions.
+- Report action status and verification results.
+- Maintain relevant conversation context without storing secrets.
+
+The investigator coordinates tools and explains results. It must not override security rules, assign the final risk score, or bypass wallet authorisation requirements.
+
+### 7.8 Autonomous Response Engine
+
+**Purpose:** Automate investigation and preparation while preserving user control over sensitive actions.
+
+**Permitted automated activities**
+
+- Wallet monitoring.
+- Scheduled or event-triggered scans.
+- Security investigations.
+- Risk classification.
+- Alert generation.
+- Report generation.
+- Recommendations.
+- Preparation of unsigned protective transactions.
+
+**Protected actions (explicit wallet-owner authorisation required)**
+
+- Revoking approvals.
+- Changing token or account permissions.
+- Transferring assets.
+- Executing trades.
+- Interacting with contracts in ways that change state.
+- Any other transaction that affects user assets or permissions.
+
+**Required action flow**
+
+1. Detect or receive a security event.
+2. Investigate the event.
+3. Determine severity and supporting evidence.
+4. Recommend an appropriate response.
+5. Prepare transaction or action details where supported.
+6. Present the action, network, target, parameters, and expected effect.
+7. Obtain explicit approval through the user's wallet.
+8. Track execution.
+9. Verify the resulting on-chain state.
+10. Record the outcome in the activity history.
+
+The system must prevent duplicate or conflicting actions where possible. No step after step 6 may proceed without the approval in step 7.
+
+### 7.9 Threat Centre and Notifications
+
+**Purpose:** Give users one place to review security events.
+
+**Requirements**
+
+- Display active and resolved incidents.
+- Group incidents by severity and affected wallet.
+- Show the event, evidence, detection time, and status.
+- Provide recommended next steps.
+- Link incidents to relevant investigations.
+- Support in-app notifications.
+- Support email and Telegram notifications where configured.
+- Allow users to configure alert preferences.
+- Avoid repeated alerts for the same unresolved event unless its status changes materially.
+
+---
+
+## 8. Risk Assessment Framework
+
+### 8.1 Risk score
+
+CUPA uses a security risk score from 0 to 100. A higher score indicates higher assessed risk. The score must be explainable and based on documented signals.
+
+| Category | Score range | Meaning |
+|---|---|---|
+| Critical | 80 to 100 | Severe indicators requiring immediate attention |
+| High | 60 to 79 | Significant risk indicators |
+| Medium | 35 to 59 | Relevant concerns requiring review |
+| Low | 1 to 34 | Limited risk indicators detected |
+| Informational | 0 | No risk indicators identified by completed checks |
+
+These ranges are provisional. They must be calibrated through testing before they are treated as production thresholds.
+
+### 8.2 Scoring requirements
+
+- Use deterministic rules for measurable security signals.
+- Document the contribution of each signal.
+- Avoid double-counting correlated signals.
+- Account for severity, confidence, and evidence quality.
+- Distinguish missing data from a negative finding.
+- Display completed and unavailable checks.
+- Record scoring version and assessment timestamp.
+- Test scores against labelled scenarios.
+- Do not allow a language model to invent or arbitrarily assign the final score.
+
+A score of zero must not imply a guarantee of safety. It means only that completed checks identified no risk indicators. The interface must show the unavailable checks beside it.
+
+### 8.3 Finding classification
+
+Every item shown to a user belongs to exactly one class.
+
+| Class | Requirements to display |
+|---|---|
+| Confirmed finding | Evidence, severity, confidence, source, timestamp |
+| Potential risk | The indirect evidence, the reason it is unconfirmed, source, timestamp |
+| Unavailable check | The check name, the reason it is unavailable, and what that means for the assessment |
+
+An unavailable check is never counted as a negative result.
+
+---
+
+## 9. Data Sources and Integrations
+
+All integrations below are planned or potential. None is committed until it passes the evaluation in section 9.3. The product must not claim coverage that has not been validated.
+
+### 9.1 CoinGecko
+
+CoinGecko is a market and blockchain intelligence provider. It is not the sole source for security verification.
+
+**Planned uses**
+
+- Token and asset metadata.
+- Market prices and valuation.
+- Market capitalisation and trading volume.
+- Historical market information.
+- Supported on-chain token and market data.
+- Supported trade and OHLCV information.
+- WebSocket streams where available and permitted by the account plan.
+
+**Integration requirements**
+
+- Use the owner's Analyst plan credentials.
+- Keep API keys on the server.
+- Store credentials in environment variables or a secrets manager.
+- Never expose API keys in frontend code or client responses.
+- Implement rate-limit handling, retries, caching, and request logging.
+- Validate endpoint availability, network coverage, and plan permissions before implementation.
+- Track source and retrieval timestamps.
+- Do not use CoinGecko as the sole source for security verification.
+
+Documentation: https://docs.coingecko.com/
+
+### 9.2 Blockchain data providers
+
+RPC and indexing providers supply blockchain state and wallet activity.
+
+- Support network-specific provider configuration.
+- Use a provider abstraction so services can be replaced.
+- Handle rate limits and provider outages.
+- Validate returned chain identifiers and addresses.
+- Record data freshness and retrieval errors.
+
+### 9.3 Security data providers
+
+Potential integrations:
+
+- GoPlus, for supported token and contract security signals.
+- Slither, for static analysis of supported Solidity source code.
+- Tenderly, for supported transaction simulation and debugging.
+
+Each integration must be evaluated for coverage, accuracy, terms, reliability, and cost before adoption. External security signals are evidence inputs, not unquestionable verdicts. A provider outage or an unsupported asset produces an unavailable check.
+
+### 9.4 Wallet connectivity
+
+Potential integrations:
+
+- WalletConnect, for supported EVM wallets.
+- Solana Wallet Adapter, for supported Solana wallets.
+
+Wallet connections follow least-privilege principles. Public address monitoring must remain possible without requesting transaction permissions.
+
+### 9.5 Notifications
+
+Potential integrations: an email provider, the Telegram Bot API, and an in-app notification service. Notification credentials remain server-side.
+
+---
+
+## 10. Security, Privacy, and Authorisation
+
+### 10.1 Key principles
+
+- CUPA never requests seed phrases.
+- CUPA never requests private keys.
+- Secrets do not appear in logs.
+- API keys remain server-side.
+- User data access follows least privilege.
+- Protected actions require explicit user approval.
+- Transaction details are displayed before signing.
+- All security-sensitive actions are auditable.
+
+### 10.2 Transaction authorisation
+
+CUPA may prepare unsigned transactions. The connected wallet remains responsible for signing.
+
+Before a user signs, CUPA must display:
+
+- Network.
+- Target contract or recipient.
+- Function or action.
+- Token and amount, where applicable.
+- Approval amount, where applicable.
+- Estimated fees, where available.
+- Relevant security warnings.
+- Expected effect.
+- Known limitations.
+
+### 10.3 Privacy
+
+- Collect only data required for product functionality.
+- Explain what wallet data is monitored.
+- Allow users to disconnect wallets.
+- Provide clear notification preferences.
+- Define retention rules for investigation and activity records.
+- Protect account and integration credentials.
+- Avoid sending secrets or unnecessary personal data to model providers.
+
+### 10.4 Audit trail
+
+Record:
+
+- Investigation requests.
+- Data sources consulted.
+- Security findings.
+- Risk assessment version.
+- Recommendations.
+- User approval or rejection.
+- Transaction identifiers.
+- Execution status.
+- Verification results.
+- Relevant errors.
+
+---
+
+## 11. User Experience and Navigation
+
+### 11.1 Primary navigation
+
+1. Overview
+2. Wallets
+3. Portfolio
+4. Security Scanner
+5. Transactions
+6. Approvals
+7. AI Investigator
+8. Threat Centre
+9. Settings
+
+Navigation may change after information architecture and usability validation.
+
+### 11.2 Overview dashboard
+
+- Overall CUPA security risk score.
+- Connected wallets.
+- Portfolio value, where available.
+- Active security alerts.
+- Recent wallet activity.
+- Risk distribution.
+- Recent investigations.
+- Pending user actions.
+- Monitoring status and data freshness.
+
+Urgent incidents and pending approvals must be easy to identify.
+
+### 11.3 Investigation experience
+
+Every investigation shows:
+
+- The user request or investigation trigger.
+- The relevant wallet, token, contract, transaction, or network.
+- Checks performed.
+- Findings and evidence, classified per section 8.3.
+- Risk category and score, where applicable.
+- Data sources and timestamps.
+- Checks that could not be completed.
+- Recommended next steps.
+- Any action requiring user approval.
+
+### 11.4 Empty, loading, and error states
+
+Major views provide clear states for:
+
+- No wallet connected.
+- No assets found.
+- No alerts.
+- Scanning in progress.
+- Partial data.
+- Provider unavailable.
+- Unsupported network.
+- Invalid address.
+- Failed transaction.
+- Pending transaction.
+- Successful transaction.
+- Incomplete verification.
+
+The interface must never display fabricated sample results as live security findings.
+
+---
+
+## 12. Functional Requirements
+
+Priority definitions: **Must** is required for the initial usable release. **Should** is important but may follow the first release. **Could** is a valuable future capability.
+
+| ID | Requirement | Priority | Module |
+|---|---|---|---|
+| FR-001 | Connect supported EVM wallets | Must | 7.1 |
+| FR-002 | Connect supported Solana wallets | Must | 7.1 |
+| FR-003 | Add public addresses for read-only monitoring | Must | 7.1 |
+| FR-004 | Retrieve supported wallet balances | Must | 7.1 |
+| FR-005 | Display portfolio information | Must | 7.2 |
+| FR-006 | Investigate token and contract risks | Must | 7.3 |
+| FR-007 | Inspect EVM token approvals | Must | 7.4 |
+| FR-008 | Inspect supported Solana delegates and authorities | Must | 7.4 |
+| FR-009 | Prepare approval revocation actions | Must | 7.4, 7.8 |
+| FR-010 | Require wallet-owner signing for protected actions | Must | 7.8 |
+| FR-011 | Assess transaction risks before signing | Must | 7.5 |
+| FR-012 | Provide natural-language security investigations | Must | 7.7 |
+| FR-013 | Monitor supported wallet activity continuously | Should | 7.6 |
+| FR-014 | Provide in-app security notifications | Must | 7.9 |
+| FR-015 | Support email and Telegram notifications | Should | 7.9 |
+| FR-016 | Maintain investigation and action history | Must | 7.7, 7.8, 10.4 |
+| FR-017 | Provide explainable risk assessments | Must | 8 |
+| FR-018 | Support transaction simulation where available | Should | 7.5 |
+| FR-019 | Provide portfolio concentration insights | Should | 7.2 |
+| FR-020 | Support additional networks through an extensible design | Could | 6, 13 |
+
+Module 7.6 (Wallet Guardian) maps to FR-013. Module 7.9 also depends on incidents, which are raised by FR-013 and by investigations (FR-006, FR-012). See open decision D-13.
+
+---
+
+## 13. Non-Functional Requirements
+
+**Reliability**
+
+- Handle unavailable data providers gracefully.
+- Avoid presenting stale data as current.
+- Retry transient provider failures safely.
+- Preserve investigation records when external services fail.
+- Prevent duplicate execution attempts where possible.
+
+**Performance**
+
+- Keep common dashboard interactions responsive.
+- Run long investigations asynchronously where appropriate.
+- Show progress for scans and investigations.
+- Cache suitable market and metadata responses.
+- Apply timeouts to external provider requests.
+
+Specific performance targets will be defined during architecture and implementation planning.
+
+**Scalability and extensibility**
+
+- Separate network-specific data access from product logic.
+- Use modular provider adapters.
+- Support additional chains without rewriting core modules.
+- Separate monitoring jobs from interactive API requests.
+- Design for background processing and event-driven workflows.
+
+**Observability**
+
+- Structured application logs.
+- Error tracking.
+- Provider health monitoring.
+- Investigation traces.
+- Transaction status monitoring.
+- Usage and cost tracking for external APIs and model providers.
+
+---
+
+## 14. Initial Release Scope
+
+The first release prioritises a coherent security workflow over broad but incomplete coverage.
+
+**Initial capabilities**
+
+1. Wallet connection and read-only wallet monitoring.
+2. Basic portfolio and asset visibility.
+3. Token and contract investigation.
+4. EVM approval inspection.
+5. Supported Solana authority and delegate inspection.
+6. Explainable security findings and risk assessments.
+7. Natural-language security investigation.
+8. Preparation of user-authorised protective actions.
+9. In-app alerts and investigation history.
+10. Secure integration with CoinGecko and selected blockchain data providers.
+
+**Readiness gate.** A capability is ready only when:
+
+- Its supported networks are documented.
+- Its data sources are identified.
+- Its limitations are visible.
+- Its security behaviour is tested.
+- Its error states are implemented.
+- Its user-facing claims match actual functionality.
+- Protected actions follow the authorisation requirements.
+
+---
+
+## 15. Success Metrics
+
+- Wallets successfully connected.
+- Supported wallet scans completed.
+- Token and contract investigations completed.
+- Risky approvals identified.
+- Percentage of findings with traceable evidence.
+- Investigation completion rate.
+- Alert delivery success rate.
+- False-positive rate on labelled security test cases.
+- False-negative rate on labelled security test cases.
+- Transaction simulation success rate, where supported.
+- Percentage of protected actions with complete authorisation and verification records.
+- User retention and repeat investigation activity.
+
+Security quality metrics take priority over raw scan volume. Targets are not set in this version.
+
+---
+
+## 16. Risks and Dependencies
+
+| Risk or dependency | Potential impact | Mitigation |
+|---|---|---|
+| Incomplete chain data coverage | Inaccurate or partial assessments | Document coverage and expose unavailable checks |
+| RPC or indexing provider outages | Delayed scans and monitoring | Provider abstraction, retries, and health checks |
+| False-positive security findings | Loss of user trust | Evidence-based rules and labelled testing |
+| False-negative security findings | User exposure to threats | Layered checks and explicit uncertainty |
+| Unsupported model claims | Misleading investigations | Structured tools, deterministic checks, and evidence validation |
+| API rate limits or plan restrictions | Interrupted data retrieval | Caching, backoff, usage monitoring, and plan validation |
+| Unsafe transaction preparation | Asset or permission loss | Transaction previews, wallet signing, simulation, and verification |
+| Network-specific behaviour | Incorrect security assumptions | Chain-specific adapters and tests |
+
+---
+
+## 17. Assumptions
+
+These assumptions were made while consolidating the draft. Each one needs confirmation.
+
+- **A-1.** "Read-only wallet monitoring" in the release scope means watch-only addresses (FR-003) with balance, activity, and approval inspection. It does not require continuous event monitoring, which is FR-013 (Should).
+- **A-2.** The CoinGecko Analyst plan is held by the product owner. Its endpoint and chain coverage is not yet verified (D-3).
+- **A-3.** The module name "AI Security Investigator" and the navigation label "AI Investigator" are retained from the approved draft. The term "AI" is used only for this module, because it is the only module that uses language-model reasoning.
+- **A-4.** The nine navigation items are provisional and map to modules as follows: Wallets (7.1), Portfolio (7.2), Security Scanner (7.3), Transactions (7.5), Approvals (7.4), AI Investigator (7.7), Threat Centre (7.9). Overview and Settings are cross-cutting. Wallet Guardian (7.6) and the Autonomous Response Engine (7.8) surface through the Overview, Threat Centre, and Approvals.
+- **A-5.** The repository contains no `AGENTS.md` at the time of writing. The draft lists it as a supporting document (section 20).
+- **A-6.** Solana revocation or authority-change actions are limited to what the chosen wallet adapter and program support. Scope is undefined until D-6 is resolved.
+
+---
+
+## 18. Open Decisions
+
+None of these may become an implementation assumption until resolved and recorded here.
+
+**Carried over from the draft**
+
+| ID | Decision |
+|---|---|
+| D-1 | Which EVM and Solana wallet providers are supported first? |
+| D-2 | Which RPC and indexing providers are used for each network? |
+| D-3 | Which CoinGecko endpoints are available under the current Analyst plan, and for which chains? |
+| D-4 | Which model provider and model power the investigator initially? |
+| D-5 | Which model tasks require tool calling, structured output, or background execution? |
+| D-6 | Which security checks are implemented internally and which use external providers? |
+| D-7 | Which email provider is used? |
+| D-8 | Is Telegram included in the initial release? |
+| D-9 | What account authentication method is used? |
+| D-10 | What data retention and deletion policies apply? |
+| D-11 | Which transaction simulation provider is used? |
+| D-12 | Which capabilities are release blockers? |
+
+**Raised while consolidating the draft**
+
+| ID | Decision |
+|---|---|
+| D-13 | Priority conflict. In-app notifications (FR-014) are Must and the release scope lists monitoring, while continuous monitoring (FR-013) is Should. Is continuous monitoring in the initial release, or do initial alerts come only from investigations and scans? |
+| D-14 | Is the full Safe Trade Engine in the initial release? The release scope contains no trade preparation, but FR-011 (Must) requires pre-signing transaction risk assessment. Define the boundary. |
+| D-15 | Does the initial release include any asset-transfer or contract-interaction actions beyond approval and permission revocation? |
+| D-16 | What is the minimum Solana action scope (revocation, authority change, none)? |
+| D-17 | Are users required to hold an account to use read-only features, or only for monitoring, history, and notifications? |
+| D-18 | What monitoring latency and coverage disclosure is acceptable for the initial release? |
+| D-19 | Who owns calibration of the risk thresholds, and what labelled scenario set is used? |
+| D-20 | What are the target values for the success metrics in section 15? |
+
+---
+
+## 19. Acceptance Criteria
+
+The initial release is ready for controlled use when:
+
+- Users can connect supported wallets without sharing private keys or seed phrases.
+- Users can add public wallet addresses for read-only monitoring.
+- Supported wallet balances and portfolio information display with clear data freshness.
+- Users can investigate supported tokens and contracts.
+- Security findings include evidence and source information.
+- Findings are classified as confirmed findings, potential risks, or unavailable checks.
+- Missing checks are clearly identified.
+- Supported EVM approvals can be inspected.
+- Supported Solana permissions can be inspected.
+- Protective transactions are prepared for user review.
+- The wallet owner explicitly signs every protected transaction.
+- Transaction outcomes are tracked and verified where possible.
+- Natural-language investigations use approved tools and return evidence-based results.
+- The final risk score is produced by deterministic rules and not by a language model.
+- Users can review alerts and investigation history.
+- Critical errors and provider failures do not produce misleading success states.
+
+---
+
+## 20. Documentation Ownership
+
+This PRD defines what CUPA is intended to do and why. It is the product requirements source of truth. Supporting documents must stay consistent with it, and changes to product scope or behaviour must be reflected here.
+
+Planned supporting documents (none created yet):
+
+- `AGENTS.md`: instructions for coding agents and repository workflow.
+- `ARCHITECTURE.md`: system components, boundaries, and data flows.
+- `SECURITY_MODEL.md`: threat model, trust boundaries, permissions, and safeguards.
+- `AGENT_SPECIFICATION.md`: investigator behaviour, tools, policies, and action lifecycle.
+- `API_INTEGRATION.md`: external APIs, endpoints, credentials, and provider coverage.
+- `DATABASE_SCHEMA.md`: data entities, relationships, and retention.
+- `ROADMAP.md`: delivery phases and priorities.
+- `TESTING_STRATEGY.md`: unit, integration, security, and end-to-end testing.
+
+---
+
+## 21. Change Log
+
+| Version | Date | Changes |
+|---|---|---|
+| 1.0 | 5 December 2026 | Initial product requirements draft |
+| 1.1 | 5 December 2026 | Consolidated draft into this document. Added terminology and finding classification, a definition of autonomy, a module to requirement mapping, assumptions, and open decisions D-13 to D-20. Removed generic AI wording from the product definition. Fixed the malformed FR-020 row. No approved product decision changed. |
