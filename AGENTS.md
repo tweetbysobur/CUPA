@@ -31,6 +31,8 @@ Do not invent product decisions. Keep unresolved decisions visible and ask for c
 - Any protected action prepared by CUPA must remain unsigned and require the wallet owner's explicit approval and signing.
 - Do not describe a prepared action as executed.
 - Do not imply that a transaction is safe merely because available checks found no issue.
+- Prepare only the protected actions that PRD.md approves. Approval revocation is approved (FR-009). Solana action scope, asset transfers, other contract interactions, and whether CUPA constructs trade transactions are open decisions (D-14, D-15, D-16). Do not implement them until resolved.
+- Watch-only addresses support reading, investigation, and monitoring. Do not prepare protected actions for them without a connected wallet that the owner controls.
 
 ## 4. Supported ecosystems
 
@@ -50,7 +52,9 @@ An unavailable check must never be represented as a clean result or counted as a
 
 A zero risk score must not hide unavailable checks. Clearly disclose which checks could not run.
 
-Risk scores must be deterministic, explainable, and based on documented evidence and rules. Do not let a language model invent, guess, or arbitrarily assign a risk score. Follow the scoring method and category thresholds in PRD.md. Do not change thresholds without an approved product decision and documented calibration.
+Risk scores must be deterministic, explainable, and based on documented evidence and rules. Do not let a language model invent, guess, or arbitrarily assign a risk score. Follow the scoring method and category thresholds in PRD.md. The thresholds are provisional until calibrated (PRD.md section 8.1, D-19). Do not treat them as production thresholds and do not change them without an approved product decision and documented calibration.
+
+Record the scoring version and assessment timestamp with every assessment. Show evidence, severity, confidence, source, and timestamp for each finding. Show completed and unavailable checks beside every score.
 
 ## 6. AI and language-model use
 
@@ -67,7 +71,7 @@ Do not use a language model as the source of truth for:
 
 Validate factual claims against trusted data sources and deterministic application logic. Clearly distinguish model-generated explanations from verified findings.
 
-Keep model providers configurable where practical. Do not hard-code secrets or provider credentials.
+Keep model providers configurable where practical. The initial model provider is an open decision (D-4). Do not hard-code secrets or provider credentials. Do not send secrets or unnecessary personal data to model providers.
 
 ## 7. Integrations and external providers
 
@@ -81,7 +85,7 @@ If a provider cannot perform a required check, report the check as unavailable. 
 
 ## 8. Engineering conventions
 
-Follow the existing repository architecture unless an approved technical decision says otherwise.
+Follow the existing repository architecture unless an approved technical decision says otherwise. The repository has no application architecture yet. Until ARCHITECTURE.md is approved, propose structure and library choices and wait for approval before adding them.
 
 Preferred stack and conventions:
 
@@ -108,6 +112,8 @@ Do not rewrite working architecture or replace libraries without explaining the 
 - Handle provider failures, stale data, partial results, and network outages explicitly.
 - Never treat a timeout or failed request as evidence that a wallet, token, contract, or transaction is safe.
 - Do not expose internal stack traces or secrets to users.
+- The authentication method and account model are open decisions (D-9, D-17). Do not choose them without approval.
+- Keep an audit trail of investigation requests, data sources consulted, findings, risk assessment version, recommendations, user approval or rejection, transaction identifiers, execution status, verification results, and relevant errors (PRD.md section 10.4).
 
 ## 10. Monitoring and notifications
 
@@ -119,17 +125,25 @@ Deduplicate repeated incidents and alerts according to the approved requirements
 
 Do not claim continuous or real-time monitoring unless the implementation and provider capabilities support that claim.
 
+Monitoring latency, advanced monitoring capabilities, and alert thresholds are open decisions (D-18, D-22, D-23). Do not implement or promise them until resolved.
+
 ## 11. Transaction and simulation analysis
 
 CUPA may analyse transaction or trade details and prepare a pre-signing risk report within the approved scope.
 
 Simulation is conditional on supported provider availability. If simulation cannot run, display it as unavailable and explain the limitation.
 
+A simulation result is evidence of simulated behaviour only. It does not guarantee the outcome of the real transaction.
+
+How a transaction reaches CUPA for analysis, and whether a network without a simulation provider is blocked or shows simulation as unavailable, are open decisions (D-21, D-24).
+
 CUPA must not sign, submit, or execute the transaction or trade. The user signs through their own wallet.
 
 ## 12. User experience and product language
 
 Use clear, precise language. Avoid overstating security, certainty, coverage, or autonomy.
+
+Use AI terminology only for functionality that uses a language model, such as the AI Security Investigator. Do not describe CUPA or deterministic checks as AI-powered.
 
 Prefer:
 
@@ -162,7 +176,7 @@ Never claim tests passed unless they were actually run and passed.
 ## 14. Documentation and change control
 
 - Keep PRD.md as the product source of truth.
-- Put architecture, API contracts, data models, threat models, integration details, and implementation decisions in appropriate supporting documents.
+- Put architecture, API contracts, data models, threat models, integration details, and implementation decisions in the supporting documents listed in PRD.md section 20.
 - Update documentation when implementation changes affect documented behavior.
 - Do not silently alter approved product requirements.
 - Do not resolve open decisions by assumption.

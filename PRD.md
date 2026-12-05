@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Version | 1.2 |
+| Version | 1.2.1 |
 | Status | Draft for review |
 | Last updated | 5 December 2026 |
 | Source | CUPA PRD draft v1.0, consolidated as v1.1 (5 December 2026) |
@@ -802,7 +802,7 @@ These assumptions were made while consolidating the draft. Each one needs confir
 - **A-2.** The CoinGecko Analyst plan is held by the product owner. Its endpoint and chain coverage is not yet verified (D-3).
 - **A-3.** The module name "AI Security Investigator" and the navigation label "AI Investigator" are retained from the approved draft. The term "AI" is used only for this module, because it is the only module that uses language-model reasoning.
 - **A-4.** The nine navigation items are provisional and map to modules as follows: Wallets (7.1), Portfolio (7.2), Security Scanner (7.3), Transactions (7.5), Approvals (7.4), AI Investigator (7.7), Threat Centre (7.9). Overview and Settings are cross-cutting. Wallet Guardian (7.6) and the Autonomous Response Engine (7.8) surface through the Overview, Threat Centre, and Approvals.
-- **A-5.** The repository contains no `AGENTS.md` at the time of writing. The draft lists it as a supporting document (section 20).
+- **A-5.** `AGENTS.md` exists in the repository root and governs how coding agents work. It must stay consistent with this PRD. Its technology preferences (Next.js, Node.js with Express.js, JavaScript, PostgreSQL with Prisma) are engineering conventions, not product requirements, and are recorded in `AGENTS.md`.
 - **A-6.** Solana revocation or authority-change actions are limited to what the chosen wallet adapter and program support. Scope is undefined until D-6 is resolved.
 - **A-7.** Basic monitoring covers every supported network, subject to the per-network coverage documented under section 6. A network with no monitoring method yet is shown as unmonitored, not as quiet.
 - **A-8.** Transaction and trade risk analysis applies to transactions the user brings to CUPA or that reach CUPA through a mechanism to be decided (D-21). It does not imply that CUPA constructs the transaction.
@@ -888,7 +888,7 @@ The initial release is ready for controlled use when:
 
 This PRD defines what CUPA is intended to do and why. It is the product requirements source of truth. Supporting documents must stay consistent with it, and changes to product scope or behaviour must be reflected here.
 
-Planned supporting documents (none created yet):
+Supporting documents. `AGENTS.md` exists. The others are planned and not yet created:
 
 - `AGENTS.md`: instructions for coding agents and repository workflow.
 - `ARCHITECTURE.md`: system components, boundaries, and data flows.
@@ -908,3 +908,4 @@ Planned supporting documents (none created yet):
 | 1.0 | 5 December 2026 | Initial product requirements draft |
 | 1.1 | 5 December 2026 | Consolidated draft into this document. Added terminology and finding classification, a definition of autonomy, a module to requirement mapping, assumptions, and open decisions D-13 to D-20. Removed generic AI wording from the product definition. Fixed the malformed FR-020 row. No approved product decision changed. |
 | 1.2 | 5 December 2026 | Included basic continuous wallet monitoring, monitoring alerts, and in-app notifications in the initial release (FR-013 raised to Must). Included transaction and trade risk analysis with a pre-signing risk report, and simulation where a supported provider makes it possible (FR-018 raised to Must as a conditional requirement). Added the explicit rule that CUPA never signs, submits, or executes transactions (FR-021). Added FR-022 and FR-023. Updated modules 7.1, 7.5, 7.6, 7.7, 7.8, 7.9, release scope, non-goals, dependencies, risks, assumptions, and acceptance criteria. Resolved D-13 and rewrote D-14. Added D-21 to D-24. Risk scoring methodology unchanged. |
+| 1.2.1 | 5 December 2026 | Editorial. Recorded that `AGENTS.md` now exists (A-5, section 20). No product requirement or decision changed. |
