@@ -625,7 +625,7 @@ Sensitive routes never rely on frontend restrictions. Error responses never expo
 
 ## 16. Background job security
 
-Background jobs run monitoring, scans, investigations and notifications. `ARCHITECTURE.md` proposes a PostgreSQL-backed queue. Redis remains a later scaling option, not an initial requirement.
+Background jobs run monitoring, scans, investigations and notifications. The approved first-release direction is a PostgreSQL-backed queue (`ARCHITECTURE.md` 14), with the operational requirements listed there. It is not yet implemented. Redis remains a future scaling option, not a first-release requirement.
 
 - Validate job payloads.
 - Restrict job types.

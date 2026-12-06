@@ -4,9 +4,9 @@
 
 | | |
 |---|---|
-| Version | 1.2.1 |
+| Version | 1.2.2 |
 | Status | Draft for review |
-| Last updated | 5 December 2026 |
+| Last updated | 6 December 2026 |
 | Source | CUPA PRD draft v1.0, consolidated as v1.1 (5 December 2026) |
 
 ---
@@ -510,7 +510,9 @@ Wallet connections follow least-privilege principles. Public address monitoring 
 
 ### 9.5 Notifications
 
-Potential integrations: an email provider, the Telegram Bot API, and an in-app notification service. Notification credentials remain server-side.
+In-app notifications are an internal CUPA service and part of the initial release (section 14). They do not depend on an external provider.
+
+Potential external integrations: an email provider (D-7) and the Telegram Bot API (D-8). Notification credentials remain server-side.
 
 ---
 
@@ -803,7 +805,7 @@ These assumptions were made while consolidating the draft. Each one needs confir
 - **A-3.** The module name "AI Security Investigator" and the navigation label "AI Investigator" are retained from the approved draft. The term "AI" is used only for this module, because it is the only module that uses language-model reasoning.
 - **A-4.** The nine navigation items are provisional and map to modules as follows: Wallets (7.1), Portfolio (7.2), Security Scanner (7.3), Transactions (7.5), Approvals (7.4), AI Investigator (7.7), Threat Centre (7.9). Overview and Settings are cross-cutting. Wallet Guardian (7.6) and the Autonomous Response Engine (7.8) surface through the Overview, Threat Centre, and Approvals.
 - **A-5.** `AGENTS.md` exists in the repository root and governs how coding agents work. It must stay consistent with this PRD. Its technology preferences (Next.js, Node.js with Express.js, JavaScript, PostgreSQL with Prisma) are engineering conventions, not product requirements, and are recorded in `AGENTS.md`.
-- **A-6.** Solana revocation or authority-change actions are limited to what the chosen wallet adapter and program support. Scope is undefined until D-6 is resolved.
+- **A-6.** Solana revocation or authority-change actions are limited to what the chosen wallet adapter and program support. Scope is undefined until D-16 is resolved.
 - **A-7.** Basic monitoring covers every supported network, subject to the per-network coverage documented under section 6. A network with no monitoring method yet is shown as unmonitored, not as quiet.
 - **A-8.** Transaction and trade risk analysis applies to transactions the user brings to CUPA or that reach CUPA through a mechanism to be decided (D-21). It does not imply that CUPA constructs the transaction.
 
@@ -909,3 +911,4 @@ Supporting documents. `AGENTS.md` exists. The others are planned and not yet cre
 | 1.1 | 5 December 2026 | Consolidated draft into this document. Added terminology and finding classification, a definition of autonomy, a module to requirement mapping, assumptions, and open decisions D-13 to D-20. Removed generic AI wording from the product definition. Fixed the malformed FR-020 row. No approved product decision changed. |
 | 1.2 | 5 December 2026 | Included basic continuous wallet monitoring, monitoring alerts, and in-app notifications in the initial release (FR-013 raised to Must). Included transaction and trade risk analysis with a pre-signing risk report, and simulation where a supported provider makes it possible (FR-018 raised to Must as a conditional requirement). Added the explicit rule that CUPA never signs, submits, or executes transactions (FR-021). Added FR-022 and FR-023. Updated modules 7.1, 7.5, 7.6, 7.7, 7.8, 7.9, release scope, non-goals, dependencies, risks, assumptions, and acceptance criteria. Resolved D-13 and rewrote D-14. Added D-21 to D-24. Risk scoring methodology unchanged. |
 | 1.2.1 | 5 December 2026 | Editorial. Recorded that `AGENTS.md` now exists (A-5, section 20). No product requirement or decision changed. |
+| 1.2.2 | 6 December 2026 | Editorial. Corrected the decision reference in assumption A-6 from D-6 to D-16. Clarified in section 9.5 that in-app notifications are an internal service already in the initial release, and that email and Telegram remain potential external integrations (D-7, D-8). D-16, D-7 and D-8 remain open. No product requirement or decision changed. |

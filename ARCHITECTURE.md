@@ -399,7 +399,7 @@ Enforced by the architecture:
 | Database | Managed PostgreSQL |
 | Queue | Durable queue with retries and deduplication |
 
-**Proposed:** a PostgreSQL-backed queue, so the first release needs no second datastore. A Redis-backed queue is the alternative if throughput requires it. Not chosen until approved.
+**First-release direction:** a PostgreSQL-backed queue, so the first release needs no second datastore. It is approved by the product owner as the direction, not yet implemented. It must provide durable job storage, retry and failure handling, job deduplication, controlled concurrency, visibility into pending and failed jobs, and recovery after worker restarts. Redis remains a future scaling option, not a first-release requirement.
 
 Hosting provider: not decided.
 

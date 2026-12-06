@@ -1,0 +1,672 @@
+# CUPA API Integration
+
+## 1. Document Control
+
+| Field | Value |
+|---|---|
+| Document | API Integration |
+| Product | CUPA |
+| Version | 0.1 |
+| Status | Draft for review |
+| Last updated | 2026-12-06 |
+| Related documents | PRD.md (v1.2.2), AGENTS.md, ARCHITECTURE.md, SECURITY_MODEL.md, AGENT_SPECIFICATION.md |
+| Purpose | Define how CUPA communicates with external services and infrastructure, and the integration contracts between CUPA and its providers. |
+
+This document states integration requirements and contracts. No integration described here is implemented, tested or verified. Every provider named here is a candidate until it passes the evaluation in PRD 9.3 and the related open decision is resolved.
+
+PRD.md remains the source of truth for product scope. Where this document and the PRD disagree, the PRD governs.
+
+## 2. Integration Principles
+
+Every external integration follows these rules.
+
+1. **Server-side communication.** All provider calls run in the API server or the worker. The frontend never calls a provider that needs a credential. Wallet connection libraries run in the browser but receive no CUPA credential and no signing authority over CUPA (section 5.10).
+2. **Credential isolation.** Provider credentials live in environment variables or an approved secrets manager (SECURITY_MODEL.md 12.1). They never reach frontend bundles, client responses, logs, error messages, documentation or screenshots.
+3. **Least privilege.** Each adapter holds only the credential and scope its provider requires. No integration holds transaction-submission or signing capability on behalf of a user.
+4. **Validation in both directions.** CUPA validates every outbound request before sending and every inbound response before use. Provider responses are untrusted until validated (SECURITY_MODEL.md 4.3, 4.4).
+5. **Provider independence.** Core services consume normalised records, never provider-specific responses (ARCHITECTURE.md 6). Replacing a provider changes an adapter, not product logic.
+6. **Explicit network coverage.** Support is recorded per provider, per network and per capability (section 7). Support for a network does not imply support for every capability on it.
+7. **Evidence traceability.** Every result keeps its source, retrieval time, network, target and coverage (section 11).
+8. **Failure transparency.** Failures, partial results and stale data are recorded and shown as such. They are never shown as success.
+9. **No false clean results.** A failed, timed-out, unsupported or partial retrieval produces an unavailable check or a partial result. It never produces an empty result or a no-issue outcome.
+10. **No unquestionable truth.** A provider verdict is an evidence input, not a final conclusion (PRD 9.3). CoinGecko is never CUPA's sole security source (PRD 9.1, AGENTS.md).
+
+## 3. Integration Architecture
+
+This section applies the structure in ARCHITECTURE.md sections 2, 6, 9 and 12. It adds no new component.
+
+```
+Product services (API server, worker jobs)
+ -> Internal integration interface (per capability)
+ -> Provider adapter (per provider, per ecosystem)
+ -> Response validation
+ -> Normalisation into canonical records (section 6)
+ -> Security Analysis Service / other consumers
+ -> PostgreSQL (check records, evidence, coverage)
+```
+
+### 3.1 Internal integration interfaces
+
+Each capability has one internal interface, such as balance retrieval, allowance inspection, token security signals or simulation. Services call the interface. The interface selects the configured adapter for the target network. Services never name a provider directly.
+
+### 3.2 Provider adapters
+
+- One adapter per provider. EVM and Solana adapters stay separate (SECURITY_MODEL.md 6.3, ARCHITECTURE.md 6).
+- An adapter owns authentication, request construction, timeouts, rate-limit handling and retries for its provider.
+- An adapter never applies EVM assumptions to Solana, or the reverse.
+
+### 3.3 Normalisation layer
+
+Adapters return canonical records (section 6). Every record carries `source`, `retrievedAt` and `coverage`, as in the normalised permission record in ARCHITECTURE.md 6.
+
+### 3.4 Response validation
+
+Validation runs before normalisation. It checks structure, types, chain identifiers, address and transaction identifier formats, and that the response matches the requested target and network. A response that fails validation is rejected and recorded as a provider error. It is never partially trusted.
+
+### 3.5 Evidence storage
+
+Normalised results and check records are stored in PostgreSQL in the entities ARCHITECTURE.md 11 lists (SecurityCheck, SecurityFinding, BalanceSnapshot, Approval, Transaction, Investigation). Raw provider responses are stored only where needed as evidence, subject to retention (D-10) and the logging restrictions in section 9.
+
+### 3.6 Error handling
+
+Errors are converted to canonical provider error records (section 6.9) at the adapter boundary. Downstream services receive a typed failure, never a thrown provider-specific error or an empty result.
+
+### 3.7 Logging and observability
+
+Per PRD 13 (Observability): structured logs, error tracking, provider health monitoring and usage and cost tracking for each provider. Logs never contain credentials, full authentication headers, seed phrases or private keys (section 9.5).
+
+## 4. Provider Registry
+
+Status values: **Proposed** (named in the PRD, not evaluated), **Under evaluation**, **Approved** (decision resolved), **Verified** (endpoints, coverage and contract confirmed against official documentation and the actual account). No provider is approved or verified today.
+
+| # | Category | Provider | Purpose | Dependent modules | Status | Decision |
+|---|---|---|---|---|---|---|
+| A1 | Market and on-chain intelligence | CoinGecko Analyst API | Token metadata, prices, valuation, market data, supported on-chain data | Portfolio Intelligence, Token and Contract Intelligence, Safe Trade Engine, AI Security Investigator | Proposed. The owner holds the plan. Endpoint and chain coverage are not verified (PRD A-2). | D-3 |
+| B1 | Blockchain connectivity | EVM RPC provider(s) | Chain state, balances, allowances, transactions, status | Wallet Intelligence, Approval Guardian, Wallet Guardian, Autonomous Response Engine | Proposed. Not named. | D-2 |
+| B2 | Blockchain connectivity | Solana RPC provider(s) | Account state, token accounts, authorities, delegates, transactions | Wallet Intelligence, Approval Guardian (read-only), Wallet Guardian | Proposed. Not named. | D-2 |
+| B3 | Blockchain connectivity | Indexing and blockchain data providers | Transaction history and activity where RPC alone is insufficient | Wallet Intelligence, Wallet Guardian | Proposed. Need per network not established. | D-2, D-18 |
+| C1 | Token and contract security | GoPlus Security | Supported token and contract security signals | Token and Contract Intelligence, Safe Trade Engine | Proposed | D-6 |
+| C2 | Token and contract security | Slither | Static analysis of supported Solidity source code | Token and Contract Intelligence | Proposed | D-6 |
+| D1 | Transaction simulation | Tenderly or another provider | Supported transaction simulation | Safe Trade Engine | Proposed | D-11, D-24 |
+| E1 | Wallet connectivity | WalletConnect | Connecting supported EVM wallets, requesting user signatures in the user's wallet | Wallet Intelligence, Autonomous Response Engine | Proposed | D-1 |
+| E2 | Wallet connectivity | Solana Wallet Adapter | Connecting supported Solana wallets | Wallet Intelligence | Proposed | D-1, D-16 |
+| F1 | Notifications | In-app notifications | Delivering incidents and alerts inside CUPA | Threat Centre and Notifications | Internal service, part of the initial release scope (PRD 14). No external provider. | D-23 |
+| F2 | Notifications | Email provider | Email alerts | Threat Centre and Notifications | Proposed. Not named. | D-7 |
+| F3 | Notifications | Telegram Bot API | Telegram alerts | Threat Centre and Notifications | Proposed. Inclusion is open. | D-8 |
+| G1 | AI model | Model provider | Powers the AI Security Investigator | AI Security Investigator | Proposed. Not named. Contract belongs in AGENT_SPECIFICATION.md. | D-4, D-5 |
+
+No other static-analysis or contract-security tool is proposed. One is added only through D-6 and the evaluation in PRD 9.3.
+
+No provider in this table is assumed mandatory for the first release. Release-blocking capabilities are open (D-12).
+
+Per-provider details (required data, expected response, networks, authentication, limitations, failure behaviour) are in section 5. Supported networks are listed as "not verified" for every provider, because no coverage has been confirmed.
+
+## 5. Provider-Specific Integration Contracts
+
+Every contract below is a requirement for the adapter, not a description of the provider's API. Exact endpoints, request fields, response schemas, authentication headers, rate limits and plan permissions are not stated, because none has been verified. Each is marked **requires verification** and is confirmed against official documentation and the actual account before implementation (section 15).
+
+Common rules for every contract:
+
+- **Retry.** Only for transient failures (timeouts, rate limits, 5xx-class outages). Bounded, with exponential backoff and jitter. Never for validation failures or authentication failures. Retries reuse the same idempotency key (section 8).
+- **Rate limits.** Respect provider signals. Apply per-provider budgets and concurrency limits (section 10).
+- **Timeouts.** Every request has a timeout (PRD 13). A timeout produces a provider error and, where a check depended on it, an unavailable check.
+- **Unavailability.** The dependent check is recorded as unavailable with a failure reason. Other valid results are kept (SECURITY_MODEL.md 12.3).
+
+### 5.1 CoinGecko Analyst API
+
+Documentation: https://docs.coingecko.com/
+
+| Item | Requirement |
+|---|---|
+| Responsibility | Token and asset metadata, market prices, valuation, market capitalisation and volume, historical market data, supported on-chain token and market data, supported trade and OHLCV data, WebSocket streams where the plan permits (PRD 9.1). Not a security verdict source. |
+| Request | Asset identifiers or contract address and network. Exact endpoints and identifier formats: requires verification. |
+| Response | Metadata, price, timestamp and the network the data refers to. Exact schema: requires verification. |
+| Validation | Returned asset and network match the request. Numeric fields are numbers and within plausible ranges. Price timestamps are present. |
+| Normalised output | Token record (6.4) and price observation with `source`, `retrievedAt`, freshness. |
+| Evidence | Source, endpoint category, retrieval time, data timestamp. |
+| Errors | Authentication failure, plan restriction, unsupported asset or network, rate limit, timeout, invalid response. |
+| Rate limits | Plan limits: requires verification against the owner's Analyst plan. |
+| Caching | Market and metadata responses may be cached (PRD 13). Cached values carry their original retrieval time and are never shown as current once stale. |
+| Unavailability | Valuation is shown as unavailable, not zero. Security checks never depend on CoinGecko alone. |
+| Authentication | Owner's Analyst plan key, server-side only. Header or parameter name: requires verification. |
+| Networks | Not verified (D-3). Plan coverage per endpoint and chain must be confirmed. |
+
+### 5.2 EVM RPC providers
+
+| Item | Requirement |
+|---|---|
+| Responsibility | Chain ID, native and token balances, allowance reads, transaction data and receipts, contract code presence, transaction status tracking. |
+| Request | Network, address or transaction hash, block reference where needed. Read calls only. No CUPA-held signing key. Provider and method support: requires verification. |
+| Validation | Returned chain ID matches the configured network. Address and hash formats valid. Block numbers and timestamps present. Response matches the requested target. |
+| Normalised output | Address (6.3), token (6.4), transaction (6.5), approval (6.6) records. |
+| Evidence | Provider, network, block reference, retrieval time. |
+| Errors | Chain ID mismatch, node out of sync, rate limit, timeout, malformed response, method not supported. |
+| Unavailability | Affected checks unavailable. Monitoring status for the wallet and network set to degraded or unavailable (SECURITY_MODEL.md 13.2). Never reported as "no activity". |
+| Authentication | Provider key or authenticated URL, server-side only. |
+| Networks | Target networks: Ethereum, Base, BNB Smart Chain, Arbitrum, Polygon (PRD 6). Provider coverage: not verified (D-2). |
+
+Transaction broadcast is outside this contract. The user's wallet submits any signed transaction. CUPA reads status afterwards (section 5.10, SECURITY_MODEL.md 9).
+
+### 5.3 Solana RPC providers
+
+| Item | Requirement |
+|---|---|
+| Responsibility | SOL and token balances, token accounts, token program and extensions, mint and freeze authority, delegates, transaction history and status. |
+| Request | Public key, mint or signature. Read calls only. Method support: requires verification. |
+| Validation | Public key format, account owner program, token program identity, signature format, commitment level recorded. |
+| Normalised output | Address, token, transaction and approval records (`kind`: `delegate` or `authority`). |
+| Evidence | Provider, slot or commitment reference, retrieval time. |
+| Errors | Invalid account, unsupported program, rate limit, timeout, malformed response. |
+| Unavailability | As 5.2. |
+| Authentication | Server-side only. |
+| Networks | Solana Mainnet (PRD 6). Provider coverage: not verified (D-2). |
+
+Delegate and authority inspection stays read-only. No Solana protective action is prepared until D-16 is resolved.
+
+### 5.4 Indexing and blockchain data providers
+
+| Item | Requirement |
+|---|---|
+| Responsibility | Transaction history, token transfers and wallet activity where RPC alone is not enough, and data for the monitoring baseline in PRD 7.6. |
+| Request | Address, network, time or block range, cursor. Requires verification. |
+| Validation | Network and address match. Pagination completeness tracked. Index lag recorded. |
+| Normalised output | Transaction records with coverage `complete` or `partial`. |
+| Evidence | Provider, index height or lag where available, retrieval time. |
+| Errors | Incomplete indexing, lag, pagination failure, rate limit, timeout. |
+| Unavailability | Incomplete history is marked partial. Gaps set monitoring to delayed or degraded. Never reported as "no events". |
+| Networks | Not verified. Whether indexing is needed per network, and whether monitoring uses subscriptions, indexed data or polling, is open (D-2, D-18). |
+
+### 5.5 GoPlus Security
+
+| Item | Requirement |
+|---|---|
+| Responsibility | Supported token and contract security signals (PRD 9.3). |
+| Request | Network and token or contract address. Endpoint and parameters: requires verification. |
+| Validation | Returned network and address match. Each signal is recognised by the adapter. Unrecognised signals are recorded, not interpreted. |
+| Normalised output | External security signal records attached to a check record (6.7). Mapping a signal to a finding is the Security Analysis Service's job, not the adapter's. |
+| Evidence | Provider, signal name, raw value, retrieval time. |
+| Errors | Unsupported network or token, missing data, rate limit, timeout, invalid response. |
+| Unavailability | Dependent check unavailable. A missing signal is never read as "no risk". |
+| Authentication | Requirement: requires verification. Server-side only. |
+| Networks | Not verified (D-6). |
+
+A GoPlus signal is an evidence input. It can support a confirmed finding or a potential risk only through a deterministic check rule.
+
+### 5.6 Slither
+
+| Item | Requirement |
+|---|---|
+| Responsibility | Static analysis of supported Solidity source code (PRD 9.3). |
+| Request | Verified Solidity source and compiler settings. How source is obtained: requires verification. |
+| Execution | Runs as a worker job in an isolated environment with timeouts and resource limits. Contract source is untrusted input. Whether Slither is used at all depends on D-6. Hosting and isolation method: requires verification (V-4). |
+| Validation | Tool version recorded. Output parsed against the expected report structure for that version. |
+| Normalised output | Static-analysis results attached to a check record. Detector output maps to potential risks unless a deterministic rule confirms the issue. |
+| Evidence | Tool version, detector, location, source hash, run time. |
+| Errors | Source unavailable or unverified, compilation failure, unsupported compiler, timeout. |
+| Unavailability | Unverified or uncompilable source produces an unavailable check, not a clean result. |
+| Networks | Applies to EVM contracts with verified Solidity source only. Not applicable to Solana programs. |
+
+### 5.7 Transaction simulation (Tenderly or alternative)
+
+| Item | Requirement |
+|---|---|
+| Responsibility | Simulating supported EVM transactions to estimate effects before signing (PRD 7.5, 9.3). |
+| Request | Network, sender, target, calldata, value, block reference. How transactions reach CUPA is open (D-21). Exact request: requires verification. |
+| Validation | Network matches. Simulated transaction matches the submitted one. Result status present. |
+| Normalised output | Simulation result record (6.8). |
+| Evidence | Provider, network, block reference, input hash, retrieval time. |
+| Errors | Unsupported network, simulation failure, timeout, rate limit, invalid response. |
+| Unavailability | Where no selected provider covers a network or transaction, simulation is an unavailable check (D-24 governs whether that blocks release). A simulation failure is never shown as "simulation passed". |
+| Interpretation | A simulation result is evidence of simulated behaviour only. It does not guarantee the outcome of the real transaction (PRD 7.5). |
+| Authentication | Server-side only. Requires verification. |
+| Networks | Not verified (D-11). |
+
+Simulation never sends a transaction to a live network. Safe Trade remains analysis-only while D-14 and D-21 are open. CUPA does not construct swap or trade transactions under this contract.
+
+### 5.8 WalletConnect
+
+| Item | Requirement |
+|---|---|
+| Responsibility | Connecting supported EVM wallets, establishing the connected address, and carrying a prepared unsigned revocation to the user's wallet for review and signing. |
+| Data sent | The prepared unsigned transaction, only after the protected-action preparation checks (SECURITY_MODEL.md 9.3). |
+| Data received | Connected address, chain, and the transaction hash if the user signs and the wallet submits. |
+| Validation | Connected address and chain match the wallet record. Returned hash is checked on-chain before any status update. |
+| Authority | The user's wallet signs and submits. CUPA never signs, submits or holds keys. CUPA never requests seed phrases or private keys. |
+| Authentication | Project identifier and whether it must be treated as a secret: requires verification (V-6). It is never a CUPA provider credential and grants no signing authority. |
+| Errors | User rejection, session expiry, chain mismatch, wallet unsupported. A rejection is recorded as the owner's decision. It is never retried automatically. |
+| Networks | Not verified (D-1). |
+
+Watch-only addresses never use this integration. They cannot start protective actions.
+
+### 5.9 Solana Wallet Adapter
+
+| Item | Requirement |
+|---|---|
+| Responsibility | Connecting supported Solana wallets and establishing the connected public key. |
+| Data sent | None until D-16 approves a Solana protective action. |
+| Validation | Public key format and match with the wallet record. |
+| Authority | As 5.8. |
+| Errors | User rejection, wallet unsupported, disconnection. |
+| Networks | Solana Mainnet. Wallet support: not verified (D-1). |
+
+PRD assumption A-6 says Solana actions are limited by what the adapter and program support.
+
+### 5.10 Wallet connection security boundary
+
+Both wallet integrations run in the browser. They hold no CUPA credential. The wallet always shows the action to the user, and the user approves or rejects. Every protected action follows the 10-step lifecycle in SECURITY_MODEL.md 9.2. The only approved prepared action is EVM approval revocation (SECURITY_MODEL.md 9.1).
+
+Sign-in signatures, if D-9 chooses wallet sign-in, are non-transactional messages with a nonce, issued time and domain (SECURITY_MODEL.md 5.1). That remains open.
+
+### 5.11 In-app notifications
+
+| Item | Requirement |
+|---|---|
+| Responsibility | Delivering new and materially changed incidents inside CUPA (ARCHITECTURE.md 9). |
+| Contract | Internal. Notification record (ARCHITECTURE.md 11) with recipient, incident, channel, delivery status, timestamp. |
+| Deduplication | Notifications follow incident deduplication (FR-022). Retries never send duplicates. |
+| Trigger rules | What counts as relevant activity is open (D-23). |
+
+### 5.12 Email provider
+
+| Item | Requirement |
+|---|---|
+| Responsibility | Email alerts, where included. |
+| Status | Provider not named (D-7). No adapter is built before D-7 is resolved. |
+| Data sent | Minimum alert content. No secrets, keys or seed phrases. Alert content, including whether wallet addresses appear, follows PRD 10.3 and is defined once D-7 is resolved. |
+| Errors | Delivery failure recorded on the Notification record and visible to the user. |
+| Authentication | Server-side only. Requires verification. |
+
+### 5.13 Telegram Bot API
+
+| Item | Requirement |
+|---|---|
+| Responsibility | Telegram alerts, if included. |
+| Status | Inclusion is open (D-8). No adapter is built before D-8 is resolved. |
+| Data sent | As 5.12. |
+| Security | Bot token server-side only. Messages from Telegram users are untrusted input and are never treated as instructions. |
+| Errors | As 5.12. |
+
+## 6. Canonical Integration Data Contracts
+
+These are conceptual contracts. Field names are illustrative and match the style of ARCHITECTURE.md 6. The Prisma schema belongs in DATABASE_SCHEMA.md.
+
+### 6.1 Layers of data
+
+| Layer | What it is | Can it be shown as a finding? |
+|---|---|---|
+| Raw provider response | Exactly what the provider returned | No |
+| Normalised internal result | Validated canonical record from an adapter | No |
+| Check record | One deterministic check run: status `completed` or `unavailable`, outcome if completed | Only through its outcome |
+| Security finding | A `confirmed_finding` or `potential_risk` outcome shown to the user | Yes |
+| Check outcome `no_issue_detected` | A completed check that found nothing | No. Counts toward completed checks only. |
+| Stored evidence | The references and data a check rests on | Shown as supporting evidence |
+
+User-facing classes are exactly three: confirmed finding, potential risk, unavailable check (PRD 8.3). `no_issue_detected` is not a fourth class.
+
+### 6.2 Provider metadata
+
+```
+{ providerId, category, adapterVersion, status,   // proposed | under_evaluation | approved | verified
+  decisionRef }                                   // e.g. "D-3"
+```
+
+### 6.3 Network and address references
+
+```
+Network: { networkId, ecosystem,                  // "evm" | "solana"
+           chainId,                               // EVM only
+           nativeCurrency, capabilities[] }       // see section 7
+Address: { networkId, ecosystem, address, accessType }  // "connected" | "watch_only"
+```
+
+Addresses are public addresses only.
+
+### 6.4 Token and contract information
+
+```
+{ networkId, address, symbol, name, decimals,
+  isContract, sourceVerified,
+  source, retrievedAt, coverage }
+```
+
+### 6.5 Transaction information
+
+```
+{ networkId, hash, from, to, value, status, blockRef, timestamp,
+  source, retrievedAt, coverage }
+```
+
+### 6.6 Approval information
+
+As ARCHITECTURE.md 6:
+
+```
+{ network, ecosystem, owner, asset, spender,
+  kind,                       // "allowance" | "delegate" | "authority"
+  amount, isUnlimited,
+  source, retrievedAt, coverage }
+```
+
+### 6.7 Security check result
+
+As ARCHITECTURE.md 7.1 and SECURITY_MODEL.md 7.5:
+
+```
+{ checkId, checkVersion, checkType, networkId, target,
+  status,                     // "completed" | "unavailable"
+  outcome,                    // completed only: "confirmed_finding" | "potential_risk" | "no_issue_detected"
+  evidenceRefs[], sources[], retrievedAt, freshness,
+  confidence, failureReason } // failureReason when unavailable
+```
+
+### 6.8 Simulation result
+
+```
+{ networkId, inputHash, provider, blockRef,
+  status,                     // "simulated" | "reverted" | "unavailable"
+  effects[], failureReason, retrievedAt }
+```
+
+A `reverted` simulation is a result. An `unavailable` simulation is an unavailable check.
+
+### 6.9 Provider error
+
+```
+{ providerId, networkId, operation,
+  errorType,                  // timeout | rate_limited | auth_failed | invalid_response
+                              // | unsupported_network | unsupported_asset | missing_data
+                              // | stale_data | partial_response | outage
+  retryable, attempt, occurredAt, safeMessage }
+```
+
+`safeMessage` contains no credential, header or raw secret.
+
+### 6.10 Evidence record
+
+```
+{ evidenceId, checkId, providerId, sourceType,    // provider | rpc | static_analysis | simulation | internal
+  networkId, target, retrievedAt, dataTimestamp, freshness,
+  contentRef, contentHash }
+```
+
+## 7. Network and Capability Coverage
+
+### 7.1 Coverage model
+
+Coverage is tracked as a matrix of provider × network × capability.
+
+```
+{ providerId, networkId, capability,              // e.g. balances, allowances, token_security,
+                                                  // simulation, history, monitoring
+  coverageStatus,                                 // supported | partial | unsupported | unverified
+  verifiedAt, lastSuccessAt, lastFailureAt, failureReason, notes }
+```
+
+The default status is `unverified`. A network is not marked fully supported until its core read and security capabilities are tested (PRD 6).
+
+### 7.2 Network identifiers
+
+EVM networks are identified by name and chain ID. The returned chain ID is checked on every call. Solana is identified by network name and cluster. Identifiers are defined per network before it is offered (PRD 6).
+
+### 7.3 Rules
+
+- Network support does not imply capability support.
+- `unsupported` and `unverified` capabilities produce unavailable checks, with the reason shown.
+- Provider outage marks capabilities temporarily unavailable and updates monitoring status (delayed, degraded or unavailable).
+- `partial` coverage is shown as partial. It is never rounded up to complete.
+- `lastSuccessAt` and data freshness are shown wherever data is presented.
+- Coverage differences between networks are visible to the user (PRD 6).
+
+## 8. Failure and Recovery Strategy
+
+| Condition | Handling | User-visible result |
+|---|---|---|
+| Timeout | Retry with backoff within limit | Unavailable check if retries are exhausted |
+| Rate limit | Back off, honour provider signals, defer to queue | Delayed result or unavailable check |
+| Authentication failure | No retry. Alert operators. | Unavailable check |
+| Invalid response | Reject. No retry unless the provider documents it as transient. | Unavailable check |
+| Provider outage | Retry with backoff. Mark provider health degraded. | Unavailable check. Monitoring degraded. |
+| Unsupported network or asset | No retry | Unavailable check with reason |
+| Missing data | Record which fields are missing | Unavailable check or partial result |
+| Stale data | Flag with age | Shown as stale, never as current (PRD 13) |
+| Partial response | Keep valid part, mark partial | Partial result. Missing part is unavailable. |
+| Conflicting results | Keep both with sources and timestamps. No silent preference (SECURITY_MODEL.md 4.3). | Potential risk or unavailable check, with the conflict explained |
+| Worker interruption | Job resumes from its checkpoint. Ownership revalidated inside the job (SECURITY_MODEL.md 16). | Delayed result. Never treated as completed. |
+
+### 8.1 Retry principles
+
+- Bounded attempts and exponential backoff with jitter. Exact values: requires decision during implementation planning (V-7).
+- Retries run through the job queue, not tight loops in request handlers.
+- A job that exhausts its retries is recorded as failed and stays visible. It is never marked completed (SECURITY_MODEL.md 16).
+- Each job and provider call carries an idempotency key built from operation, target, network and logical time window.
+
+### 8.2 Deduplication
+
+- Check records are unique per check, target, network and run.
+- Incidents use their deduplication key (FR-022, SECURITY_MODEL.md 13.1).
+- Notifications are sent once per incident change.
+- Protected actions are never created or prepared by a retry (SECURITY_MODEL.md 9.5).
+
+### 8.3 Visibility
+
+A failed check is stored with `status: unavailable` and a failure reason. A completed check with nothing found is stored with `status: completed` and `outcome: no_issue_detected`. The two are never merged.
+
+## 9. Security Requirements
+
+This section applies SECURITY_MODEL.md sections 4, 6, 12, 14 and 15 to integrations. It does not relax any of them.
+
+### 9.1 Secret management
+
+Credentials in environment variables or an approved secrets manager. Never committed. Rotatable without code changes. Each credential scoped to one provider.
+
+### 9.2 Server-side credential handling
+
+Only the API server and worker load credentials. Job payloads never contain secrets (SECURITY_MODEL.md 16).
+
+### 9.3 Request validation
+
+Targets, addresses, network IDs and parameters are validated before any provider call. User-supplied values are never placed into provider URLs or queries without validation and encoding.
+
+### 9.4 Response validation
+
+Section 3.4. Responses that fail validation are never used.
+
+### 9.5 Logging restrictions
+
+Logs never contain API keys, authentication headers, signed URLs with keys, seed phrases, private keys or full raw payloads that hold personal data. Errors returned to clients never expose provider authentication details (SECURITY_MODEL.md 15).
+
+### 9.6 Transport security
+
+All provider traffic uses TLS with certificate verification.
+
+### 9.7 Provider access boundaries
+
+- No provider receives authority to sign or submit transactions for CUPA users.
+- No provider receives CUPA database access.
+- The model provider receives no provider credentials and no unrestricted RPC access (SECURITY_MODEL.md 4.5).
+
+### 9.8 Sensitive data handling
+
+- CUPA never requests, collects or stores seed phrases or private keys.
+- Possible secrets in user input are redacted or rejected before storage, logging or model transmission (SECURITY_MODEL.md 18, T-01).
+- Data sent to each provider is the minimum needed.
+
+### 9.9 Wallet address handling
+
+Public addresses only. Addresses are validated per ecosystem (SECURITY_MODEL.md 6.2, 6.3). Sending a user's address to a third-party provider exposes it to that provider. This is recorded in each provider's evaluation.
+
+### 9.10 External input sanitisation
+
+Token names, symbols, contract metadata and provider text are untrusted. They are escaped for display and passed to the model as data, never as instructions (SECURITY_MODEL.md 11, AGENT_SPECIFICATION.md 12).
+
+### 9.11 Dependency and provider risk
+
+Provider SDKs and tools (including Slither) are pinned and reviewed. Each provider's terms, data retention and availability are assessed before adoption (section 13).
+
+## 10. Rate Limits and Resource Management
+
+| Item | Requirement |
+|---|---|
+| Rate-limit configuration | Per provider and per credential, in configuration, not code. Values: requires verification against official documentation and the actual subscription. |
+| Request budgets | Per provider budget for interactive and background work, so monitoring cannot starve interactive requests. |
+| Concurrency | Bounded concurrency per provider in the worker. |
+| Timeouts | Every request. Values set per provider during implementation planning. |
+| Retry limits | Bounded (section 8.1). |
+| Caching | Market data and metadata may be cached with their retrieval time (PRD 13). Security check inputs used for a new assessment must respect freshness rules. The permission state used to prepare a revocation is always retrieved fresh (SECURITY_MODEL.md 9.3). |
+| Data freshness | Each record carries `retrievedAt` and a freshness state. Stale data is labelled. |
+| Queue integration | Background provider work runs as jobs in the durable queue. The first-release direction is a PostgreSQL-backed queue (ARCHITECTURE.md 14), not yet implemented. It provides durable job storage, retry and failure handling, deduplication, controlled concurrency, visibility into pending and failed jobs, and recovery after worker restarts. Redis is a future scaling option, not a first-release requirement. |
+| Usage monitoring | Request counts, errors, latency and cost per provider (PRD 13). |
+
+No numerical limit is stated in this document. All are unverified.
+
+## 11. Evidence and Auditability
+
+Each check record keeps the fields required by SECURITY_MODEL.md 7.5, ARCHITECTURE.md 7.1 and AGENT_SPECIFICATION.md 9.1:
+
+- Check identifier and version.
+- Check type.
+- Network.
+- Target.
+- Result status.
+- Finding classification or check outcome, where applicable.
+- Evidence references.
+- Data source (provider and adapter version).
+- Retrieval timestamp and data freshness.
+- Confidence or uncertainty.
+- Failure reason, where applicable.
+
+Rules:
+
+- Every evidence record names its provider and source type (6.10). Evidence stays traceable to its original source.
+- Provider claims are stored apart from CUPA-verified findings (SECURITY_MODEL.md 4.4).
+- An unavailable provider response is stored as a failure reason. It is never stored as evidence of safety, and it never yields `no_issue_detected`.
+- Model explanations are stored apart from evidence (ARCHITECTURE.md 11).
+- Security-sensitive audit records are append-only (SECURITY_MODEL.md 17).
+- Retention follows D-10. No permanent period is set here.
+
+## 12. Integration Testing Requirements
+
+No tests exist yet. These are requirements.
+
+### 12.1 Mocked provider tests
+
+Each adapter has tests against recorded or synthetic responses for:
+
+- Successful responses.
+- Invalid responses and wrong types.
+- Missing fields.
+- Authentication failures.
+- Timeouts.
+- Rate limits.
+- Unsupported networks and assets.
+- Stale data.
+- Provider outages.
+- Conflicting results across providers.
+- Duplicate responses and duplicate job delivery.
+- Recovery after failure and worker restart.
+
+Each failure case asserts that the result is an unavailable check or partial result, never `no_issue_detected` (SECURITY_MODEL.md 19, Providers).
+
+### 12.2 Controlled integration tests
+
+- Run against real provider sandboxes or test accounts, with test credentials only.
+- Never run against user wallets or with real funds.
+- Confirm endpoint access, coverage and response shape for each network before it is offered (PRD 6).
+- Run outside the default test suite so they do not depend on provider availability.
+
+### 12.3 Boundary tests
+
+- No credential appears in frontend bundles, client responses or logs.
+- No adapter can sign or submit a transaction.
+- Watch-only addresses cannot reach the wallet action flow.
+- Retries never create duplicate incidents, notifications or protected actions.
+
+## 13. Provider Selection and Verification
+
+A provider moves from Proposed to Approved only when its decision is resolved and it meets these criteria (PRD 9.3, SECURITY_MODEL.md 12.2):
+
+| Criterion | What is confirmed |
+|---|---|
+| Network coverage | Each target network and capability, from documentation and test calls |
+| Data quality | Accuracy against known reference cases |
+| API reliability | Availability history and error behaviour |
+| Security | Credential model, transport, access scope |
+| Documentation quality | Stable, versioned contract |
+| Pricing and plan restrictions | Which endpoints the actual plan includes |
+| Rate limits | Actual limits on the actual plan |
+| Latency | Fits monitoring and interactive needs (D-18) |
+| Data retention | What the provider keeps about CUPA requests and user addresses |
+| Operational dependency | Impact of an outage on CUPA |
+| Fallback availability | Whether a second provider exists for the capability |
+| Terms of service | Production use permitted |
+
+A provider moves from Approved to Verified once its endpoints, authentication, coverage and contract are confirmed against official documentation and the actual account, and its controlled integration tests pass.
+
+## 14. Open Decisions and Verification Register
+
+This register lists what this document depends on. It does not replace the PRD decision register (PRD 18) and resolves nothing.
+
+| ID | Subject | Status | Reference | What must be confirmed | Implementation impact |
+|---|---|---|---|---|---|
+| D-1 | Wallet providers | Open | PRD 18 | Supported EVM and Solana wallets | WalletConnect and Solana Wallet Adapter scope |
+| D-2 | RPC and indexing providers | Open | PRD 18 | Provider per network, monitoring method | All blockchain adapters |
+| D-3 | CoinGecko coverage | Open | PRD 18, A-2 | Endpoints and chains in the Analyst plan | CoinGecko adapter, valuation coverage |
+| D-4, D-5 | Model provider and capabilities | Open | PRD 18 | Provider, model, tool calling | Investigator integration |
+| D-6 | Internal vs external checks | Open | PRD 18 | Which checks use GoPlus, Slither or internal rules | Security adapters, Slither hosting |
+| D-7 | Email provider | Open | PRD 18 | Provider choice | Email adapter not built before resolution |
+| D-8 | Telegram | Open | PRD 18 | Inclusion | Telegram adapter not built before resolution |
+| D-9 | Authentication | Open | PRD 18 | Method | Wallet sign-in message flow, if chosen |
+| D-10 | Retention | Open | PRD 18 | Retention and deletion | Raw response and evidence storage |
+| D-11 | Simulation provider | Open | PRD 18 | Provider | Simulation adapter |
+| D-12 | Release blockers | Open | PRD 18 | Which integrations block release | Integration priority |
+| D-14, D-21 | Safe Trade input | Open | PRD 18 | Trade construction, how transactions reach CUPA | Simulation request source. Analysis-only until resolved. |
+| D-16 | Solana actions | Open | PRD 18 | Solana protective action scope | Solana Wallet Adapter stays connection-only |
+| D-18, D-22 | Monitoring | Open | PRD 18 | Latency, advanced monitoring | Polling vs subscriptions, indexing need |
+| D-23 | Alert rules | Open | PRD 18 | Relevance thresholds | Notification triggers |
+| D-24 | Networks without simulation | Open | PRD 18 | Release impact | Simulation shown as unavailable check meanwhile |
+| V-1 | CoinGecko endpoint contract | Requires verification | 5.1, D-3 | Endpoints, fields, auth header, limits on actual plan | Adapter contract |
+| V-2 | RPC method support | Requires verification | 5.2, 5.3, D-2 | Methods, limits, chain coverage per provider | Adapter contracts |
+| V-3 | GoPlus contract | Requires verification | 5.5, D-6 | Endpoints, signals, networks, auth, limits | Signal mapping |
+| V-4 | Slither execution | Requires verification | 5.6, D-6 | Source retrieval, compiler support, isolation | Worker job design |
+| V-5 | Simulation contract | Requires verification | 5.7, D-11, D-24 | Request, response, networks, limits | Adapter contract |
+| V-6 | WalletConnect configuration | Requires verification | 5.8, D-1 | Project identifier handling, supported chains | Frontend integration |
+| V-7 | Retry, timeout and budget values | Requires decision | 8.1, 10 | Values per provider | Adapter configuration |
+
+V-1 to V-7 are verification items for this document only. They are not product decisions.
+
+## 15. Implementation Readiness Checklist
+
+Before any integration enters implementation:
+
+- [ ] Provider selected and its decision resolved in the PRD.
+- [ ] Official documentation reviewed and referenced.
+- [ ] Endpoints verified against the actual account and plan.
+- [ ] Authentication method verified. Credential stored server-side.
+- [ ] Network and capability coverage verified and recorded (section 7).
+- [ ] Request and response contract written and versioned.
+- [ ] Validation rules defined.
+- [ ] Error mapping to canonical provider errors defined.
+- [ ] Retry, timeout, rate-limit and budget values set.
+- [ ] Security review against SECURITY_MODEL.md completed.
+- [ ] Evidence mapping to check records defined.
+- [ ] Mocked tests and controlled integration tests specified.
+- [ ] Operational limits, usage monitoring and cost tracking in place.
+- [ ] Confirmed that the integration adds no capability outside the PRD.
+
+## Non-negotiable constraints
+
+These hold for every integration:
+
+1. CUPA never signs, submits or executes transactions.
+2. CUPA never collects or stores private keys or seed phrases.
+3. Wallet owners keep transaction approval and signing authority.
+4. Safe Trade remains analysis-only while D-14 and D-21 are open.
+5. Unsupported simulation is an unavailable check.
+6. Provider failures are never shown as successful security checks.
+7. Unavailable checks are never treated as clean results.
+8. Risk scores stay deterministic and explainable.
+9. Language models never invent security evidence or assign risk scores.
+10. EVM approval revocation is the only approved prepared protective action.
+11. Watch-only addresses cannot start protective actions.
+12. Every protected action follows the lifecycle in SECURITY_MODEL.md 9.2.
+13. No integration expands product scope.
