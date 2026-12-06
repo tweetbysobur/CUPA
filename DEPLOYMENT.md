@@ -65,10 +65,16 @@ Set per Vercel environment. Values never go in the repository.
 | `REQUEST_BODY_LIMIT`, `DATABASE_READY_TIMEOUT_MS`, `SHUTDOWN_TIMEOUT_MS` | optional | | | | Tuning |
 | `WORKER_ID`, `WORKER_POLL_INTERVAL_MS`, `WORKER_LOCK_DURATION_MS` | | optional | | | Worker tuning. Leave `WORKER_ID` unset: the default is unique per instance |
 | `MIGRATION_DATABASE_URL` | never | never | migration job only | migration job only | `cupa_migrate`, direct connection. Not stored on runtime services |
+| `APP_URL` | required | | Preview URL | `https://usecupa.vercel.app` | Frontend origin for email links, Google redirects and the CSRF origin check. The API refuses to start in production without it |
+| `SESSION_SECRET` | required | never | own value | own value | At least 32 random characters, sensitive. Different per environment. The API refuses to start in production without it |
+| `SESSION_TTL_HOURS` | optional | | | | Default 168 |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | optional, all three or none | never | preview client or none | production client | Secret is sensitive. Production redirect URI: `https://usecupa.vercel.app/api/v1/auth/google/callback`, registered in Google Cloud Console as an authorized redirect URI. Not configured yet |
+| `EMAIL_PROVIDER`, `EMAIL_FROM` | optional | | | | Only `none` exists (D-7). No email is sent |
+| `CLIENT_IP_HEADER` | optional | | | | `x-real-ip` on Vercel so rate limits key on the client, not the edge |
 
 Role separation. Vercel environment variables are set per project and environment. No documented way to scope a variable to one service or daemon was found. So the API and the worker would both see `DATABASE_URL`. Implemented: `src/worker.js` reads `WORKER_DATABASE_URL` through `workerEnv()`, fails to start without it, and never falls back to `DATABASE_URL`. The API never reads `WORKER_DATABASE_URL`.
 
-Frontend variables: never put a database URL or provider secret in a `NEXT_PUBLIC_` variable.
+Frontend variables: never put a database URL, session secret, OAuth secret or provider secret in a `NEXT_PUBLIC_` variable. The frontend needs no auth variables: it calls `/api` on the same origin.
 
 Preview: preview variables point only at the preview database (a Neon branch with no production data). Production credentials are set for the Production environment only.
 
@@ -78,7 +84,7 @@ Pooled API URL for Prisma 6 with a transaction-mode pooler: add `pgbouncer=true&
 
 - Run `prisma migrate deploy` as `cupa_migrate` over a direct connection.
 - Run it from a controlled step, never in the Vercel build and never from a developer machine against production.
-- Run `prisma/sql/roles.sql` and `grants_job.sql` with the provider's admin role.
+- Run `prisma/sql/roles.sql`, then `grants_job.sql`, `grants_wallet.sql` and `grants_auth.sql` in that order (README in `backend/prisma/sql`).
 
 ## 6. Before the first deployment
 
@@ -87,6 +93,10 @@ Pooled API URL for Prisma 6 with a transaction-mode pooler: add `pgbouncer=true&
 3. Confirm that this account can use Services and Daemons.
 4. Run `vercel build` and confirm that the `services` and `daemons` keys and the API entry point resolve.
 5. Connect Git (section 7).
+6. Set `APP_URL` and `SESSION_SECRET` for Preview and Production. Without them the API does not start.
+7. Apply the `wallet_intelligence` and `authentication` migrations and their grants. The authentication migration adds required `email` and `name` columns to `app_user`, so it only applies while `app_user` is empty.
+8. For Google sign-in: create an OAuth client in Google Cloud Console, register the redirect URI from section 4, and set the three `GOOGLE_*` variables.
+9. Email verification and password reset cannot deliver until an email provider is chosen and implemented (D-7).
 
 ## 7. Manual dashboard steps
 

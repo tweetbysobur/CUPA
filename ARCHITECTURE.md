@@ -75,7 +75,7 @@ How the backend modules map to the PRD modules and functional requirements.
 
 | Backend module | PRD module | Requirements |
 |---|---|---|
-| Authentication | Cross-cutting | Section 10. Method is open (D-9). Account model is open (D-17). |
+| Authentication | Cross-cutting | Section 10. Email and password, and Google (D-9 resolved). Verified account required for user-owned records (D-17 resolved). |
 | Wallet | 7.1 Wallet Intelligence | FR-001, FR-002, FR-003, FR-004 |
 | Portfolio | 7.2 Portfolio Intelligence | FR-005, FR-019 |
 | Intelligence | 7.3 Token and Contract Intelligence | FR-006 |
@@ -136,7 +136,7 @@ Rules:
 
 | Module | Responsibility |
 |---|---|
-| Authentication | Sessions, authentication and authorisation. Method open (D-9). Whether read-only use needs an account is open (D-17). |
+| Authentication | Server-side sessions, email and password sign-in with required email verification, password reset, Google sign-in and linking, CSRF protection, rate limits and authorisation (D-9, D-17 resolved; SECURITY_MODEL.md 5.1). |
 | Wallet | Connected wallets and watch-only addresses, their networks and metadata. Records whether each address is connected or watch-only. |
 | Portfolio | Balances, holdings and valuation. Marks missing, stale or unreliable prices. Valuation is informational, never a security verdict. |
 | Intelligence | Token, contract and market data retrieval through adapters. |
@@ -328,7 +328,7 @@ A conceptual entity list. The Prisma schema, relationships, constraints, indexes
 
 | Entity | Holds |
 |---|---|
-| User | Account, authentication references, preferences. Shape depends on D-9 and D-17. |
+| User | Account: name, email, verification time. Password hash, Google identities, sessions and single-use tokens in their own tables (DATABASE_SCHEMA.md 5). Preferences. |
 | Wallet | Owner, public address, ecosystem, access type (connected or watch-only), label |
 | WalletConnection | Connection status and wallet provider for connected wallets |
 | WalletNetwork | One row per wallet and network: selected for monitoring, monitoring status, last checkpoint, delay, gap reason |
@@ -409,7 +409,7 @@ Hosting provider: not decided.
 
 Small, testable modules, in this order:
 
-1. Foundation: repository structure, configuration, database, authentication (after D-9 and D-17), wallet integration
+1. Foundation: repository structure, configuration, database, authentication, wallet integration
 2. Adapters and the deterministic Security Analysis and Risk Assessment services
 3. Approval Guardian and the protected-action flow
 4. Monitoring, incidents and in-app notifications
@@ -446,7 +446,6 @@ All must stay consistent with `PRD.md`.
 | D-4, D-5 | Model adapter, investigator tooling |
 | D-6 | Which checks run internally and which use providers |
 | D-7, D-8 | Notification channels beyond in-app |
-| D-9, D-17 | Authentication module and User entity |
 | D-10 | Retention rules |
 | D-11, D-24 | Simulation adapter, behaviour where no simulator exists |
 | D-14, D-21 | Safe Trade intake |

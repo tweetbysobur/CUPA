@@ -29,6 +29,7 @@ export function errorHandler(logger, { isProduction }) {
     if (!isProduction && !appError.expose) body.debug = { name: err?.name };
 
     if (res.headersSent) return next(err);
+    if (appError.retryAfterSeconds) res.set('Retry-After', String(appError.retryAfterSeconds));
     return sendError(res, appError.status, body);
   };
 }

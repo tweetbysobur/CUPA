@@ -1,24 +1,68 @@
-// Authentication and authorization boundary.
+// Authentication and authorization boundary (D-9, D-17).
 //
-// The authentication method is an open product decision (D-9), and so is
-// whether records can exist without an account (D-17). Until they are decided,
-// no identity is ever established, so every protected route fails closed
-// with 401. No credential, password or session is stored.
-import { AuthenticationRequiredError, ForbiddenError } from '../utils/errors.js';
+// Identity comes only from the server-side session named by the HttpOnly
+// session cookie. Client-supplied user ids and headers are never trusted.
+import { cookieNames, parseCookies } from '../modules/auth/cookies.js';
+import { safeEqual } from '../modules/auth/crypto.js';
+import { AppError, AuthenticationRequiredError, ForbiddenError } from '../utils/errors.js';
 
-// Placeholder for the future identity resolver. It must derive the user from
-// verified server-side state, never from a client-supplied user id
-// (SECURITY_MODEL.md 5).
-export function resolveIdentity() {
-  return (req, res, next) => {
+export function resolveIdentity({ sessions, config } = {}) {
+  const names = config ? cookieNames(config) : null;
+  return async (req, res, next) => {
     req.auth = null;
-    next();
+    req.cookies = parseCookies(req.headers.cookie);
+    if (!sessions) return next();
+    const token = req.cookies[names.session];
+    if (!token) return next();
+    try {
+      const s = await sessions.resolve(token);
+      if (s) {
+        req.sessionToken = token;
+        req.auth = { userId: s.user.id, sessionId: s.sessionId, emailVerified: Boolean(s.user.emailVerifiedAt), csrfToken: s.csrfToken };
+      }
+      return next();
+    } catch (err) {
+      return next(err);
+    }
   };
 }
 
 export function requireAuthenticatedUser() {
   return (req, res, next) => {
     if (!req.auth?.userId) return next(new AuthenticationRequiredError());
+    return next();
+  };
+}
+
+// D-17: a registered and verified account is required for wallets.
+export function requireVerifiedUser() {
+  return (req, res, next) => {
+    if (!req.auth?.userId) return next(new AuthenticationRequiredError());
+    if (!req.auth.emailVerified) {
+      const err = new ForbiddenError('Verify your email address first.');
+      err.code = 'EMAIL_NOT_VERIFIED';
+      return next(err);
+    }
+    return next();
+  };
+}
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+// CSRF protection for state-changing requests, in two layers:
+// 1. Origin: a browser request from another site is refused (covers sign-in and sign-up forms too).
+// 2. Token: a request carrying a session must send X-CSRF-Token, an HMAC of the session token
+//    that only same-origin script can obtain (from /auth/me or the sign-in response).
+export function csrfProtection(config) {
+  const allowed = new Set([config.appUrl, ...config.corsOrigins]);
+  const reject = () => new AppError('The request was refused by cross-site request protection.', { status: 403, code: 'CSRF_REJECTED', category: 'authorization', expose: true });
+  return (req, res, next) => {
+    if (SAFE_METHODS.has(req.method)) return next();
+    const origin = req.headers.origin;
+    if (origin && !allowed.has(origin)) return next(reject());
+    const site = req.headers['sec-fetch-site'];
+    if (!origin && site && site !== 'same-origin' && site !== 'none') return next(reject());
+    if (req.auth && !safeEqual(req.headers['x-csrf-token'], req.auth.csrfToken)) return next(reject());
     return next();
   };
 }

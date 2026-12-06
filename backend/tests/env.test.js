@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ConfigError, loadConfig } from '../src/config/env.js';
 
-const valid = { NODE_ENV: 'production', PORT: '8080', DATABASE_URL: 'postgresql://u:p@db:5432/cupa', LOG_LEVEL: 'info', CORS_ORIGIN: 'https://app.example.com' };
+const valid = { NODE_ENV: 'production', PORT: '8080', DATABASE_URL: 'postgresql://u:p@db:5432/cupa', LOG_LEVEL: 'info', CORS_ORIGIN: 'https://app.example.com', APP_URL: 'https://app.example.com', SESSION_SECRET: 's'.repeat(32) };
 
 test('accepts a valid environment', () => {
   const c = loadConfig(valid);
@@ -50,4 +50,28 @@ test('apiEnv uses API_DATABASE_URL and never falls back to DATABASE_URL', async 
   const api = 'postgresql://cupa_api:x@h:5432/d';
   assert.equal(apiEnv({ DATABASE_URL: owner, API_DATABASE_URL: api }).DATABASE_URL, api);
   assert.throws(() => apiEnv({ DATABASE_URL: owner }), CE);
+});
+
+test('production requires APP_URL over https and a SESSION_SECRET of 32+ characters', () => {
+  assert.throws(() => loadConfig({ ...valid, APP_URL: '' }), /APP_URL is required in production/);
+  assert.throws(() => loadConfig({ ...valid, APP_URL: 'http://app.example.com' }), /must use https/);
+  assert.throws(() => loadConfig({ ...valid, SESSION_SECRET: '' }), /SESSION_SECRET is required/);
+  assert.throws(() => loadConfig({ ...valid, SESSION_SECRET: 'short' }), /at least 32/);
+});
+
+test('Google settings are all-or-none; email provider is limited to none while D-7 is open', () => {
+  assert.equal(loadConfig(valid).google, null);
+  assert.throws(() => loadConfig({ ...valid, GOOGLE_CLIENT_ID: 'id' }), /must be set together/);
+  const c = loadConfig({ ...valid, GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'sec', GOOGLE_REDIRECT_URI: 'https://app.example.com/api/v1/auth/google/callback' });
+  assert.equal(c.google.clientId, 'id');
+  assert.equal(c.email.provider, 'none');
+  assert.throws(() => loadConfig({ ...valid, EMAIL_PROVIDER: 'smtp' }), /D-7/);
+});
+
+test('configuration errors never include the session secret', () => {
+  try {
+    loadConfig({ ...valid, SESSION_SECRET: 'tooshort-secretvalue', PORT: 'x' });
+  } catch (err) {
+    assert.ok(!err.message.includes('secretvalue'));
+  }
 });

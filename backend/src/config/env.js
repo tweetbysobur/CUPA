@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 
 // Central environment configuration. Validated once at startup.
@@ -62,6 +62,50 @@ function corsOrigins(raw, problems) {
   return origins;
 }
 
+function appUrl(raw, isProduction, problems) {
+  if (!raw) {
+    if (isProduction) problems.push('APP_URL is required in production');
+    return 'http://localhost:3001';
+  }
+  try {
+    const u = new URL(raw);
+    if (u.origin !== raw.replace(/\/$/, '')) problems.push('APP_URL must be a bare origin, for example https://usecupa.vercel.app');
+    if (isProduction && u.protocol !== 'https:') problems.push('APP_URL must use https in production');
+    return u.origin;
+  } catch {
+    problems.push('APP_URL is not a valid URL');
+    return undefined;
+  }
+}
+
+// Signs CSRF tokens and encrypts the OAuth state cookie. Required in production.
+// Outside production a random per-process value is used, so restarts sign everyone out.
+function sessionSecret(raw, isProduction, problems) {
+  if (raw && raw.length >= 32) return raw;
+  if (raw) problems.push('SESSION_SECRET must be at least 32 characters');
+  else if (isProduction) problems.push('SESSION_SECRET is required in production');
+  return randomBytes(32).toString('hex');
+}
+
+// Google is optional: without all three values the Google endpoints report it unavailable.
+function google(env, problems) {
+  const values = [env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET, env.GOOGLE_REDIRECT_URI];
+  if (values.every((v) => !v)) return null;
+  if (values.some((v) => !v)) {
+    problems.push('GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REDIRECT_URI must be set together');
+    return null;
+  }
+  try {
+    new URL(env.GOOGLE_REDIRECT_URI);
+  } catch {
+    problems.push('GOOGLE_REDIRECT_URI is not a valid URL');
+  }
+  return Object.freeze({ clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, redirectUri: env.GOOGLE_REDIRECT_URI });
+}
+
+// D-7 (email provider) is open. `none` is the only accepted value until a provider is selected.
+const EMAIL_PROVIDERS = ['none'];
+
 /**
  * Build a frozen configuration object from an environment map.
  * Throws ConfigError listing every problem found.
@@ -78,6 +122,12 @@ export function loadConfig(env = process.env) {
   const bodyLimit = env.REQUEST_BODY_LIMIT || '100kb';
   if (!/^\d+(b|kb|mb)$/i.test(bodyLimit)) problems.push('REQUEST_BODY_LIMIT must look like 100kb');
 
+  const isProduction = nodeEnv === 'production';
+  const emailProvider = env.EMAIL_PROVIDER || 'none';
+  if (!EMAIL_PROVIDERS.includes(emailProvider)) problems.push(`EMAIL_PROVIDER must be one of ${EMAIL_PROVIDERS.join(', ')} (D-7 is open)`);
+  const clientIpHeader = env.CLIENT_IP_HEADER ? env.CLIENT_IP_HEADER.toLowerCase() : null;
+  if (clientIpHeader && !/^[a-z0-9-]+$/.test(clientIpHeader)) problems.push('CLIENT_IP_HEADER must be a header name');
+
   const config = {
     nodeEnv,
     isProduction: nodeEnv === 'production',
@@ -88,6 +138,12 @@ export function loadConfig(env = process.env) {
     databaseReadyTimeoutMs: intValue(env.DATABASE_READY_TIMEOUT_MS, 'DATABASE_READY_TIMEOUT_MS', { min: 100, max: 30000, fallback: 2000 }, problems),
     shutdownTimeoutMs: intValue(env.SHUTDOWN_TIMEOUT_MS, 'SHUTDOWN_TIMEOUT_MS', { min: 1000, max: 120000, fallback: 10000 }, problems),
     requestBodyLimit: bodyLimit,
+    appUrl: appUrl(env.APP_URL, isProduction, problems),
+    sessionSecret: sessionSecret(env.SESSION_SECRET, isProduction, problems),
+    sessionTtlHours: intValue(env.SESSION_TTL_HOURS, 'SESSION_TTL_HOURS', { min: 1, max: 720, fallback: 168 }, problems),
+    clientIpHeader,
+    google: google(env, problems),
+    email: Object.freeze({ provider: emailProvider, from: env.EMAIL_FROM || null }),
     worker: {
       // Unique per process. In containers every instance runs as PID 1, so the PID alone would collide.
       id: env.WORKER_ID || `worker-${hostname()}-${process.pid}-${randomUUID().slice(0, 8)}`,

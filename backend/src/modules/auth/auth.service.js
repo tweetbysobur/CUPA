@@ -1,0 +1,203 @@
+// Accounts and authentication (D-9, D-17). Routes handle cookies; this service
+// handles identity. It never returns password hashes, token hashes or tokens
+// other than the ones it must hand to the browser (the session cookie value).
+import { AuthenticationRequiredError, ConflictError, ForbiddenError, ValidationError } from '../../utils/errors.js';
+import { randomToken, sha256Hex } from './crypto.js';
+import { EmailUnavailableError, templates } from './email.js';
+import { GoogleAuthError } from './google.js';
+import { hashPassword, verifyPassword } from './passwords.js';
+
+const VERIFICATION_TTL_MS = 24 * 3600 * 1000;
+const RESET_TTL_MS = 30 * 60 * 1000;
+
+export class InvalidTokenError extends ValidationError {
+  constructor() {
+    super('This link is invalid or has expired. Request a new one.');
+    this.code = 'INVALID_OR_EXPIRED_TOKEN';
+  }
+}
+
+export function toUserDto(user, { hasPassword, google }) {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    emailVerified: Boolean(user.emailVerifiedAt),
+    hasPassword,
+    google: google ? { linked: true, email: google.email } : { linked: false, email: null },
+    createdAt: user.createdAt.toISOString(),
+  };
+}
+
+export function createAuthService({ prisma, config, sessions, email, google, logger, now = () => new Date() }) {
+  const log = (fields, msg) => logger?.info({ module: 'auth', ...fields }, msg);
+
+  async function issueToken(client, userId, purpose, ttlMs) {
+    const token = randomToken(32);
+    const at = now();
+    // A new link supersedes older unused ones of the same purpose.
+    await client.authToken.updateMany({ where: { userId, purpose, usedAt: null }, data: { usedAt: at } });
+    await client.authToken.create({ data: { userId, purpose, tokenHash: sha256Hex(token), createdAt: at, expiresAt: new Date(at.getTime() + ttlMs) } });
+    return token;
+  }
+
+  // Single use is enforced by a conditional update: of two concurrent requests, one wins.
+  async function consumeToken(client, token, purpose) {
+    if (typeof token !== 'string' || token.length !== 43) throw new InvalidTokenError();
+    const at = now();
+    const row = await client.authToken.findUnique({ where: { tokenHash: sha256Hex(token) } });
+    if (!row || row.purpose !== purpose || row.usedAt || row.expiresAt <= at) throw new InvalidTokenError();
+    const claimed = await client.authToken.updateMany({ where: { id: row.id, usedAt: null }, data: { usedAt: at } });
+    if (claimed.count !== 1) throw new InvalidTokenError();
+    return row.userId;
+  }
+
+  // Returns the delivery state. Depends only on configuration, never on whether
+  // the account exists, so responses cannot be used to discover accounts.
+  async function deliver(to, message) {
+    if (!email.configured) return 'unavailable';
+    try {
+      await email.send({ to, from: config.email.from, ...message });
+    } catch (err) {
+      logger?.error({ module: 'auth', errorCategory: 'dependency', err: err instanceof EmailUnavailableError ? undefined : { name: err?.name } }, 'email delivery failed');
+    }
+    return 'accepted';
+  }
+
+  async function userDto(userId) {
+    const user = await prisma.user.findUnique({ where: { id: userId }, include: { password: { select: { userId: true } }, oauthIdentities: { where: { unlinkedAt: null } } } });
+    return toUserDto(user, { hasPassword: Boolean(user.password), google: user.oauthIdentities.find((i) => i.provider === 'google') });
+  }
+
+  return {
+    userDto,
+
+    async register({ name, email: address, password }) {
+      const existing = await prisma.user.findUnique({ where: { email: address } });
+      if (existing) {
+        log({ event: 'register_existing_email' }, 'registration for an existing email');
+        return { emailDelivery: await deliver(address, templates.accountExists(config.appUrl)) };
+      }
+      const passwordHash = await hashPassword(password);
+      let token;
+      try {
+        token = await prisma.$transaction(async (tx) => {
+          const user = await tx.user.create({ data: { name, email: address } });
+          await tx.userPassword.create({ data: { userId: user.id, passwordHash } });
+          return issueToken(tx, user.id, 'email_verification', VERIFICATION_TTL_MS);
+        });
+      } catch (err) {
+        // A concurrent registration for the same email: same answer as above.
+        if (err?.code === 'P2002') return { emailDelivery: await deliver(address, templates.accountExists(config.appUrl)) };
+        throw err;
+      }
+      log({ event: 'user_registered' }, 'user registered');
+      return { emailDelivery: await deliver(address, templates.verification(config.appUrl, token)) };
+    },
+
+    async login({ email: address, password }, { replacing } = {}) {
+      const user = await prisma.user.findUnique({ where: { email: address }, include: { password: true } });
+      const ok = await verifyPassword(user?.password?.passwordHash, password);
+      if (!user || !ok || user.status !== 'active') {
+        const err = new AuthenticationRequiredError('The email or password is incorrect.');
+        err.code = 'INVALID_CREDENTIALS';
+        throw err;
+      }
+      if (!user.emailVerifiedAt) {
+        const err = new ForbiddenError('Verify your email address before signing in.');
+        err.code = 'EMAIL_NOT_VERIFIED';
+        throw err;
+      }
+      const session = await sessions.create(user.id, { replacing });
+      log({ event: 'login', userId: user.id }, 'signed in with password');
+      return { session, user: await userDto(user.id) };
+    },
+
+    async verifyEmail(token) {
+      await prisma.$transaction(async (tx) => {
+        const userId = await consumeToken(tx, token, 'email_verification');
+        await tx.user.updateMany({ where: { id: userId, emailVerifiedAt: null }, data: { emailVerifiedAt: now(), updatedAt: now() } });
+      });
+      return { verified: true };
+    },
+
+    async resendVerification(address) {
+      const user = await prisma.user.findUnique({ where: { email: address } });
+      if (!user || user.emailVerifiedAt || user.status !== 'active') return { emailDelivery: email.configured ? 'accepted' : 'unavailable' };
+      const token = await issueToken(prisma, user.id, 'email_verification', VERIFICATION_TTL_MS);
+      return { emailDelivery: await deliver(address, templates.verification(config.appUrl, token)) };
+    },
+
+    async forgotPassword(address) {
+      const user = await prisma.user.findUnique({ where: { email: address } });
+      if (!user || user.status !== 'active') return { emailDelivery: email.configured ? 'accepted' : 'unavailable' };
+      const token = await issueToken(prisma, user.id, 'password_reset', RESET_TTL_MS);
+      return { emailDelivery: await deliver(address, templates.passwordReset(config.appUrl, token)) };
+    },
+
+    // Proves control of the email address, so it also verifies it. Every session
+    // is revoked; the user signs in again with the new password.
+    async resetPassword(token, password) {
+      const passwordHash = await hashPassword(password);
+      await prisma.$transaction(async (tx) => {
+        const userId = await consumeToken(tx, token, 'password_reset');
+        const at = now();
+        await tx.userPassword.upsert({ where: { userId }, create: { userId, passwordHash }, update: { passwordHash, updatedAt: at } });
+        await tx.user.updateMany({ where: { id: userId, emailVerifiedAt: null }, data: { emailVerifiedAt: at, updatedAt: at } });
+        await tx.authToken.updateMany({ where: { userId, purpose: 'password_reset', usedAt: null }, data: { usedAt: at } });
+        await sessions.revokeAll(userId, tx);
+        log({ event: 'password_reset', userId }, 'password reset; sessions revoked');
+      });
+      return { reset: true };
+    },
+
+    // Google sign-in or sign-up. Never merges: an email that already has an
+    // account is refused, and the owner links Google from settings after signing in.
+    async googleSignIn(identity, { replacing } = {}) {
+      const linked = await prisma.oAuthIdentity.findFirst({ where: { provider: 'google', subject: identity.subject, unlinkedAt: null }, include: { user: true } });
+      if (linked) {
+        if (linked.user.status !== 'active') throw new GoogleAuthError('account_disabled');
+        if (linked.email !== identity.email) await prisma.oAuthIdentity.update({ where: { id: linked.id }, data: { email: identity.email } });
+        return { session: await sessions.create(linked.userId, { replacing }), created: false };
+      }
+      if (await prisma.user.findUnique({ where: { email: identity.email } })) throw new GoogleAuthError('account_exists');
+      let userId;
+      try {
+        userId = await prisma.$transaction(async (tx) => {
+          const user = await tx.user.create({
+            data: { name: identity.name || identity.email.split('@')[0].slice(0, 100), email: identity.email, emailVerifiedAt: now() },
+          });
+          await tx.oAuthIdentity.create({ data: { userId: user.id, provider: 'google', subject: identity.subject, email: identity.email } });
+          return user.id;
+        });
+      } catch (err) {
+        if (err?.code === 'P2002') throw new GoogleAuthError('account_exists');
+        throw err;
+      }
+      log({ event: 'user_registered_google', userId }, 'user registered with Google');
+      return { session: await sessions.create(userId, { replacing }), created: true };
+    },
+
+    async linkGoogle(userId, identity) {
+      const taken = await prisma.oAuthIdentity.findFirst({ where: { provider: 'google', subject: identity.subject, unlinkedAt: null } });
+      if (taken) throw new GoogleAuthError(taken.userId === userId ? 'already_linked' : 'identity_in_use');
+      try {
+        await prisma.oAuthIdentity.create({ data: { userId, provider: 'google', subject: identity.subject, email: identity.email } });
+      } catch (err) {
+        if (err?.code === 'P2002') throw new GoogleAuthError('already_linked');
+        throw err;
+      }
+      log({ event: 'google_linked', userId }, 'Google linked');
+    },
+
+    // Unlinking is refused when it would leave the account with no way to sign in.
+    async unlinkGoogle(userId) {
+      const user = await prisma.user.findUnique({ where: { id: userId }, include: { password: { select: { userId: true } } } });
+      if (!user.password) throw new ConflictError('Set a password before unlinking Google, or you will not be able to sign in.', 'PASSWORD_REQUIRED');
+      const done = await prisma.oAuthIdentity.updateMany({ where: { userId, provider: 'google', unlinkedAt: null }, data: { unlinkedAt: now() } });
+      if (done.count === 0) throw new ConflictError('Google is not linked to this account.', 'NOT_LINKED');
+      log({ event: 'google_unlinked', userId }, 'Google unlinked');
+      return userDto(userId);
+    },
+  };
+}

@@ -42,3 +42,23 @@ export class ServiceUnavailableError extends AppError {
     super(message, { status: 503, code: 'SERVICE_UNAVAILABLE', category: 'dependency', expose: true, details });
   }
 }
+
+export class ConflictError extends AppError {
+  constructor(message = 'The resource already exists.', code = 'CONFLICT') {
+    super(message, { status: 409, code, category: 'conflict', expose: true });
+  }
+}
+
+// A capability that exists in the API contract but waits on an open product decision.
+export class DecisionPendingError extends AppError {
+  constructor(message, details) {
+    super(message, { status: 501, code: 'DECISION_PENDING', category: 'not_implemented', expose: true, details });
+  }
+}
+
+export class TooManyRequestsError extends AppError {
+  constructor(retryAfterSeconds) {
+    super('Too many attempts. Try again later.', { status: 429, code: 'RATE_LIMITED', category: 'rate_limit', expose: true, details: { retryAfterSeconds } });
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}

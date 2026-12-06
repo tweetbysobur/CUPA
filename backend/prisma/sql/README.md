@@ -7,6 +7,8 @@ These scripts are run by an operator, not by the application. They are not Prism
 | 1 | `roles.sql` | Administrator with CREATEROLE | Once per environment, before the first migration |
 | 2 | `prisma migrate deploy` | `cupa_migrate` | Each release |
 | 3 | `grants_job.sql` | `cupa_migrate` (table owner) | After the job queue migration |
+| 4 | `grants_wallet.sql` | `cupa_migrate` (table owner) | After the wallet_intelligence migration |
+| 5 | `grants_auth.sql` | `cupa_migrate` (table owner) | After the authentication migration, and after `grants_wallet.sql`, which resets `app_user` |
 
 Set passwords outside these scripts, for example with `\password cupa_api` in `psql`. Never commit passwords.
 

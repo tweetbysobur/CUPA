@@ -822,6 +822,8 @@ None of these may become an implementation assumption until resolved and recorde
 | D-13 | Basic continuous wallet monitoring, monitoring alerts, and in-app notifications are in the initial release. Advanced monitoring is outside it unless essential. | v1.2 |
 | PO-2 | Incidents originate from wallet monitoring or from a security investigation, never both. Investigation-originated incidents belong to the investigation's owner and network. | DATABASE_SCHEMA.md 0.5 |
 | PO-3 | Protective-action verification compares the canonical execution intent (chain ID, sender, destination, value and calldata). A mismatch is `verified_failed`. Success needs a match and a successful on-chain result. Inconclusive results stay unverified. | DATABASE_SCHEMA.md 0.5 |
+| D-9 | Email and password (Argon2id, verified email required) and Google sign-in (OpenID Connect, Authorization Code with PKCE). Server-side sessions in an HttpOnly cookie. Wallet signatures are not a sign-in method. Accounts are never merged automatically: Google is linked to an existing account only from account settings. | Product owner, 6 December 2026 |
+| D-17 | A signed-in account with a verified email is required to add or monitor wallets and to hold any user-owned record. The public network list stays open without an account. | Product owner, 6 December 2026 |
 | D-14 (original) | Transaction and trade risk analysis, with simulation where a supported provider makes it possible, is in the initial release. CUPA never signs or executes trades. The wallet owner retains approval and signing. | v1.2 |
 
 **Carried over from the draft**
@@ -836,7 +838,6 @@ None of these may become an implementation assumption until resolved and recorde
 | D-6 | Which security checks are implemented internally and which use external providers? |
 | D-7 | Which email provider is used? |
 | D-8 | Is Telegram included in the initial release? |
-| D-9 | What account authentication method is used? |
 | D-10 | What data retention and deletion policies apply? |
 | D-11 | Which transaction simulation provider is used? |
 | D-12 | Which capabilities are release blockers? |
@@ -848,7 +849,6 @@ None of these may become an implementation assumption until resolved and recorde
 | D-14 | Does CUPA construct swap or trade transactions for the user to sign, or does it only analyse transactions supplied to it? |
 | D-15 | Does the initial release prepare any protected action other than approval and permission revocation, such as an asset transfer or another contract interaction? |
 | D-16 | What is the minimum Solana action scope (revocation, authority change, none)? |
-| D-17 | Are users required to hold an account to use read-only features, or only for monitoring, history, and notifications? |
 | D-18 | What monitoring latency and coverage disclosure is acceptable for the initial release? |
 | D-19 | Who owns calibration of the risk thresholds, and what labelled scenario set is used? |
 | D-20 | What are the target values for the success metrics in section 15? |
@@ -913,4 +913,5 @@ Supporting documents. `AGENTS.md`, `ARCHITECTURE.md`, `SECURITY_MODEL.md`, `AGEN
 | 1.1 | 5 December 2026 | Consolidated draft into this document. Added terminology and finding classification, a definition of autonomy, a module to requirement mapping, assumptions, and open decisions D-13 to D-20. Removed generic AI wording from the product definition. Fixed the malformed FR-020 row. No approved product decision changed. |
 | 1.2 | 5 December 2026 | Included basic continuous wallet monitoring, monitoring alerts, and in-app notifications in the initial release (FR-013 raised to Must). Included transaction and trade risk analysis with a pre-signing risk report, and simulation where a supported provider makes it possible (FR-018 raised to Must as a conditional requirement). Added the explicit rule that CUPA never signs, submits, or executes transactions (FR-021). Added FR-022 and FR-023. Updated modules 7.1, 7.5, 7.6, 7.7, 7.8, 7.9, release scope, non-goals, dependencies, risks, assumptions, and acceptance criteria. Resolved D-13 and rewrote D-14. Added D-21 to D-24. Risk scoring methodology unchanged. |
 | 1.2.1 | 5 December 2026 | Editorial. Recorded that `AGENTS.md` now exists (A-5, section 20). No product requirement or decision changed. |
+| 1.2.2 (version unchanged) | 6 December 2026 | Resolved D-9 (authentication method) and D-17 (account requirement) in section 18. No other decision or requirement changed. |
 | 1.2.2 | 6 December 2026 | Editorial. Corrected the decision reference in assumption A-6 from D-6 to D-16. Clarified in section 9.5 that in-app notifications are an internal service already in the initial release, and that email and Telegram remain potential external integrations (D-7, D-8). D-16, D-7 and D-8 remain open. No product requirement or decision changed. |

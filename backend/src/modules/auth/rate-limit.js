@@ -1,0 +1,33 @@
+// Fixed-window rate limits stored in PostgreSQL, so every API instance shares
+// them. Keys are hashes: raw emails and IP addresses are never stored.
+import { TooManyRequestsError } from '../../utils/errors.js';
+import { sha256Hex } from './crypto.js';
+
+export const LIMITS = {
+  login_ip: { limit: 30, windowSec: 900 },
+  login_email: { limit: 10, windowSec: 900 },
+  register_ip: { limit: 10, windowSec: 3600 },
+  email_send_ip: { limit: 10, windowSec: 3600 },
+  email_send_email: { limit: 3, windowSec: 3600 },
+  token_ip: { limit: 20, windowSec: 900 },
+  google_ip: { limit: 30, windowSec: 900 },
+};
+
+export function createRateLimiter({ prisma, now = () => new Date() }) {
+  return {
+    // Throws 429 when over the limit. A database failure propagates: auth fails closed.
+    async hit(scope, identifier) {
+      const { limit, windowSec } = LIMITS[scope];
+      const t = now().getTime();
+      const windowStart = new Date(t - (t % (windowSec * 1000)));
+      const key = `${scope}:${sha256Hex(String(identifier).toLowerCase())}`;
+      const [{ count }] = await prisma.$queryRaw`
+        INSERT INTO rate_limit_bucket (key, window_start, count) VALUES (${key}, ${windowStart}, 1)
+        ON CONFLICT (key, window_start) DO UPDATE SET count = rate_limit_bucket.count + 1
+        RETURNING count`;
+      if (count > limit) {
+        throw new TooManyRequestsError(Math.ceil((windowStart.getTime() + windowSec * 1000 - t) / 1000));
+      }
+    },
+  };
+}

@@ -783,14 +783,12 @@ This specification stays aligned with the current PRD decision register. These d
 | D-6 | Internal versus external security-check allocation |
 | D-7 | Email provider |
 | D-8 | Telegram notification inclusion |
-| D-9 | Account authentication method |
 | D-10 | Data retention and deletion policy |
 | D-11 | Transaction simulation provider |
 | D-12 | Release-blocking capabilities |
 | D-14 | Whether CUPA constructs trade transactions or only analyses supplied ones |
 | D-15 | Additional protected actions beyond approved revocation |
 | D-16 | Solana protective-action scope |
-| D-17 | Read-only access without an account |
 | D-18 | Monitoring latency and coverage disclosure |
 | D-19 | Risk threshold calibration ownership and scenario set |
 | D-20 | Success metric targets |
@@ -798,6 +796,8 @@ This specification stays aligned with the current PRD decision register. These d
 | D-22 | Advanced monitoring scope |
 | D-23 | Alert trigger rules |
 | D-24 | Networks without a supported simulation provider |
+
+D-9 (authentication) and D-17 (account requirement) are resolved in PRD section 18. The investigator acts only for a signed-in user with a verified email.
 
 D-13 and the original D-14 are resolved in PRD v1.2.
 

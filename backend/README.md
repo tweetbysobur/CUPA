@@ -11,12 +11,14 @@ Built:
 - Prisma client (one per process) and readiness checks against PostgreSQL.
 - PostgreSQL job queue: the `job` table (DATABASE_SCHEMA.md 15) as a hand-written migration, plus enqueue with deduplication, claiming with `FOR UPDATE SKIP LOCKED`, retry with backoff, permanent failure, lock extension and abandoned-lock recovery. A separate worker process runs registered job types.
 - Database role scripts and the `job` grants from DATABASE_SCHEMA.md 20.3.
-- An authentication boundary that fails closed.
+- Authentication (D-9 resolved): email and password with Argon2id, required email verification, password reset with single-use expiring tokens, and Google sign-in (OAuth 2.0 Authorization Code with PKCE, ID token checked on the server). Server-side sessions in `user_session`, CSRF protection and Postgres-backed rate limits. Code in `src/modules/auth/`.
+- Wallet records (D-17 resolved): adding and monitoring wallets needs a signed-in account with a verified email. Code in `src/modules/wallets/`.
 
 Not built yet:
 
-- **Product tables.** Only `job` exists. All other entities in DATABASE_SCHEMA.md wait for verification items V-1 to V-12 (section 20.4). V-10 (Prisma-generated SQL) and V-12 (generated-column hashing) block their migrations.
-- **Authentication.** The method is open (D-9), and so is whether records can exist without an account (D-17). Protected routes return 401 until they are decided. No sessions, passwords or credentials are stored.
+- **Product tables.** `job`, the wallet tables and the authentication tables exist. All other entities in DATABASE_SCHEMA.md wait for verification items V-1 to V-12 (section 20.4). V-10 (Prisma-generated SQL) and V-12 (generated-column hashing) block their migrations.
+- **Email delivery.** The provider is open (D-7). `EMAIL_PROVIDER=none` is the only value. Verification and reset emails are not sent, so email and password accounts cannot verify until a provider is chosen. The code reports `emailDelivery: unavailable` instead of pretending.
+- **Retention.** Pruning of expired sessions, tokens and rate-limit rows waits for D-10.
 - **Job types.** None are registered. Retry and timeout values per provider are open (API_INTEGRATION.md V-7).
 - **Product modules and integrations.** No provider integrations or product modules exist (CoinGecko, GoPlus, RPC, WalletConnect, Solana Wallet Adapter, the investigator, Wallet Guardian, Approval Guardian, Safe Trade, Portfolio, Intelligence, notifications).
 
@@ -51,6 +53,13 @@ cp .env.example .env    # then edit .env; never commit it
 | `SHUTDOWN_TIMEOUT_MS` | no | `10000` | After this, open connections are closed |
 | `REQUEST_BODY_LIMIT` | no | `100kb` | |
 | `WORKER_ID`, `WORKER_POLL_INTERVAL_MS`, `WORKER_LOCK_DURATION_MS` | no | pid, `2000`, `60000` | Worker only |
+| `APP_URL` | production | `http://localhost:3001` | Bare origin of the frontend. Used for email links, redirects after Google and the CSRF origin check. Must be https in production. |
+| `SESSION_SECRET` | production | random per process | At least 32 characters. Keys the CSRF token and the sealed OAuth state cookie. A random dev value logs everyone out on restart. Rotating it in production invalidates CSRF tokens and in-flight Google sign-ins, not sessions. |
+| `SESSION_TTL_HOURS` | no | `168` | Session lifetime, 1 to 720 |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | no | none | Set all three or none. Without them Google sign-in is reported as unavailable. Redirect URI: `<APP_URL>/api/v1/auth/google/callback`. |
+| `EMAIL_PROVIDER` | no | `none` | Only `none` exists until D-7 is decided |
+| `EMAIL_FROM` | no | none | Sender address for when a provider exists |
+| `CLIENT_IP_HEADER` | no | none | Header that carries the client IP for rate limits, for example `x-real-ip` on Vercel. Only set it behind a proxy that overwrites it. |
 
 Startup fails with a list of the invalid variables. The message names variables and never prints their values. The backend has no frontend-visible variables: every variable here is server-side.
 
@@ -66,9 +75,11 @@ psql -d postgres -c "ALTER DATABASE cupa OWNER TO cupa_migrate"
 # Set passwords interactively (never in files):
 psql -d cupa -c "\password cupa_migrate"   # repeat for cupa_api, cupa_worker
 
-# 2. As cupa_migrate: apply migrations, then the job grants.
+# 2. As cupa_migrate: apply migrations, then the grants.
 DATABASE_URL="postgresql://cupa_migrate:...@localhost:5432/cupa" npx prisma migrate deploy
 psql "postgresql://cupa_migrate:...@localhost:5432/cupa" -f prisma/sql/grants_job.sql
+psql "postgresql://cupa_migrate:...@localhost:5432/cupa" -f prisma/sql/grants_wallet.sql
+psql "postgresql://cupa_migrate:...@localhost:5432/cupa" -f prisma/sql/grants_auth.sql
 ```
 
 See `prisma/sql/README.md` for what each script does. The `cupa_event_writer` ownership transfer and triggers (DATABASE_SCHEMA.md 20.2) are not scripted yet, because their tables do not exist.
@@ -76,7 +87,7 @@ See `prisma/sql/README.md` for what each script does. The `cupa_event_writer` ow
 ## Migration workflow
 
 - Migrations are hand-written SQL in `prisma/migrations/<timestamp>_<name>/migration.sql`. They include the check constraints, partial indexes, triggers and grants that Prisma cannot express.
-- `prisma/schema.prisma` mirrors the SQL so Prisma Client has types. After editing it, compare `npx prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --shadow-database-url <url> --script` with the SQL (V-10). For the `job` migration it reports an empty migration: Prisma neither drops nor recreates the hand-written checks and partial indexes. Any other output must be explained before merging.
+- `prisma/schema.prisma` mirrors the SQL so Prisma Client has types. After editing it, compare `npx prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --shadow-database-url <url> --script` with the SQL (V-10). For the `job`, `wallet_intelligence` and `authentication` migrations it reports an empty migration: Prisma neither drops nor recreates the hand-written checks and partial indexes. Any other output must be explained before merging.
 - Apply with `npx prisma migrate deploy` as `cupa_migrate` only. Never run `prisma db push`, and never `prisma migrate dev` against a shared database.
 - Production: migrations are reviewed before merge and applied by the migration role, never from a developer machine (DATABASE_SCHEMA.md 21).
 
@@ -95,6 +106,26 @@ npm start        # API without --watch; set the environment yourself
 | GET | `/api/health` | Liveness. The process is up. Says nothing about dependencies. |
 | GET | `/api/health/ready` | Readiness. 200 `ready` when PostgreSQL answers within the timeout, otherwise 503 `not_ready` with `database: unavailable`. It does not report on monitoring or provider health. |
 
+Authentication, under `/api/v1/auth`:
+
+| Method | Path | Meaning |
+|---|---|---|
+| POST | `/register` | Name, email, password. Always 202, also for an existing email, so it does not reveal accounts. |
+| POST | `/login` | 200 with the user and a CSRF token, and sets the session cookie. 401 `INVALID_CREDENTIALS`, 403 `EMAIL_NOT_VERIFIED`. |
+| POST | `/logout` | Revokes the session and clears the cookie |
+| GET | `/me` | The signed-in user and CSRF token, or 401 |
+| POST | `/verify-email` | Consumes a verification token |
+| POST | `/resend-verification`, `/forgot-password` | Always 202 |
+| POST | `/reset-password` | Consumes a reset token, sets the password, revokes every session |
+| GET | `/google` | Starts Google sign-in (303 to Google) |
+| GET | `/google/callback` | Google returns here. Redirects to the app. |
+| POST | `/google/link` | Starts linking Google to the signed-in account |
+| DELETE | `/google/link` | Unlinks Google. Needs a password on the account. |
+
+Wallets, under `/api/v1/wallets`, need a session and a verified email.
+
+Sessions: the cookie holds a random 256-bit token. The database stores only its SHA-256. Cookie flags: HttpOnly, SameSite=Lax, Path=/, and Secure with the `__Host-` prefix in production. Every unsafe request under `/api` must come from `APP_URL` or a `CORS_ORIGIN` origin, and a signed-in one must send `X-CSRF-Token`. Rate limits answer 429 with `Retry-After`.
+
 Every response has the shape `{ success, data | error, requestId }`. The `X-Request-Id` header is echoed when it is well-formed, otherwise a new one is generated.
 
 ## Tests
@@ -104,7 +135,7 @@ npm test         # unit and HTTP tests; no database needed
 npm run test:db  # queue and role tests against a migrated test database
 ```
 
-`test:db` needs `TEST_DATABASE_URL` (as `cupa_migrate`, used for cleanup), `TEST_WORKER_DATABASE_URL` and `TEST_API_DATABASE_URL`. It deletes every row in `job`, so use a disposable database only. The tests are skipped if these variables are missing.
+`test:db` needs `TEST_DATABASE_URL` (as `cupa_migrate`, used for cleanup), `TEST_WORKER_DATABASE_URL` and `TEST_API_DATABASE_URL`. It deletes every row in `job`, the wallet tables and the authentication tables, so use a disposable database only. The tests are skipped if these variables are missing.
 
 ## Outstanding blockers
 
@@ -114,4 +145,5 @@ npm run test:db  # queue and role tests against a migrated test database
   - V-11 on the chosen host;
   - V-12 for the canonical comparison columns.
 - The hosting provider is not chosen.
-- Open decisions D-9 and D-17 (authentication), V-7 (retry values) and D-10 (retention, including `cupa_retention` grants).
+- Open decisions D-7 (email provider), V-7 (retry values) and D-10 (retention, including `cupa_retention` grants and pruning of sessions, tokens and rate-limit rows).
+- Google credentials are not configured anywhere yet.

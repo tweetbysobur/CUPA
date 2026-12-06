@@ -92,7 +92,7 @@ Communication uses HTTPS API requests. Protected requests are authenticated.
 
 The backend derives the authenticated user identity from the verified session, never from a user ID supplied by the client.
 
-Whether any read-only feature is available without an account is open (D-17). Until resolved, assume every user-owned resource needs an authenticated session.
+D-17 is resolved: every user-owned resource needs an authenticated session with a verified email. Only public reference data, such as the network list, is readable without an account.
 
 ### 4.3 Backend and blockchain providers
 
@@ -158,7 +158,7 @@ The user's wallet app sits outside CUPA. It is the only place a signature is cre
 - CUPA hands the wallet an unsigned, prepared action.
 - Wallet connections request the public address only (PRD 9.4).
 - CUPA never requests signing permissions beyond the specific action the owner reviews.
-- Sign-in signatures, if D-9 chooses wallet sign-in, must be non-transactional messages with a nonce, issued time and domain, and must never be reusable as a transaction.
+- CUPA does not use wallet signatures for sign-in (D-9). If wallet sign-in is ever added, its messages must be non-transactional, with a nonce, issued time and domain, and must never be reusable as a transaction.
 
 ---
 
@@ -166,15 +166,31 @@ The user's wallet app sits outside CUPA. It is the only place a signature is cre
 
 ### 5.1 Authentication
 
-Authentication establishes the identity of the person using CUPA. The method is open (D-9). No method is treated as approved until the decision is made.
+Authentication establishes the identity of the person using CUPA. D-9 is resolved: email and password, and Google sign-in.
 
-Whatever the method:
+Email and password:
 
-- Sessions are protected.
-- Authentication attempts are rate-limited.
-- Session expiry is enforced.
-- Logout invalidates the session.
-- Sensitive account operations require reauthentication where needed.
+- Passwords are hashed with Argon2id (19 MiB memory, 2 iterations, parallelism 1). Length 12 to 128. The plaintext is never stored or logged.
+- Sign-in requires a verified email. Registration and the email-sending endpoints answer the same way whether or not an account exists.
+- Verification and reset tokens are 256-bit random values. Only their SHA-256 is stored. Each is single-use, expires (24 hours for verification, 30 minutes for reset) and is superseded by a newer token of the same purpose. Links carry the token in the URL fragment, so it never reaches server logs.
+- A password reset revokes every session of the account.
+
+Google sign-in:
+
+- OpenID Connect Authorization Code flow with PKCE (S256), state and nonce. State, nonce and verifier travel in a short-lived encrypted cookie (AES-256-GCM).
+- The backend validates the ID token: RS256 signature against Google's published keys, issuer, audience, authorised party, expiry, issue time and nonce. `email_verified` must be true.
+- A Google identity never merges into an existing account by email. Sign-in with an email that already has an account is refused. Linking happens only from account settings while signed in. One Google identity per account, one account per Google identity. Unlinking requires a password on the account, so it cannot lock the user out.
+
+Sessions:
+
+- Server-side. The cookie holds a 256-bit random token. The database stores only its SHA-256.
+- Cookie flags: HttpOnly, SameSite=Lax, Path=/. In production also Secure with the `__Host-` prefix.
+- Sessions expire (7 days by default). Sign-in rotates the session. Logout revokes it.
+- CSRF: unsafe requests must come from the app origin or a configured origin, cross-site fetches are refused, and signed-in unsafe requests must carry a token derived from the session (HMAC with the server secret). The frontend keeps that token in memory only.
+- Sign-in, registration, email sending, token use and Google sign-in are rate-limited per IP and, where relevant, per email. Limits fail closed.
+- Passwords, tokens, cookies and secrets are redacted from logs.
+
+Not implemented yet: reauthentication before sensitive account operations, an audit log of account events, and email delivery (D-7). Until an email provider exists, email and password accounts cannot be verified, and the product says so instead of pretending to send.
 
 ### 5.2 Authorisation
 
@@ -796,20 +812,18 @@ These stay open until formally resolved in `PRD.md` section 18. This model resol
 | D-6 | Internal versus external security checks |
 | D-7 | Email provider and its credentials |
 | D-8 | Telegram scope |
-| D-9 | Authentication method |
 | D-10 | Retention and deletion |
 | D-11 | Simulation provider |
 | D-12 | Release-blocking capabilities |
 | D-14, D-21 | How transactions reach Safe Trade |
 | D-15 | Protected actions beyond revocation |
 | D-16 | Solana protective action scope. No Solana protective action is implemented before approval. |
-| D-17 | Account requirement for read-only use |
 | D-18, D-22, D-23 | Monitoring latency, advanced capabilities, alert thresholds |
 | D-19 | Score calibration |
 | D-20 | Success metric targets |
 | D-24 | Networks without a simulation provider |
 
-D-13 and the original D-14 are resolved in PRD v1.2.
+D-13 and the original D-14 are resolved in PRD v1.2. D-9 and D-17 are resolved in PRD section 18 (section 5.1 above).
 
 ---
 

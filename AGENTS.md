@@ -112,7 +112,7 @@ Do not rewrite working architecture or replace libraries without explaining the 
 - Handle provider failures, stale data, partial results, and network outages explicitly.
 - Never treat a timeout or failed request as evidence that a wallet, token, contract, or transaction is safe.
 - Do not expose internal stack traces or secrets to users.
-- The authentication method and account model are open decisions (D-9, D-17). Do not choose them without approval.
+- Authentication is decided (D-9, D-17 resolved in PRD.md 18): email and password, and Google sign-in, with server-side sessions. A verified account is required for user-owned records. Do not add wallet sign-in or automatic account merging without approval.
 - Keep an audit trail of investigation requests, data sources consulted, findings, risk assessment version, recommendations, user approval or rejection, transaction identifiers, execution status, verification results, and relevant errors (PRD.md section 10.4).
 
 ## 10. Monitoring and notifications

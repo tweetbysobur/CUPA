@@ -1,9 +1,10 @@
 // CUPA Prisma schema.
 //
-// Scope: only the `job` table (DATABASE_SCHEMA.md 15) is modelled so far.
-// Every other entity waits for verification items V-1 to V-12
-// (DATABASE_SCHEMA.md 20.4), in particular V-10 (Prisma-generated SQL) and
-// V-12 (generated-column hashing).
+// Scope: the `job` table (DATABASE_SCHEMA.md 15), the Wallet Intelligence
+// entities app_user, network, wallet, wallet_connection and wallet_network
+// (sections 5 and 6), and the authentication entities user_password,
+// oauth_identity, user_session, auth_token and rate_limit_bucket (sections
+// 5.2, 5.5 to 5.8). Other entities are not modelled yet.
 //
 // Migrations are hand-written SQL in prisma/migrations and applied with
 // `prisma migrate deploy` as the cupa_migrate role. Never use `prisma db push`.
@@ -48,4 +49,222 @@ model Job {
   updatedAt     DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
 
   @@map("job")
+}
+
+enum Ecosystem {
+  evm
+  solana
+
+  @@map("ecosystem")
+}
+
+enum UserStatus {
+  active
+  disabled
+  deletion_pending
+
+  @@map("user_status")
+}
+
+enum WalletAccessType {
+  connected
+  watch_only
+
+  @@map("wallet_access_type")
+}
+
+enum WalletConnectionStatus {
+  connected
+  disconnected
+
+  @@map("wallet_connection_status")
+}
+
+enum NetworkSupportStatus {
+  planned
+  limited
+  supported
+
+  @@map("network_support_status")
+}
+
+// `not_started` is proposed in DATABASE_SCHEMA.md 6.2 and not approved, so it is absent.
+enum MonitoringStatus {
+  active
+  delayed
+  degraded
+  paused
+  unsupported
+  unavailable
+
+  @@map("monitoring_status")
+}
+
+enum CoverageStatus {
+  complete
+  partial
+  unavailable
+
+  @@map("coverage_status")
+}
+
+// Identity fields from D-9 (email and password, Google).
+model User {
+  id              String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  status          UserStatus      @default(active)
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime        @default(now()) @map("updated_at") @db.Timestamptz(6)
+  deletedAt       DateTime?       @map("deleted_at") @db.Timestamptz(6)
+  email           String          @unique(map: "app_user_email_key")
+  name            String
+  emailVerifiedAt DateTime?       @map("email_verified_at") @db.Timestamptz(6)
+  wallets         Wallet[]
+  password        UserPassword?
+  oauthIdentities OAuthIdentity[]
+  sessions        UserSession[]
+  authTokens      AuthToken[]
+
+  @@map("app_user")
+}
+
+enum AuthTokenPurpose {
+  email_verification
+  password_reset
+
+  @@map("auth_token_purpose")
+}
+
+model UserPassword {
+  userId       String   @id @map("user_id") @db.Uuid
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  user         User     @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@map("user_password")
+}
+
+model OAuthIdentity {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  provider   String
+  subject    String
+  email      String
+  linkedAt   DateTime  @default(now()) @map("linked_at") @db.Timestamptz(6)
+  unlinkedAt DateTime? @map("unlinked_at") @db.Timestamptz(6)
+  user       User      @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@map("oauth_identity")
+}
+
+model UserSession {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  tokenHash  String    @unique(map: "user_session_token_hash_key") @map("token_hash")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
+  lastSeenAt DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  user       User      @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@map("user_session")
+}
+
+model AuthToken {
+  id        String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  purpose   AuthTokenPurpose
+  tokenHash String           @unique(map: "auth_token_token_hash_key") @map("token_hash")
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt DateTime         @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime?        @map("used_at") @db.Timestamptz(6)
+  user      User             @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@map("auth_token")
+}
+
+model RateLimitBucket {
+  key         String
+  windowStart DateTime @map("window_start") @db.Timestamptz(6)
+  count       Int      @default(1)
+
+  @@id([key, windowStart])
+  @@map("rate_limit_bucket")
+}
+
+model Network {
+  id             String               @id
+  ecosystem      Ecosystem
+  chainId        BigInt?              @map("chain_id")
+  name           String
+  nativeCurrency String               @map("native_currency")
+  supportStatus  NetworkSupportStatus @default(planned) @map("support_status")
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime             @default(now()) @map("updated_at") @db.Timestamptz(6)
+  walletNetworks WalletNetwork[]
+
+  @@unique([id, ecosystem], map: "network_id_ecosystem_key")
+  @@map("network")
+}
+
+model Wallet {
+  id             String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String             @map("user_id") @db.Uuid
+  ecosystem      Ecosystem
+  address        String
+  accessType     WalletAccessType   @map("access_type")
+  label          String?
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime           @default(now()) @map("updated_at") @db.Timestamptz(6)
+  removedAt      DateTime?          @map("removed_at") @db.Timestamptz(6)
+  user           User               @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  connections    WalletConnection[]
+  walletNetworks WalletNetwork[]
+
+  @@unique([id, ecosystem], map: "wallet_id_ecosystem_key")
+  @@index([userId], map: "wallet_user_id_idx")
+  @@map("wallet")
+}
+
+model WalletConnection {
+  id             String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  walletId       String                 @map("wallet_id") @db.Uuid
+  connector      String
+  status         WalletConnectionStatus @default(connected)
+  connectedAt    DateTime               @default(now()) @map("connected_at") @db.Timestamptz(6)
+  disconnectedAt DateTime?              @map("disconnected_at") @db.Timestamptz(6)
+  updatedAt      DateTime               @default(now()) @map("updated_at") @db.Timestamptz(6)
+  wallet         Wallet                 @relation(fields: [walletId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@map("wallet_connection")
+}
+
+model WalletNetwork {
+  id                    String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  walletId              String           @map("wallet_id") @db.Uuid
+  networkId             String           @map("network_id")
+  ecosystem             Ecosystem
+  monitoringSelected    Boolean          @map("monitoring_selected")
+  monitoringStatus      MonitoringStatus @map("monitoring_status")
+  coverage              CoverageStatus
+  coverageReason        String?          @map("coverage_reason")
+  expectedDelaySeconds  Int?             @map("expected_delay_seconds")
+  lastSuccessfulCheckAt DateTime?        @map("last_successful_check_at") @db.Timestamptz(6)
+  lastAttemptedCheckAt  DateTime?        @map("last_attempted_check_at") @db.Timestamptz(6)
+  nextScheduledCheckAt  DateTime?        @map("next_scheduled_check_at") @db.Timestamptz(6)
+  checkpoint            Json?
+  lastErrorType         String?          @map("last_error_type")
+  lastErrorAt           DateTime?        @map("last_error_at") @db.Timestamptz(6)
+  lastErrorMessage      String?          @map("last_error_message")
+  statusReason          String?          @map("status_reason")
+  createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime         @default(now()) @map("updated_at") @db.Timestamptz(6)
+  wallet                Wallet           @relation(fields: [walletId, ecosystem], references: [id, ecosystem], onDelete: Restrict, onUpdate: NoAction, map: "wallet_network_wallet_fkey")
+  network               Network          @relation(fields: [networkId, ecosystem], references: [id, ecosystem], onDelete: Restrict, onUpdate: NoAction, map: "wallet_network_network_fkey")
+
+  @@unique([walletId, networkId], map: "wallet_network_wallet_network_key")
+  @@unique([id, networkId], map: "wallet_network_id_network_key")
+  @@unique([id, networkId, ecosystem], map: "wallet_network_id_network_ecosystem_key")
+  @@index([networkId], map: "wallet_network_network_id_idx")
+  @@map("wallet_network")
 }

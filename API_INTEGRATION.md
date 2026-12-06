@@ -255,7 +255,7 @@ PRD assumption A-6 says Solana actions are limited by what the adapter and progr
 
 Both wallet integrations run in the browser. They hold no CUPA credential. The wallet always shows the action to the user, and the user approves or rejects. Every protected action follows the 10-step lifecycle in SECURITY_MODEL.md 9.2. The only approved prepared action is EVM approval revocation (SECURITY_MODEL.md 9.1).
 
-Sign-in signatures, if D-9 chooses wallet sign-in, are non-transactional messages with a nonce, issued time and domain (SECURITY_MODEL.md 5.1). That remains open.
+Wallets are not used for sign-in (D-9 resolved: email and password, and Google). Wallet integrations request the public address only.
 
 ### 5.11 In-app notifications
 
@@ -270,8 +270,8 @@ Sign-in signatures, if D-9 chooses wallet sign-in, are non-transactional message
 
 | Item | Requirement |
 |---|---|
-| Responsibility | Email alerts, where included. |
-| Status | Provider not named (D-7). No adapter is built before D-7 is resolved. |
+| Responsibility | Email alerts, where included. Account emails: verification, password reset, and the notice sent when someone registers with an email that already has an account. |
+| Status | Provider not named (D-7). No adapter is built before D-7 is resolved. The backend has a provider interface (`backend/src/modules/auth/email.js`) whose only implementation, `none`, sends nothing and reports delivery as unavailable. |
 | Data sent | Minimum alert content. No secrets, keys or seed phrases. Alert content, including whether wallet addresses appear, follows PRD 10.3 and is defined once D-7 is resolved. |
 | Errors | Delivery failure recorded on the Notification record and visible to the user. |
 | Authentication | Server-side only. Requires verification. |
@@ -285,6 +285,19 @@ Sign-in signatures, if D-9 chooses wallet sign-in, are non-transactional message
 | Data sent | As 5.12. |
 | Security | Bot token server-side only. Messages from Telegram users are untrusted input and are never treated as instructions. |
 | Errors | As 5.12. |
+
+### 5.14 Google OpenID Connect
+
+| Item | Value |
+|---|---|
+| Purpose | Sign-in and account linking (D-9) |
+| Endpoints | `accounts.google.com/o/oauth2/v2/auth`, `oauth2.googleapis.com/token`, `www.googleapis.com/oauth2/v3/certs` |
+| Flow | Authorization Code with PKCE (S256), state and nonce, scopes `openid email profile` |
+| Validation | ID token checked on the backend: RS256 signature, `iss`, `aud`, `azp`, `exp`, `iat`, `nonce`, `email_verified` |
+| Keys | Cached for Google's `max-age`. An unknown key ID triggers one refetch. |
+| Credentials | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, server-side only. Not configured yet. |
+| Failure | Network failure or an invalid response ends the sign-in with an error. No account is created or changed. |
+| Data stored | Google subject, email at link time, link and unlink times. No Google access or refresh token is stored. |
 
 ## 6. Canonical Integration Data Contracts
 
@@ -644,7 +657,7 @@ This register lists what this document depends on. It does not replace the PRD d
 | D-6 | Internal vs external checks | Open | PRD 18 | Which checks use GoPlus, Slither or internal rules | Security adapters, Slither hosting |
 | D-7 | Email provider | Open | PRD 18 | Provider choice | Email adapter not built before resolution |
 | D-8 | Telegram | Open | PRD 18 | Inclusion | Telegram adapter not built before resolution |
-| D-9 | Authentication | Open | PRD 18 | Method | Wallet sign-in message flow, if chosen |
+| D-9 | Authentication | Resolved | PRD 18 | Email and password, and Google OpenID Connect | Google OAuth integration (section 5.14) |
 | D-10 | Retention | Open | PRD 18 | Retention and deletion | Raw response and evidence storage |
 | D-11 | Simulation provider | Open | PRD 18 | Provider | Simulation adapter |
 | D-12 | Release blockers | Open | PRD 18 | Which integrations block release | Integration priority |

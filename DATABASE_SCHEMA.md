@@ -26,7 +26,7 @@ The database is PostgreSQL. The ORM is Prisma (ARCHITECTURE.md 2, AGENTS.md). Th
 | 0.2 | 6 December 2026 | Resolved nine review findings: protective-action ownership and watch-only enforcement, incident links to unavailable checks, connection history, wallet re-adding, single lifecycle status, finding and assessment integrity triggers, `app_user` table name, explicit investigation evidence keys. Added stable finding identity, growth plan and Prisma notes. |
 | 0.3 | 6 December 2026 | Second review. Composite keys for network and ecosystem consistency (section 18.2). Ownership triggers for notifications and investigation evidence; same-wallet-network rule for incident links. Protective actions must start as `prepared`; all updates pass the transition trigger. Finding first and latest checks must share target, network and order. Score and category checked against scoring version ranges. Partitioning restated as not implementation-ready. Smaller fixes: monitoring status definitions, connection check, non-negative prices, `subject_user_id` rules. No product decision resolved. |
 | 0.4 | 6 December 2026 | Independent review. Record scope (public, wallet, analysis) on checks, findings, assessments and evidence (section 18.4). Network-matched `security_check_evidence`. `risk_assessment_check` matched on network, scope and target. Assessment ownership moved to `risk_assessment.transaction_analysis_id`; `transaction_analysis.risk_assessment_id` removed. `investigation_evidence` can cite a transaction analysis and resolves the owner of every cited record. Evidence made immutable. Section 18.3 rewritten as a full relationship register with INSERT and UPDATE coverage. Section 18.1 moved before 18.2. No product decision resolved. |
-| 0.5 | 6 December 2026 | Independent review of v0.4. Removed every `ON DELETE SET NULL` on a scope column; all foreign keys to `wallet_network`, `wallet` and `transaction_analysis` are now RESTRICT, so deleting an owner blocks instead of declassifying records. Scope and ownership columns immutable on every scoped and owning table, by trigger and by column-level UPDATE grants. One wallet-network deletion policy (section 19.1): soft removal in normal use, hard deletion only through the retention role under D-10. `evidence` → `provider_request` is a composite key on network; a provider request with a null network cannot back evidence. Trigger and privilege model restated (section 20.1). Consolidation audit (version unchanged): deletion dependency register (section 19.2), explicit ON DELETE action on every foreign key, `notification.incident_id` changed from SET NULL to RESTRICT, open-finding uniqueness made per scope, job lock checks, stale v0.4 migration text removed. Protective-action lifecycle triggers split into BEFORE validation and AFTER event writing, so the initial event no longer precedes its parent row (section 11.2). Runtime lifecycle events are created only through two `SECURITY DEFINER` trigger functions owned by the dedicated NOLOGIN event-writer role `cupa_event_writer`, the only role explicitly granted INSERT; it is not a runtime application role, and runtime application roles have no direct INSERT on `protective_action_event`. `cupa_migrate` retains inherent INSERT privileges as the trusted table owner (section 20.2). No PRD decision resolved. Product-owner decision PO-1 adds `investigation_incident` (section 12.4). Correction pass (version unchanged): payload-mismatch comparison columns on `protective_action` (section 11.1); monitoring status assignment rules (section 6.2); provider error mapping (section 8.3, API_INTEGRATION.md 6.9.1); privilege matrix, PostgreSQL verification plan and connection-pool reset (sections 20.3 to 20.5); ER diagram completed; D-12, D-20, PO-2 and PO-3 recorded. Product-owner decisions PO-2 (incident origin: wallet network or investigation, section 16.2) and PO-3 (canonical execution intent and verification outcome, sections 11.1 and 11.4) applied. Provider verification (version unchanged): PO-4 replaces the generated hash columns with a BEFORE trigger after V-12 failed on PostgreSQL 16 and 18; PO-5 selects Neon PostgreSQL 18.7. |
+| 0.5 | 6 December 2026 | Independent review of v0.4. Removed every `ON DELETE SET NULL` on a scope column; all foreign keys to `wallet_network`, `wallet` and `transaction_analysis` are now RESTRICT, so deleting an owner blocks instead of declassifying records. Scope and ownership columns immutable on every scoped and owning table, by trigger and by column-level UPDATE grants. One wallet-network deletion policy (section 19.1): soft removal in normal use, hard deletion only through the retention role under D-10. `evidence` → `provider_request` is a composite key on network; a provider request with a null network cannot back evidence. Trigger and privilege model restated (section 20.1). Consolidation audit (version unchanged): deletion dependency register (section 19.2), explicit ON DELETE action on every foreign key, `notification.incident_id` changed from SET NULL to RESTRICT, open-finding uniqueness made per scope, job lock checks, stale v0.4 migration text removed. Protective-action lifecycle triggers split into BEFORE validation and AFTER event writing, so the initial event no longer precedes its parent row (section 11.2). Runtime lifecycle events are created only through two `SECURITY DEFINER` trigger functions owned by the dedicated NOLOGIN event-writer role `cupa_event_writer`, the only role explicitly granted INSERT; it is not a runtime application role, and runtime application roles have no direct INSERT on `protective_action_event`. `cupa_migrate` retains inherent INSERT privileges as the trusted table owner (section 20.2). No PRD decision resolved. Product-owner decision PO-1 adds `investigation_incident` (section 12.4). Correction pass (version unchanged): payload-mismatch comparison columns on `protective_action` (section 11.1); monitoring status assignment rules (section 6.2); provider error mapping (section 8.3, API_INTEGRATION.md 6.9.1); privilege matrix, PostgreSQL verification plan and connection-pool reset (sections 20.3 to 20.5); ER diagram completed; D-12, D-20, PO-2 and PO-3 recorded. Product-owner decisions PO-2 (incident origin: wallet network or investigation, section 16.2) and PO-3 (canonical execution intent and verification outcome, sections 11.1 and 11.4) applied. Provider verification (version unchanged): PO-4 replaces the generated hash columns with a BEFORE trigger after V-12 failed on PostgreSQL 16 and 18; PO-5 selects Neon PostgreSQL 18.7. Authentication (version unchanged): D-9 and D-17 resolved (PRD 18). `app_user` identity fields and `user_session` fixed (sections 5.1, 5.2); `user_password`, `oauth_identity`, `auth_token` and `rate_limit_bucket` added (sections 5.5 to 5.8); privilege matrix rows added (section 20.3). |
 
 ## 2. Database Design Principles
 
@@ -89,7 +89,7 @@ Managed PostgreSQL with automated backups and point-in-time recovery is expected
 
 | Domain | Entities |
 |---|---|
-| A. Identity and Access | `app_user`, `user_session` (depends on D-9), `wallet`, `wallet_connection` |
+| A. Identity and Access | `app_user`, `user_session`, `user_password`, `oauth_identity`, `auth_token`, `rate_limit_bucket`, `wallet`, `wallet_connection` |
 | B. Wallets and Networks | `network`, `wallet_network` |
 | C. Portfolio and Asset Intelligence | `asset`, `price_observation`, `balance_snapshot` |
 | D. Monitoring and incidents | `monitoring_run`, `incident` (monitoring or investigation origin), `incident_check` |
@@ -107,7 +107,10 @@ Managed PostgreSQL with automated backups and point-in-time recovery is expected
 ```
 app_user 1──* wallet 1──* wallet_network *──1 network
 wallet 1──* wallet_connection              (history; at most one row with status connected)
-app_user 1──* user_session                  (only if D-9 chooses sessions)
+app_user 1──* user_session
+app_user 1──0..1 user_password
+app_user 1──* oauth_identity                (at most one active per provider)
+app_user 1──* auth_token
 wallet_network 1──* monitoring_run
 wallet_network 1──* balance_snapshot *──1 asset *──1 network
 asset 1──* price_observation
@@ -143,7 +146,10 @@ audit_log (append-only; references actor and target by id)
 ```mermaid
 erDiagram
   app_user ||--o{ wallet : owns
-  app_user ||--o{ user_session : "has (only if D-9 chooses sessions)"
+  app_user ||--o{ user_session : has
+  app_user ||--o| user_password : "signs in with"
+  app_user ||--o{ oauth_identity : "linked to"
+  app_user ||--o{ auth_token : "is sent"
   wallet ||--o{ wallet_connection : "connected via"
   wallet ||--o{ wallet_network : "monitored on"
   network ||--o{ wallet_network : includes
@@ -217,7 +223,7 @@ erDiagram
 
 ### 5.1 `app_user`
 
-Purpose: an account holder. The table is named `app_user` because `user` is a reserved word in PostgreSQL. In Prisma the model can be named `User` and mapped with `@@map("app_user")`. The shape depends on D-9 (authentication method) and D-17 (whether read-only use requires an account).
+Purpose: an account holder. The table is named `app_user` because `user` is a reserved word in PostgreSQL. In Prisma the model can be named `User` and mapped with `@@map("app_user")`. D-9 (email and password, and Google) and D-17 (a verified account is required for user-owned records) are resolved.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -225,14 +231,17 @@ Purpose: an account holder. The table is named `app_user` because `user` is a re
 | status | enum `active`, `disabled`, `deletion_pending` | Proposed |
 | created_at, updated_at | timestamptz | |
 | deleted_at | timestamptz null | Proposed. Soft deletion pending D-10. |
+| email | text | [DB] Lowercase, format check, at most 254 characters, unique (`app_user_email_key`). |
+| name | text | [DB] 1 to 100 characters. |
+| email_verified_at | timestamptz null | Set when the email is verified, by link or by a Google ID token with `email_verified`. [App] Required for sign-in with a password and for every user-owned record (D-17). |
 
-Authentication identifiers (email, wallet sign-in address, external identity reference) are **pending D-9**. No column for them is fixed here. Whatever is chosen, no plaintext secret is stored. Preferences live in `notification_preference`.
+No secret lives on `app_user`. The password hash and Google identities are in their own tables, so no query on `app_user` can return them. Preferences live in `notification_preference`.
 
 Every `user_id` column in this document references `app_user.id`.
 
 ### 5.2 `user_session`
 
-Purpose: server-side sessions, **only if D-9 chooses session-based authentication**. Proposed fields: `id`, `user_id` FK → app_user (on delete restrict), `token_hash` (never the raw token; [DB] unique), `created_at`, `expires_at`, `revoked_at`, `last_seen_at`. Logout sets `revoked_at` (SECURITY_MODEL.md 5.1).
+Purpose: server-side sessions (D-9). Fields: `id`, `user_id` FK → app_user (on delete restrict), `token_hash` (SHA-256 hex of the cookie token, never the raw token; [DB] unique and format-checked), `created_at`, `expires_at` ([DB] after `created_at`), `revoked_at`, `last_seen_at`. Index on `user_id` where not revoked. Logout and password reset set `revoked_at` (SECURITY_MODEL.md 5.1).
 
 ### 5.3 `wallet`
 
@@ -281,6 +290,57 @@ Purpose: connection history and wallet provider for connected wallets (ARCHITECT
 A wallet may have many connection rows over time. Partial unique index on (`wallet_id`) **where `status = connected`**, so at most one row is connected at once. A disconnection closes the row. A reconnection inserts a new row.
 
 No session secrets, keys or signing material are stored.
+
+### 5.5 `user_password`
+
+Purpose: the password hash of an account that signs in with email and password. One row at most per user; accounts created through Google have none until a password is set.
+
+| Field | Type | Notes |
+|---|---|---|
+| user_id | uuid PK, FK → app_user, on delete restrict | |
+| password_hash | text | Argon2id PHC string. [DB] Must start with `$argon2id$`. |
+| created_at, updated_at | timestamptz | |
+
+### 5.6 `oauth_identity`
+
+Purpose: an external sign-in identity linked to an account. Only `google` exists.
+
+| Field | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| user_id | uuid FK → app_user, on delete restrict | [DB] Immutable. |
+| provider | text | [DB] `google` only. Immutable. |
+| subject | text | The provider's stable user ID (`sub`). [DB] Immutable. |
+| email | text | Email the provider reported at link time. Not used to match accounts. |
+| linked_at | timestamptz | |
+| unlinked_at | timestamptz null | Soft unlink. |
+
+[DB] Partial unique indexes where `unlinked_at` is null: (`provider`, `subject`) so one identity belongs to one account, and (`user_id`, `provider`) so one account has one Google identity. [App] An identity is never attached to an existing account by matching email; linking happens only from account settings.
+
+### 5.7 `auth_token`
+
+Purpose: single-use email verification and password reset tokens.
+
+| Field | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| user_id | uuid FK → app_user, on delete restrict | |
+| purpose | enum `email_verification`, `password_reset` | |
+| token_hash | text | SHA-256 hex. [DB] Unique, format-checked. The raw token is only in the emailed link. |
+| created_at, expires_at | timestamptz | [DB] `expires_at` after `created_at`. Verification 24 hours, reset 30 minutes [App]. |
+| used_at | timestamptz null | Set once, by a conditional update, so a token works once. Issuing a new token marks older unused ones of the same purpose as used. |
+
+### 5.8 `rate_limit_bucket`
+
+Purpose: fixed-window rate-limit counters shared by every API instance. Not user data.
+
+| Field | Type | Notes |
+|---|---|---|
+| key | text | `<scope>:<sha256 hex>`. [DB] Format-checked. Raw IPs and emails are never stored. |
+| window_start | timestamptz | |
+| count | integer | [DB] At least 1. |
+
+Primary key (`key`, `window_start`). Expired rows are not pruned yet (D-10).
 
 ## 6. Wallet and Network Entities
 
@@ -1251,7 +1311,11 @@ All entries are [DB] unless marked [App].
 | wallet_connection | id | wallet restrict | (wallet_id) where status connected; disconnected_at null iff connected | |
 | network | id | | (id, ecosystem); chain_id check | |
 | wallet_network | id | composite (wallet_id, ecosystem) restrict; composite (network_id, ecosystem) restrict | (wallet_id, network_id); (id, network_id); (id, network_id, ecosystem); active ⇒ last success; immutable trigger | (next_scheduled_check_at) where monitoring_selected and status schedulable |
-| user_session (D-9) | id | app_user restrict | token_hash | (user_id) |
+| user_session | id | app_user restrict | token_hash | (user_id) where not revoked |
+| user_password | user_id | app_user restrict | | |
+| oauth_identity | id | app_user restrict | (provider, subject) and (user_id, provider) where unlinked_at null; immutable trigger | |
+| auth_token | id | app_user restrict | token_hash | (user_id, purpose) where used_at null |
+| rate_limit_bucket | (key, window_start) | | | |
 | monitoring_run | id | wallet_network restrict, job set null | finished ≥ started | (wallet_network_id, scheduled_for desc) |
 | asset | id | network restrict | (network_id, contract_address) where token; (network_id) where native; (id, network_id); kind/address check | |
 | price_observation | id | asset restrict | price ≥ 0 | (asset_id, data_timestamp desc) |
@@ -1352,7 +1416,7 @@ Every relationship that joins records from different users, wallets, networks, s
 | 27 | wallet → app_user | user_id (owner of everything below) | FK, RESTRICT; trigger `wallet_immutable` | both, and delete | none |
 | 28 | provider_request → provider, network | network_id, may be null | FKs; immutable trigger | both | none |
 | 29 | balance_snapshot, approval, monitoring_run → wallet_network (deletion) | wallet_network_id | RESTRICT | delete | none |
-| 30 | user_session → app_user (D-9) | user_id | FK, RESTRICT | both, and delete | none |
+| 30 | user_session, user_password, oauth_identity, auth_token → app_user | user_id | FK, RESTRICT; `oauth_identity_immutable` trigger | both, and delete | none |
 | 31 | notification_preference → app_user | user_id | FK, RESTRICT | both, and delete | none |
 | 32 | notification → incident (deletion) | incident_id | FK, RESTRICT | delete | none |
 | 33 | security_finding → wallet_network (uniqueness) | finding_key per scope | partial unique, nulls not distinct | both | none |
@@ -1427,8 +1491,10 @@ Columns: **Parent and FK action** (what the row references, and the action on de
 
 | Table | Parent and FK action | Blocked by (delete first) | Class | D-10 | Exposure | History |
 |---|---|---|---|---|---|---|
-| app_user | none | wallet, transaction_analysis, investigation, incident, notification, notification_preference, user_session | controlled, last | account data | identity fields (D-9) | no |
-| user_session (D-9) | app_user RESTRICT | none | controlled | session records | token hash | no |
+| app_user | none | wallet, transaction_analysis, investigation, incident, notification, notification_preference, user_session, user_password, oauth_identity, auth_token | controlled, last | account data | name, email | no |
+| user_session | app_user RESTRICT | none | controlled | session records | token hash | no |
+| user_password, oauth_identity, auth_token | app_user RESTRICT | none | controlled | account credentials and tokens | hashes, Google subject and email | no |
+| rate_limit_bucket | none | none | controlled | short-lived counters | hashed keys | no |
 | wallet | app_user RESTRICT | wallet_connection, wallet_network | controlled | wallet metadata | address linked to a user | no |
 | wallet_connection | wallet RESTRICT | none | controlled | connection history | connector and times per user | yes |
 | wallet_network | wallet, network RESTRICT | security_check, security_finding, risk_assessment, incident, approval, balance_snapshot, monitoring_run, wallet_network_transaction, protective_action | controlled | monitoring records | ownership root of wallet scope | no |
@@ -1465,7 +1531,7 @@ Columns: **Parent and FK action** (what the row references, and the action on de
 
 **Hard deletion order for one user** (blocked until D-10; run only by `cupa_retention` in one transaction or resumable batches). Each step lists only the user's own rows, found through `user_id`, `wallet → wallet_network` or `transaction_analysis.user_id`:
 
-1. `user_session` (if D-9 adopts sessions).
+1. `user_session`, `auth_token`, `oauth_identity`, `user_password`.
 2. `notification` (its `notification_delivery` rows cascade), then `notification_preference`.
 3. `investigation_incident` (never cascaded).
 4. `incident`, both origins (`incident_check` cascades). Notifications citing them are already gone (step 2).
@@ -1503,7 +1569,7 @@ Columns: **Parent and FK action** (what the row references, and the action on de
 - **Cross-user isolation.** User-scoped reads of checks, findings, evidence and assessments go through `wallet_network → wallet.user_id`, or through `investigation.user_id`, never through a `target_ref` lookup alone. `security_check`, `risk_assessment` and `evidence` rows about tokens and contracts are shared public-data records with no owner.
 - **Sensitive fields.** No private keys, seed phrases, recovery phrases, raw provider credentials or plaintext authentication secrets (SECURITY_MODEL.md 14.3). Session tokens, if used, stored as hashes.
 - **Provider credentials** are never stored in application tables.
-- **Encryption.** Encryption at rest through managed PostgreSQL. Field-level encryption for any personal contact data introduced by D-7, D-8 or D-9: to be decided with those decisions.
+- **Encryption.** Encryption at rest through managed PostgreSQL. Field-level encryption for any personal contact data introduced by D-7 or D-8: to be decided with those decisions. The account email (D-9) is stored in plaintext because sign-in looks it up; it relies on encryption at rest and is never logged.
 - **Backups.** Encrypted, access-restricted, retention pending D-10.
 - **Query parameterisation.** All queries parameterised. No string-built SQL.
 - **Migration permissions.** Only `cupa_migrate` may alter schema.
@@ -1595,8 +1661,12 @@ Legend: S = SELECT, I = INSERT, U(...) = UPDATE on the listed columns only, D = 
 
 | Table | `cupa_api` | `cupa_worker` | `cupa_retention` (after D-10) |
 |---|---|---|---|
-| app_user | S, I, U(`status`, `deleted_at`, `updated_at`; identity fields after D-9) | S | S, D |
-| user_session (D-9) | S, I, U(`revoked_at`, `last_seen_at`) | none | S, D |
+| app_user | S, I, U(`status`, `deleted_at`, `updated_at`, `name`, `email_verified_at`) | S | S, D |
+| user_session | S, I, U(`revoked_at`, `last_seen_at`) | none | S, D |
+| user_password | S, I, U(`password_hash`, `updated_at`) | none | S, D |
+| oauth_identity | S, I, U(`email`, `unlinked_at`) | none | S, D |
+| auth_token | S, I, U(`used_at`) | none | S, D |
+| rate_limit_bucket | S, I, U(`count`) | none | S, D |
 | wallet | S, I, U(`access_type`, `label`, `removed_at`, `updated_at`) | S | S, D |
 | wallet_connection | S, I, U(`status`, `disconnected_at`, `updated_at`) | S | S, D |
 | network, check_definition, scoring_version, scoring_category_range, provider | S | S | none |
@@ -1659,7 +1729,7 @@ These behaviours were tested once on a disposable local PostgreSQL 16.15 cluster
 | V-7 | Transaction-local settings revert on COMMIT, ROLLBACK and failed transactions; empty-string behaviour | Set `cupa.actor` and `cupa.event_detail` with `set_config(..., true)`; commit, roll back, and abort with an error; read with `current_setting(..., true)` | Empty string after each; next transaction without actor is rejected by the event trigger | Passed | Attribution leakage; section 20.5 strategy invalid | Backend implementation |
 | V-8 | `DISCARD ALL` inside a transaction | `BEGIN; DISCARD ALL;` | Error | Passed (error raised) | none | Informs section 20.5 |
 | V-9 | Session-level setting leaks to later transactions on the same connection | `set_config(..., false)`, then a new transaction reads it | Value visible (leak), cleared by `RESET ALL` | Passed (leak confirmed) | none | Informs section 20.5 |
-| V-10 | Prisma emits RESTRICT and composite keys as specified | Generate the migration SQL and compare with section 18 | Matches; otherwise hand-written SQL (section 21) | Run for `job` only (backend foundation, Prisma 6.19.3, PostgreSQL 16.15): empty diff. Not run for any table with composite keys, because none is migrated yet | Hand-written foreign keys | Backend implementation |
+| V-10 | Prisma emits RESTRICT and composite keys as specified | Generate the migration SQL and compare with section 18 | Matches; otherwise hand-written SQL (section 21) | Run for `job` (backend foundation, Prisma 6.19.3, PostgreSQL 16.15): empty diff. Run for `app_user`, `network`, `wallet`, `wallet_connection` and `wallet_network` (Wallet Intelligence, 7 December 2026, local PostgreSQL 16): `prisma migrate diff` from the hand-written migration to `schema.prisma` is empty, including both composite foreign keys on `wallet_network` (ON DELETE RESTRICT) that share the `ecosystem` column. Not yet run on Neon, and not run for the remaining composite-key tables | Hand-written foreign keys | Backend implementation |
 | V-11 | Managed provider limits: no superuser, parameter privileges, extension list, role attributes | Run V-1 to V-9 on the chosen provider with its admin role | Same results | **Run on Neon, 6 December 2026** (GitHub Actions run #1, disposable `verify` branch, **PostgreSQL 18.7**, admin role `createrole=true`, `superuser=false`): V-1 to V-9 passed, including V-3 and V-5 (`btree_gist` created). Transaction-local `cupa.actor` works through the Neon pooler. `roles.sql` ran with the provider admin after adding `GRANT cupa_migrate TO CURRENT_USER`. Job-queue database tests passed 9/9 direct and 9/9 pooled. V-12 failed as it did locally | Redesign around provider limits | Production deployment |
 | V-12 | Generated columns and checks for the canonical comparison (section 11.4) | Create `protective_action` with the generated hash expressions and the pattern and status checks; insert matching, mismatching, upper-case and malformed intents; try to write a generated column | Table created (`sha256` and `convert_to` accepted in a generated column); checks behave as in section 11.1; writes to generated columns rejected | **Failed** on local PostgreSQL 16.15 (6 December 2026, `backend/scripts/verify-provider.js`): "generation expression is not immutable", because `convert_to` is STABLE. The same holds on PostgreSQL 17. Fallback tested and passed locally: a BEFORE INSERT OR UPDATE trigger computes both hashes and `payload_mismatch`, overrides supplied values and leaves the flag null until compared. Same failure on Neon PostgreSQL 18.7; the trigger fallback passed there too. **Resolved by PO-4: fallback adopted** | Compute the hashes in a BEFORE trigger instead; checks unchanged | Backend implementation |
 
@@ -1709,13 +1779,11 @@ No migration or schema file is created by this document.
 | D-4, D-5 | `investigation.model_provider`, `model_name`, tool-call records |
 | D-6 | `check_definition` rows and which use providers |
 | D-7, D-8 | Notification channel values, delivery records, any recipient contact fields |
-| D-9 | `app_user` identity fields, whether `user_session` exists |
 | D-10 | All retention periods, raw-response retention, audit deletion, backup retention |
 | D-11, D-24 | `simulation_record.provider_id`, unavailable reasons |
 | D-12 | None directly. Which capabilities block release decides which verification items in section 20.4 must pass before release. |
 | D-14, D-21 | `transaction_analysis.intake_method`, `input_reference` shape |
 | D-15, D-16 | `protective_action.action_type` values. Only `evm_approval_revocation` today. |
-| D-17 | Whether records can exist without an `app_user` |
 | D-18, D-22 | `expected_delay_seconds`, monitoring scope |
 | D-19 | `scoring_version.provisional`, thresholds |
 | D-20 | None. Success-metric targets (PRD 15) need no schema field until metrics are defined. |
@@ -1747,13 +1815,14 @@ Status values: **Approved** (decided by the product owner and implemented in thi
 | Severity scale | 9.2, 16.2 | Five levels | PRD 8.3 |
 | Finding resolution rules | 9.2 | Rule-defined, never by missing data | PRD 7.9, D-23 |
 | Hard-deletion procedure and audit-record handling | 19.2 | Register and order defined; every operation blocked | D-10 |
-| `user_session` table | 5.2 | Exists only if sessions are chosen | D-9 |
 | Investigation-incident deduplication scope | 16.2 | Open partial unique on (`user_id`, `network_id`, `dedup_key`); key from target and finding key | PRD FR-022, SECURITY_MODEL.md 13.1 |
 | Investigation-incident raising and resolution rules | 16.2 | Raised only from completed confirmed or potential-risk checks; resolved by owner action or a later clean completed investigation, never by missing data | PRD 7.9, D-23, finding resolution rules |
 
+D-9 and D-17 are resolved (PRD 18): `app_user` holds name, email and verification time, sessions are server-side, and every user-owned record needs an `app_user` with a verified email (sections 5.1, 5.2, 5.5 to 5.8).
+
 **Implementation dependencies** (not product decisions): the `cupa_api` and `cupa_worker` grant split (section 20.3); Prisma composite-key and RESTRICT output (V-10); the maximum `cupa.event_detail` size (section 11.2); retry and timeout values (API_INTEGRATION.md V-7).
 
-**Verification requirements**: section 20.4, items V-1 to V-12. Neon PostgreSQL 18.7 is the chosen provider (PO-5); V-1 to V-9 and V-11 passed there. V-12 is resolved by PO-4. V-10 (Prisma-generated SQL for composite-key tables) still blocks backend implementation of those tables.
+**Verification requirements**: section 20.4, items V-1 to V-12. Neon PostgreSQL 18.7 is the chosen provider (PO-5); V-1 to V-9 and V-11 passed there. V-12 is resolved by PO-4. V-10 passed locally for the Wallet Intelligence tables; it still blocks the other composite-key tables until each is migrated and compared.
 
 ## 23. Implementation Readiness Checklist
 
