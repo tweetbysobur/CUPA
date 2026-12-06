@@ -1,0 +1,32 @@
+{
+  "name": "cupa-backend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CUPA backend foundation: Express API, PostgreSQL-backed job queue and Prisma.",
+  "type": "module",
+  "engines": {
+    "node": ">=20.12"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch --env-file-if-exists=.env src/server.js",
+    "worker": "node --env-file-if-exists=.env src/worker.js",
+    "test": "node --test --test-concurrency=1 \"tests/*.test.js\"",
+    "test:db": "node --test --test-concurrency=1 \"tests/db/**/*.test.js\"",
+    "prisma:generate": "prisma generate",
+    "prisma:validate": "prisma validate",
+    "migrate:status": "prisma migrate status",
+    "migrate:deploy": "prisma migrate deploy"
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.3",
+    "cors": "2.8.5",
+    "express": "5.1.0",
+    "helmet": "8.1.0",
+    "pino": "9.7.0"
+  },
+  "devDependencies": {
+    "prisma": "6.19.3",
+    "supertest": "7.1.4"
+  }
+}

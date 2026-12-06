@@ -1,0 +1,51 @@
+// CUPA Prisma schema.
+//
+// Scope: only the `job` table (DATABASE_SCHEMA.md 15) is modelled so far.
+// Every other entity waits for verification items V-1 to V-12
+// (DATABASE_SCHEMA.md 20.4), in particular V-10 (Prisma-generated SQL) and
+// V-12 (generated-column hashing).
+//
+// Migrations are hand-written SQL in prisma/migrations and applied with
+// `prisma migrate deploy` as the cupa_migrate role. Never use `prisma db push`.
+// This file mirrors the SQL. Check constraints and partial indexes exist only
+// in the SQL, because Prisma cannot express them (DATABASE_SCHEMA.md 21).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum JobStatus {
+  pending
+  running
+  succeeded
+  failed
+  cancelled
+
+  @@map("job_status")
+}
+
+model Job {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  jobType       String    @map("job_type")
+  payload       Json      @default("{}")
+  status        JobStatus @default(pending)
+  priority      Int       @default(0) @db.SmallInt
+  attempts      Int       @default(0)
+  maxAttempts   Int       @map("max_attempts")
+  availableAt   DateTime  @default(now()) @map("available_at") @db.Timestamptz(6)
+  lockedBy      String?   @map("locked_by")
+  lockedAt      DateTime? @map("locked_at") @db.Timestamptz(6)
+  lockExpiresAt DateTime? @map("lock_expires_at") @db.Timestamptz(6)
+  dedupKey      String?   @map("dedup_key")
+  lastError     String?   @map("last_error")
+  completedAt   DateTime? @map("completed_at") @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@map("job")
+}
