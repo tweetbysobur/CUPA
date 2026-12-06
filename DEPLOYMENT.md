@@ -119,3 +119,24 @@ Neon result (run #1, 6 December 2026): the server is **PostgreSQL 18.7**, not 17
 Re-running against the same branch fails at phase 2, because the `cupa_*` roles already exist. Use a fresh branch for each run.
 
 Decisions (6 December 2026): PO-4 adopts the trigger fallback for V-12. PO-5 accepts Neon PostgreSQL 18.7 for production (DATABASE_SCHEMA.md 22).
+
+## 9. Production roles
+
+`.github/workflows/db-provision.yml` runs `backend/scripts/provision-roles.js`. It only runs if you type `PRODUCTION` when starting it. In order, it:
+
+1. Runs `roles.sql`. Existing roles are kept.
+2. Sets new passwords for `cupa_migrate`, `cupa_api` and `cupa_worker`.
+3. Migrates as `cupa_migrate`.
+4. Applies the `job` grants.
+5. Smoke-tests the runtime roles.
+6. Writes `DATABASE_URL` (`cupa_api`, pooled) and `WORKER_DATABASE_URL` (`cupa_worker`, direct) to Vercel Production as sensitive variables.
+
+The `cupa_migrate` password is never stored. Each run sets a new one. Re-running also rotates the runtime passwords.
+
+Secrets: `NEON_PROD_ADMIN_URL` (Neon `main` branch, owner role, direct) and `VERCEL_TOKEN`.
+
+The Neon integration's own `DATABASE_URL` (owner role) must not collide: give the integration an environment-variable prefix first.
+
+Tested locally (PostgreSQL 16, two runs): steps 1 to 5 passed both times. Step 6 was tested only with a dummy token, which Vercel rejected as expected.
+
+Preview deployments: Neon creates a branch per preview with owner credentials. Runtime roles for preview are not provisioned yet.

@@ -1,0 +1,39 @@
+name: Provision production database roles
+
+# Manual only. Creates the CUPA roles on the Neon production branch, migrates as
+# cupa_migrate and writes the runtime connection strings to Vercel Production.
+# Re-running rotates the passwords and updates Vercel.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type PRODUCTION to run against the production database
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  provision:
+    if: ${{ inputs.confirm == 'PRODUCTION' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - name: Provision roles, migrate and update Vercel
+        env:
+          PROVISION_ADMIN_URL: ${{ secrets.NEON_PROD_ADMIN_URL }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_PROJECT_ID: prj_PgC95EEFOba7NH9WHSevUbbMqmeQ
+          VERCEL_TEAM_ID: team_ZTwWQfjs4riJvuDBJ3VOTi61
+        run: node scripts/provision-roles.js

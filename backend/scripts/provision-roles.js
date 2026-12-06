@@ -1,0 +1,138 @@
+// Production database role setup (DATABASE_SCHEMA.md 20, DEPLOYMENT.md 4 and 5).
+//
+// Inputs (environment):
+//   PROVISION_ADMIN_URL  Neon owner connection string, direct (not pooled). Production branch.
+//   VERCEL_TOKEN         Vercel access token with access to the cupa project.
+//   VERCEL_PROJECT_ID, VERCEL_TEAM_ID
+//
+// Steps, stopping at the first failure:
+//   1. Run prisma/sql/roles.sql (existing roles are kept).
+//   2. Set new random passwords for cupa_migrate, cupa_api and cupa_worker.
+//   3. prisma migrate deploy as cupa_migrate (direct connection).
+//   4. grants_job.sql as cupa_migrate.
+//   5. Smoke test the runtime roles and their limits.
+//   6. Write DATABASE_URL (cupa_api, pooled) and WORKER_DATABASE_URL (cupa_worker, direct)
+//      to the Vercel Production environment as sensitive variables.
+// The cupa_migrate password is never stored: every run sets a new one.
+// No password or connection string is printed.
+import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import pg from 'pg';
+
+const backendDir = join(dirname(fileURLToPath(import.meta.url)), '..');
+const { PROVISION_ADMIN_URL: adminUrl, VERCEL_TOKEN: token, VERCEL_PROJECT_ID: projectId, VERCEL_TEAM_ID: teamId } = process.env;
+for (const [k, v] of Object.entries({ PROVISION_ADMIN_URL: adminUrl, VERCEL_TOKEN: token, VERCEL_PROJECT_ID: projectId, VERCEL_TEAM_ID: teamId })) {
+  if (!v) {
+    console.error(`${k} is required`);
+    process.exit(2);
+  }
+}
+if (new URL(adminUrl).hostname.includes('-pooler')) {
+  console.error('PROVISION_ADMIN_URL must be the direct connection, not the pooled one');
+  process.exit(2);
+}
+
+const clean = (err) => String(err?.message ?? err).replace(/postgres(ql)?:\/\/\S+/g, '[url]').slice(0, 200);
+const step = (msg) => console.log(`OK    ${msg}`);
+const fail = (msg, err) => {
+  console.error(`FAIL  ${msg}${err ? `: ${clean(err)}` : ''}`);
+  process.exit(1);
+};
+
+function urlFor(role, password, { pooled = false } = {}) {
+  const u = new URL(adminUrl);
+  u.username = role;
+  u.password = password;
+  if (pooled && /^ep-/.test(u.hostname)) {
+    u.hostname = u.hostname.replace(/^([^.]+)/, '$1-pooler');
+    u.searchParams.set('pgbouncer', 'true');
+    u.searchParams.set('connection_limit', '1');
+  }
+  return u.toString();
+}
+
+async function connect(url) {
+  const c = new pg.Client({ connectionString: url });
+  await c.connect();
+  return c;
+}
+
+const sqlStatements = (file) =>
+  readFileSync(join(backendDir, file), 'utf8')
+    .split('\n').filter((l) => !l.startsWith('--') && !l.startsWith('\\')).join('\n')
+    .split(/;\s*\n/).map((s) => s.trim()).filter(Boolean);
+
+// 1. Roles
+const admin = await connect(adminUrl);
+try {
+  for (const stmt of sqlStatements('prisma/sql/roles.sql')) {
+    try {
+      await admin.query(stmt);
+    } catch (err) {
+      if (err.code === '42710') continue; // role already exists: keep it
+      throw err;
+    }
+  }
+  step('roles.sql applied');
+
+  // 2. Passwords
+  const pass = { migrate: randomBytes(24).toString('hex'), api: randomBytes(24).toString('hex'), worker: randomBytes(24).toString('hex') };
+  if (process.env.GITHUB_ACTIONS) for (const p of Object.values(pass)) console.log(`::add-mask::${p}`);
+  for (const [role, p] of Object.entries(pass)) await admin.query(`ALTER ROLE cupa_${role} PASSWORD '${p}'`);
+  step('passwords set for cupa_migrate, cupa_api, cupa_worker');
+
+  // 3. Migration
+  const migrateUrl = urlFor('cupa_migrate', pass.migrate);
+  const m = spawnSync('npx', ['prisma', 'migrate', 'deploy'], { cwd: backendDir, env: { ...process.env, DATABASE_URL: migrateUrl }, encoding: 'utf8' });
+  if (m.status !== 0) fail('prisma migrate deploy', `${m.stdout}${m.stderr}`.trim().split('\n').slice(-3).join(' | '));
+  step('prisma migrate deploy as cupa_migrate');
+
+  // 4. Grants
+  const mig = await connect(migrateUrl);
+  try {
+    for (const stmt of sqlStatements('prisma/sql/grants_job.sql')) await mig.query(stmt);
+  } finally {
+    await mig.end();
+  }
+  step('grants_job.sql applied');
+
+  // 5. Smoke test
+  const apiUrl = urlFor('cupa_api', pass.api, { pooled: true });
+  const workerUrl = urlFor('cupa_worker', pass.worker);
+  const api = await connect(urlFor('cupa_api', pass.api, { pooled: true }).replace(/[?&](pgbouncer|connection_limit)=[^&]*/g, ''));
+  const worker = await connect(workerUrl);
+  try {
+    await api.query('SELECT count(*) FROM job');
+    await worker.query('SELECT count(*) FROM job');
+    const denied = await api.query("UPDATE job SET status = 'cancelled' WHERE false").then(() => false, () => true);
+    if (!denied) fail('cupa_api must not have UPDATE on job');
+    const noCreate = await api.query('CREATE TABLE cupa_smoke (id int)').then(() => false, () => true);
+    if (!noCreate) fail('cupa_api must not have CREATE on the schema');
+  } finally {
+    await api.end();
+    await worker.end();
+  }
+  step('runtime roles connect; cupa_api has no UPDATE on job and no CREATE');
+
+  // 6. Vercel environment variables
+  for (const [key, value] of [['DATABASE_URL', apiUrl], ['WORKER_DATABASE_URL', workerUrl]]) {
+    const res = await fetch(`https://api.vercel.com/v10/projects/${projectId}/env?upsert=true&teamId=${teamId}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key, value, type: 'sensitive', target: ['production'] }),
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      fail(`Vercel ${key} (HTTP ${res.status})`, body?.error?.message ?? 'no message');
+    }
+    step(`Vercel Production ${key} set`);
+  }
+} catch (err) {
+  fail('provisioning', err);
+} finally {
+  await admin.end().catch(() => {});
+}
+console.log('\nDone. Redeploy to pick up the new variables.');
