@@ -390,6 +390,16 @@ After the owner signs and submits from their wallet:
 - Record the transaction identifier.
 - Record the verification result.
 - Distinguish pending, failed, successful and unverified outcomes.
+- Compare the canonical execution intent of the submitted transaction (chain ID, sender, destination, value and calldata) with the prepared intent. The rules and hashing are in `DATABASE_SCHEMA.md` 11.4.
+
+Outcome rules:
+
+- Intent mismatch: `verified_failed`, even if the transaction succeeded on-chain. CUPA could not verify that the prepared action was executed.
+- Intent match and successful on-chain result: `verified_successful`. A match alone is not enough.
+- Intent match and reverted transaction: `verified_failed`.
+- Intent match with an inconclusive on-chain result, or no possible comparison (transaction not found, missing field, invalid encoding): `unverified`.
+
+Only the verification worker records the comparison. The database computes the hashes and the mismatch flag, so neither application code nor a model can assert a result. No signature or raw signed transaction is stored.
 
 A submitted transaction is never automatically described as successful.
 
@@ -544,18 +554,22 @@ A missed interval shows as degraded monitoring, never as a period with no activi
 
 ### 13.1 Incident deduplication
 
+An incident has exactly one origin: wallet monitoring or a security investigation. A monitoring incident belongs to the wallet's owner and network. An investigation incident belongs to the investigation's owner and network, and cannot exist without a resolved network. The database enforces both (`DATABASE_SCHEMA.md` 16.2). A model never creates, edits or resolves an incident.
+
 Incidents use a deduplication key based on event identity and scope. Repeated observations of the same unresolved event do not create duplicate incidents. Material changes update the incident and may notify again under approved rules (FR-022, D-23).
 
 ### 13.2 Monitoring states
 
 The system distinguishes:
 
-- Active
-- Delayed
-- Degraded
-- Paused
-- Unsupported
-- Unavailable
+- Active: checks succeed within the expected delay, with full coverage.
+- Delayed: the last success is older than the expected delay, with no recorded gap or failure.
+- Degraded: a missed interval, partial coverage or a provider failure, while monitoring still partly works.
+- Paused: stopped by the user or the system.
+- Unsupported: no monitoring method exists for the network.
+- Unavailable: no provider can serve the network now, so no check can complete.
+
+The order in which these are assigned is in `DATABASE_SCHEMA.md` 6.2. A proposed initial state for monitoring that has not yet had a first success, and the state of a deselected network, are open product-owner items (`DATABASE_SCHEMA.md` 22).
 
 CUPA does not claim continuous or real-time monitoring until provider capabilities and the implementation support it. Acceptable latency is open (D-18).
 
@@ -683,7 +697,7 @@ Audit records are append-only for application code.
 | T-10 | Cross-user data leakage | Ownership checks. Database access boundaries. Authorisation tests. Safe query patterns. |
 | T-11 | Secret leakage through logs | Structured logging. Redaction. Restricted log access. Log review. No credential-bearing errors. |
 | T-12 | Malformed or duplicated background jobs | Payload validation. Restricted handlers. Ownership checks. Idempotency. Retry limits. Audit records. |
-| T-13 | Prepared action tampered with between preview and signing | The preview is built from the exact prepared payload. The payload is stored with a hash. The frontend hands the wallet that payload unchanged. Verification compares the submitted transaction with the stored payload. |
+| T-13 | Prepared action tampered with between preview and signing | The preview is built from the exact prepared payload. The payload is stored with a hash. The frontend hands the wallet that payload unchanged. Verification compares the canonical execution intent (chain ID, sender, destination, value and calldata) of the submitted transaction with the prepared intent. A mismatch ends in `verified_failed` (`DATABASE_SCHEMA.md` 11.4). |
 | T-14 | Phishing or impersonation of CUPA, such as fake sites or messages asking for seed phrases | Product copy states on sign-in, onboarding and notifications that CUPA never asks for a seed phrase or private key. Notifications link only to CUPA's own domain. |
 
 ---
@@ -713,7 +727,7 @@ Audit records are append-only for application code.
 - Wallet approval is required.
 - Failed transactions are never recorded as successful.
 - On-chain outcomes are verified where supported.
-- A submitted transaction that differs from the prepared payload is flagged.
+- A submitted transaction whose execution intent differs from the prepared intent is flagged and ends in `verified_failed`. Differences in nonce or gas fields alone are not a mismatch.
 
 ### AI security
 
@@ -807,9 +821,9 @@ D-13 and the original D-14 are resolved in PRD v1.2.
 | `AGENTS.md` | Coding-agent instructions and engineering conventions |
 | `ARCHITECTURE.md` | Technical architecture |
 | `SECURITY_MODEL.md` | Security boundaries, threats and safeguards |
-| `AGENT_SPECIFICATION.md` | Investigator behaviour, tools and policies (planned) |
-| `API_INTEGRATION.md` | External integration contracts and provider requirements (planned) |
-| `DATABASE_SCHEMA.md` | Entities, relationships and retention implementation (planned) |
+| `AGENT_SPECIFICATION.md` | Investigator behaviour, tools and policies (draft for review) |
+| `API_INTEGRATION.md` | External integration contracts and provider requirements (draft for review) |
+| `DATABASE_SCHEMA.md` | Entities, relationships and retention implementation (draft for review) |
 | `TESTING_STRATEGY.md` | Full verification approach (planned) |
 | `ROADMAP.md` | Delivery phases and priorities (planned) |
 

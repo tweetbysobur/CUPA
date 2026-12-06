@@ -272,6 +272,8 @@ These tools never sign, submit or execute trades. Whether CUPA constructs trade 
 - Retrieve monitoring status.
 - Retrieve recent wallet activity.
 - Retrieve security incidents.
+
+The agent never creates, edits or resolves an incident. The Investigation Service raises an investigation-originated incident only from deterministic check results of the current investigation, with that investigation's owner and network (`DATABASE_SCHEMA.md` 16.2).
 - Retrieve approval changes where supported.
 - Retrieve monitoring coverage.
 - Retrieve monitoring delays and failures.
@@ -295,6 +297,8 @@ The model does not modify the returned results.
 - Retrieve prepared-action details.
 - Retrieve action status.
 - Retrieve transaction verification status.
+
+The verification worker, not the agent, compares the submitted transaction's canonical execution intent (chain ID, sender, destination, value, calldata) with the prepared intent. The agent reports the stored outcome and never asserts a match or a success.
 
 These tools enforce the backend's protected-action policy. The agent never receives a signing or transaction-submission tool.
 
@@ -656,7 +660,7 @@ The agent handles:
 
 When a response cannot complete, the agent reports what succeeded, what failed and what remains unavailable.
 
-A failed model response never causes a protected action to execute. Background jobs revalidate ownership and permissions when they run. Retries never create duplicate investigations, incidents, alerts or protected actions.
+A failed model response never causes a protected action to execute. Background jobs revalidate ownership and permissions when they run. Retries never create duplicate investigations, incidents, alerts or protected actions. A retried incident creation finds the existing open incident through its deduplication key.
 
 ## 18. Audit and Traceability
 

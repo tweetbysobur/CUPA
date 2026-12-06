@@ -173,7 +173,7 @@ Delegate and authority inspection stays read-only. No Solana protective action i
 | Normalised output | Transaction records with coverage `complete` or `partial`. |
 | Evidence | Provider, index height or lag where available, retrieval time. |
 | Errors | Incomplete indexing, lag, pagination failure, rate limit, timeout. |
-| Unavailability | Incomplete history is marked partial. Gaps set monitoring to delayed or degraded. Never reported as "no events". |
+| Unavailability | Incomplete history is marked partial. Gaps set monitoring to degraded, or unavailable if no provider can serve the network (DATABASE_SCHEMA.md 6.2). Never reported as "no events". |
 | Networks | Not verified. Whether indexing is needed per network, and whether monitoring uses subscriptions, indexed data or polling, is open (D-2, D-18). |
 
 ### 5.5 GoPlus Security
@@ -381,6 +381,26 @@ A `reverted` simulation is a result. An `unavailable` simulation is an unavailab
 
 `safeMessage` contains no credential, header or raw secret.
 
+### 6.9.1 Error mapping to check outcomes
+
+Every provider error maps to exactly one `unavailable_reason` (DATABASE_SCHEMA.md 8.3). The mapping is deterministic. A check that ends in any of these errors is stored `unavailable`, never `completed`, and never as a clean result.
+
+| `errorType` | `unavailable_reason` | Meaning | Retryable | Monitoring coverage effect | User-visible notification |
+|---|---|---|---|---|---|
+| `timeout` | `provider_timeout` | No response within the limit | Yes, with backoff (8.1) | If retries are exhausted in a monitoring run: `degraded`, or `unavailable` if no provider served the run | No per-error notification. Shown as unavailable check and monitoring status. |
+| `rate_limited` | `rate_limited` | Provider refused for quota | Yes, deferred to the queue | Same as `timeout` | Same as `timeout` |
+| `auth_failed` | `provider_error` | Credential rejected or plan restriction | No. Operators alerted. | Same as `timeout` | No user notification. Operator alert only. |
+| `outage` | `provider_error` | Provider down or returning server errors | Yes, with backoff | Same as `timeout` | Same as `timeout` |
+| `invalid_response` | `invalid_response` | Response failed validation (3.4) | No, unless the provider documents it as transient | Same as `timeout` | Same as `timeout` |
+| `unsupported_network` | `unsupported_network` | Provider does not serve the network | No | If no provider serves it: `unsupported` | Shown as unavailable check with reason |
+| `unsupported_asset` | `unsupported_asset` | Provider does not cover the asset | No | None for the network; the check is unavailable | Shown as unavailable check with reason |
+| `missing_data` | `missing_data` | Required fields absent | No. Missing fields recorded. | `degraded` | Same as `timeout` |
+| `stale_data` | `stale_data` | Data older than its freshness limit | No. Next scheduled run fetches again. | `degraded` | Shown as stale, never as current |
+| `partial_response` | `incomplete_indexing` for history and indexing operations (5.4); `missing_data` otherwise | Only part of the requested data returned | No for the returned part; the missing part follows its own error | `degraded` | Partial result shown as partial |
+| any other or untyped error | `provider_error` | Not classified | No automatic retry beyond the job's attempts | Same as `timeout` | Same as `timeout` |
+
+A capability that is `unsupported` or `unverified` in the coverage matrix (7.1) is not a provider error. It produces an unavailable check with `unsupported_capability`. Whether a monitoring status change creates a user notification is open (D-23). The coverage effects follow the status assignment rules in DATABASE_SCHEMA.md 6.2.
+
 ### 6.10 Evidence record
 
 ```
@@ -388,6 +408,15 @@ A `reverted` simulation is a result. An `unavailable` simulation is an unavailab
   networkId, target, retrievedAt, dataTimestamp, freshness,
   contentRef, contentHash }
 ```
+
+### 6.11 Submitted transaction for verification
+
+The verification worker retrieves the submitted transaction and its receipt through the EVM RPC adapter (5.2) and builds two outputs. Provider objects are never hashed.
+
+- **Canonical execution intent:** `chainId`, `from`, `to`, `value`, `data`, normalised and serialised exactly as `DATABASE_SCHEMA.md` 11.4 defines (decimal strings for `chainId` and `value` in wei, lowercase hex for addresses and calldata, fixed key order, no whitespace). The same function builds the prepared intent.
+- **Supporting fields:** nonce, gas limit, gas price, max fee per gas, max priority fee per gas, transaction hash, block number and hash, receipt status. Evidence only. They never cause a mismatch.
+
+A missing or unparseable intent field, or a transaction or receipt that cannot be retrieved, gives no comparison and an `unverified` outcome. A receipt status of success or reverted sets `onchain_status`; anything else leaves it unknown. Signatures (`r`, `s`, `v`, `yParity`) and raw signed transactions are discarded, never stored.
 
 ## 7. Network and Capability Coverage
 
@@ -412,7 +441,7 @@ EVM networks are identified by name and chain ID. The returned chain ID is check
 
 - Network support does not imply capability support.
 - `unsupported` and `unverified` capabilities produce unavailable checks, with the reason shown.
-- Provider outage marks capabilities temporarily unavailable and updates monitoring status (delayed, degraded or unavailable).
+- Provider outage marks capabilities temporarily unavailable and updates monitoring status: degraded while another provider still serves the network, unavailable when none does (DATABASE_SCHEMA.md 6.2).
 - `partial` coverage is shown as partial. It is never rounded up to complete.
 - `lastSuccessAt` and data freshness are shown wherever data is presented.
 - Coverage differences between networks are visible to the user (PRD 6).
@@ -645,7 +674,7 @@ Before any integration enters implementation:
 - [ ] Network and capability coverage verified and recorded (section 7).
 - [ ] Request and response contract written and versioned.
 - [ ] Validation rules defined.
-- [ ] Error mapping to canonical provider errors defined.
+- [ ] Error mapping to canonical provider errors defined, and to check outcomes as in section 6.9.1.
 - [ ] Retry, timeout, rate-limit and budget values set.
 - [ ] Security review against SECURITY_MODEL.md completed.
 - [ ] Evidence mapping to check records defined.

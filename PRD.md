@@ -275,7 +275,7 @@ CUPA must not claim that all permissions have been inspected when network or ind
 - Explain important warnings in plain language.
 - Classify every item in the report as a confirmed finding, a potential risk, or an unavailable check.
 - Require the user's explicit approval and signing in the connected wallet.
-- Track and verify transactions that the wallet owner submits.
+- Track and verify transactions that the wallet owner submits. Verification compares the submitted transaction's execution intent (chain ID, sender, destination, value and calldata) with the prepared action. A difference is a failed verification, even if the transaction succeeded on-chain.
 
 **Authorisation boundary.** CUPA never independently signs, submits, or executes a trade or transaction. The wallet owner retains control over approval and signing. A completed risk report is not an approval and does not authorise anything.
 
@@ -392,7 +392,7 @@ The system must prevent duplicate or conflicting actions where possible. No step
 **Requirements**
 
 - Display active and resolved incidents.
-- Group incidents by severity and affected wallet.
+- Group incidents by severity and affected wallet. Incidents raised by an investigation that involves no wallet form their own group, labelled with the investigation, network and target.
 - Show the event, evidence, detection time, and status.
 - Provide recommended next steps.
 - Link incidents to relevant investigations.
@@ -664,7 +664,7 @@ Priority definitions: **Must** is required for the initial usable release. **Sho
 | FR-019 | Provide portfolio concentration insights | Should | 7.2 |
 | FR-020 | Support additional networks through an extensible design | Could | 6, 13 |
 | FR-021 | Never sign, submit, or execute transactions or trades on the user's behalf | Must | 7.5, 7.8 |
-| FR-022 | Generate monitoring incidents and alerts with severity, evidence, and deduplication of unchanged unresolved events | Must | 7.6, 7.9 |
+| FR-022 | Generate incidents and alerts from monitoring and from security investigations, with severity, evidence, and deduplication of unchanged unresolved events. Every incident has exactly one origin, one owner and one network. | Must | 7.6, 7.7, 7.9 |
 | FR-023 | Disclose monitoring status, coverage, and delay per wallet and network | Must | 7.6 |
 
 Module 7.6 (Wallet Guardian) maps to FR-013, FR-022, and FR-023. Module 7.9 depends on incidents raised by FR-013 and by investigations (FR-006, FR-012). Module 7.5 (Safe Trade Engine) maps to FR-010, FR-011, FR-018, and FR-021. Every module maps to at least one requirement.
@@ -820,6 +820,8 @@ None of these may become an implementation assumption until resolved and recorde
 | ID | Decision | Resolved in |
 |---|---|---|
 | D-13 | Basic continuous wallet monitoring, monitoring alerts, and in-app notifications are in the initial release. Advanced monitoring is outside it unless essential. | v1.2 |
+| PO-2 | Incidents originate from wallet monitoring or from a security investigation, never both. Investigation-originated incidents belong to the investigation's owner and network. | DATABASE_SCHEMA.md 0.5 |
+| PO-3 | Protective-action verification compares the canonical execution intent (chain ID, sender, destination, value and calldata). A mismatch is `verified_failed`. Success needs a match and a successful on-chain result. Inconclusive results stay unverified. | DATABASE_SCHEMA.md 0.5 |
 | D-14 (original) | Transaction and trade risk analysis, with simulation where a supported provider makes it possible, is in the initial release. CUPA never signs or executes trades. The wallet owner retains approval and signing. | v1.2 |
 
 **Carried over from the draft**
@@ -890,7 +892,7 @@ The initial release is ready for controlled use when:
 
 This PRD defines what CUPA is intended to do and why. It is the product requirements source of truth. Supporting documents must stay consistent with it, and changes to product scope or behaviour must be reflected here.
 
-Supporting documents. `AGENTS.md` exists. The others are planned and not yet created:
+Supporting documents. `AGENTS.md`, `ARCHITECTURE.md`, `SECURITY_MODEL.md`, `AGENT_SPECIFICATION.md`, `API_INTEGRATION.md` and `DATABASE_SCHEMA.md` exist as drafts for review. `ROADMAP.md` and `TESTING_STRATEGY.md` are planned and not yet created. No implementation exists:
 
 - `AGENTS.md`: instructions for coding agents and repository workflow.
 - `ARCHITECTURE.md`: system components, boundaries, and data flows.

@@ -142,10 +142,10 @@ Rules:
 | Intelligence | Token, contract and market data retrieval through adapters. |
 | Security Analysis | Runs deterministic checks and normalises their results (section 7). |
 | Risk Assessment | Calculates explainable scores from check results with versioned rules (section 7). |
-| Approval Guardian | Inspects EVM allowances and Solana delegates and authorities. Prepares supported revocations. Solana action scope is open (D-16). |
+| Approval Guardian | Inspects EVM allowances and Solana delegates and authorities. Prepares supported revocations. Its verification worker compares the submitted transaction's canonical execution intent with the prepared intent and records the outcome (`DATABASE_SCHEMA.md` 11.4). Solana action scope is open (D-16). |
 | Safe Trade | Analyses supplied transactions and produces pre-signing risk reports. How transactions reach CUPA is open (D-14, D-21). |
 | Monitoring | Coordinates monitoring per address and network, records coverage, delay and gaps, generates and deduplicates incidents. |
-| Investigation | Runs investigations and hosts the AI Security Investigator. |
+| Investigation | Runs investigations and hosts the AI Security Investigator. Raises investigation-originated incidents from deterministic check results, owned by the investigation's user and on its network (`DATABASE_SCHEMA.md` 16.2). |
 | Notification | In-app notifications. Email and Telegram only after D-7 and D-8. |
 | Audit | Records investigations, sources, findings, scoring versions, approvals, rejections, transaction identifiers, execution and verification results, and errors (PRD 10.4). |
 
@@ -278,7 +278,7 @@ Activity detected or polling interval reached
  -> Notify the user if the incident is new or materially changed
 ```
 
-Each address and network keeps a monitoring checkpoint: last successful check, current status (active, delayed, degraded, paused, unsupported, unavailable) and the reason. A missed interval or provider outage sets degraded status. It is never treated as "no events" (PRD 13, Reliability).
+Each address and network keeps a monitoring checkpoint: last successful check, current status (active, delayed, degraded, paused, unsupported, unavailable) and the reason. A missed interval or provider outage sets degraded status, or unavailable status when no provider can serve the network (`SECURITY_MODEL.md` 13.2, `DATABASE_SCHEMA.md` 6.2). It is never treated as "no events" (PRD 13, Reliability).
 
 Monitoring method and acceptable latency per network are open (D-2, D-18). The product does not claim real-time monitoring until infrastructure and providers support it.
 
@@ -340,9 +340,9 @@ A conceptual entity list. The Prisma schema, relationships, constraints, indexes
 | SecurityFinding | Classification, severity, evidence, linked check |
 | RiskAssessment | Target, score, category, scoring version, timestamp, linked checks, unavailable checks |
 | Approval | Wallet, asset, spender, allowance or delegate, network, retrieved at |
-| ProtectiveAction | Type, prepared unsigned data, lifecycle status, owner decision, transaction reference, verification result |
+| ProtectiveAction | Type, prepared unsigned data, canonical execution intent, lifecycle status, owner decision, transaction reference, submitted intent and comparison, verification result |
 | Investigation | Request, status, tool calls, results, evidence references, model explanation (stored apart from evidence) |
-| Incident | Classification, severity, wallet, findings, status, deduplication key |
+| Incident | Origin (wallet network or investigation, exactly one), owner, network, classification, severity, findings, status, deduplication key |
 | Notification | Recipient, incident, channel, delivery status, timestamp |
 | AuditLog | Actor, action, target, timestamp, outcome |
 
@@ -425,10 +425,10 @@ No agent behaviour is built on top of unverified security infrastructure.
 | Document | Status |
 |---|---|
 | `ARCHITECTURE.md` | This draft |
-| `SECURITY_MODEL.md` | Planned |
-| `AGENT_SPECIFICATION.md` | Planned |
-| `API_INTEGRATION.md` | Planned |
-| `DATABASE_SCHEMA.md` | Planned |
+| `SECURITY_MODEL.md` | Draft for review |
+| `AGENT_SPECIFICATION.md` | Draft for review |
+| `API_INTEGRATION.md` | Draft for review |
+| `DATABASE_SCHEMA.md` | Draft for review |
 | `TESTING_STRATEGY.md` | Planned |
 | `ROADMAP.md` | Planned. Listed in PRD 20. |
 
