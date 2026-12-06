@@ -11,7 +11,7 @@
 //   3. prisma migrate deploy as cupa_migrate (direct connection).
 //   4. grants_job.sql as cupa_migrate.
 //   5. Smoke test the runtime roles and their limits.
-//   6. Write DATABASE_URL (cupa_api, pooled) and WORKER_DATABASE_URL (cupa_worker, direct)
+//   6. Write API_DATABASE_URL (cupa_api, pooled) and WORKER_DATABASE_URL (cupa_worker, direct)
 //      to the Vercel Production environment as sensitive variables.
 // The cupa_migrate password is never stored: every run sets a new one.
 // No password or connection string is printed.
@@ -118,7 +118,7 @@ try {
   step('runtime roles connect; cupa_api has no UPDATE on job and no CREATE');
 
   // 6. Vercel environment variables
-  for (const [key, value] of [['DATABASE_URL', apiUrl], ['WORKER_DATABASE_URL', workerUrl]]) {
+  for (const [key, value] of [['API_DATABASE_URL', apiUrl], ['WORKER_DATABASE_URL', workerUrl]]) {
     const res = await fetch(`https://api.vercel.com/v10/projects/${projectId}/env?upsert=true&teamId=${teamId}`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },

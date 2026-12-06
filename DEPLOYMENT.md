@@ -57,7 +57,7 @@ Set per Vercel environment. Values never go in the repository.
 
 | Name | API | Worker | Preview | Production | Purpose |
 |---|---|---|---|---|---|
-| `DATABASE_URL` | `cupa_api`, pooled | see `WORKER_DATABASE_URL` | Preview database | Production database | API runtime connection |
+| `API_DATABASE_URL` | `cupa_api`, pooled | never | Preview database | Production database | API runtime connection on Vercel. `DATABASE_URL` belongs to the Neon integration (owner) and is unused |
 | `WORKER_DATABASE_URL` | never | `cupa_worker`, direct or session pool | none (daemons run in production only) | Production database | Worker runtime connection |
 | `NODE_ENV` | `production` | `production` | yes | yes | Runtime mode |
 | `LOG_LEVEL` | optional | optional | | | Defaults to `info` in production |
@@ -129,13 +129,13 @@ Decisions (6 December 2026): PO-4 adopts the trigger fallback for V-12. PO-5 acc
 3. Migrates as `cupa_migrate`.
 4. Applies the `job` grants.
 5. Smoke-tests the runtime roles.
-6. Writes `DATABASE_URL` (`cupa_api`, pooled) and `WORKER_DATABASE_URL` (`cupa_worker`, direct) to Vercel Production as sensitive variables.
+6. Writes `API_DATABASE_URL` (`cupa_api`, pooled) and `WORKER_DATABASE_URL` (`cupa_worker`, direct) to Vercel Production as sensitive variables.
 
 The `cupa_migrate` password is never stored. Each run sets a new one. Re-running also rotates the runtime passwords.
 
 Secrets: `NEON_PROD_ADMIN_URL` (Neon `main` branch, owner role, direct) and `VERCEL_TOKEN`.
 
-The Neon integration's own `DATABASE_URL` (owner role) must not collide: give the integration an environment-variable prefix first.
+The Neon integration keeps its own `DATABASE_URL` (owner role). On Vercel the API never reads it: `src/index.js` reads only `API_DATABASE_URL` and fails to start without it. Local development still uses `DATABASE_URL`.
 
 Tested locally (PostgreSQL 16, two runs): steps 1 to 5 passed both times. Step 6 was tested only with a dummy token, which Vercel rejected as expected.
 

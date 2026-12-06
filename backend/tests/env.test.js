@@ -43,3 +43,11 @@ test('workerEnv uses WORKER_DATABASE_URL and never falls back to DATABASE_URL', 
   assert.equal(workerEnv({ DATABASE_URL: api, WORKER_DATABASE_URL: worker }).DATABASE_URL, worker);
   assert.throws(() => workerEnv({ DATABASE_URL: api }), CE);
 });
+
+test('apiEnv uses API_DATABASE_URL and never falls back to DATABASE_URL', async () => {
+  const { apiEnv, ConfigError: CE } = await import('../src/config/env.js');
+  const owner = 'postgresql://neondb_owner:x@h:5432/d';
+  const api = 'postgresql://cupa_api:x@h:5432/d';
+  assert.equal(apiEnv({ DATABASE_URL: owner, API_DATABASE_URL: api }).DATABASE_URL, api);
+  assert.throws(() => apiEnv({ DATABASE_URL: owner }), CE);
+});

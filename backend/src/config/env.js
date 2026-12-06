@@ -111,3 +111,15 @@ export function workerEnv(env = process.env) {
   }
   return { ...env, DATABASE_URL: env.WORKER_DATABASE_URL };
 }
+
+/**
+ * Environment for the API on Vercel. The Neon integration owns DATABASE_URL there
+ * (owner role), so the API connects only through API_DATABASE_URL (cupa_api)
+ * and never falls back to DATABASE_URL.
+ */
+export function apiEnv(env = process.env) {
+  if (!env.API_DATABASE_URL) {
+    throw new ConfigError(['API_DATABASE_URL is required for the API on Vercel']);
+  }
+  return { ...env, DATABASE_URL: env.API_DATABASE_URL };
+}
