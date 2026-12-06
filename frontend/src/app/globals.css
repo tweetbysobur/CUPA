@@ -1,31 +1,66 @@
 @import "tailwindcss";
 
+/* Design tokens. Contrast measured against --bg and every surface:
+   text-primary >= 14.2:1, text-secondary >= 6.6:1, text-muted >= 4.45:1 (4.86:1 on surface-secondary).
+   text-muted is never placed on surface-elevated. Accent is for focus and the active nav item only. */
 :root {
-  --background: #0b0d10;
-  --surface: #12151a;
-  --border: #23272f;
-  --foreground: #e6e8eb;
-  --muted: #8b929c;
-  --ok: #3fb68b;
-  --warn: #d9a441;
-  --danger: #e5484d;
+  --bg: #0b0d0f;
+  --surface-primary: #12161a;
+  --surface-secondary: #171c21;
+  --surface-elevated: #1d242a;
+  --border: #283139;
+  --text-primary: #f1f4f5;
+  --text-secondary: #a0aab3;
+  --text-muted: #7e8a95;
+  --accent: #a3e635;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --danger: #f87171;
+  --info: #60a5fa;
+  --unavailable: #7e8a95;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-surface: var(--surface);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface-primary);
+  --color-surface-2: var(--surface-secondary);
+  --color-surface-3: var(--surface-elevated);
   --color-border: var(--border);
-  --color-foreground: var(--foreground);
-  --color-muted: var(--muted);
-  --color-ok: var(--ok);
-  --color-warn: var(--warn);
+  --color-fg: var(--text-primary);
+  --color-fg-2: var(--text-secondary);
+  --color-fg-3: var(--text-muted);
+  --color-accent: var(--accent);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
   --color-danger: var(--danger);
+  --color-info: var(--info);
+  --color-unavailable: var(--unavailable);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
+html {
+  color-scheme: dark;
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
+  background: var(--bg);
+  color: var(--text-primary);
   font-family: var(--font-sans), system-ui, sans-serif;
+  overflow-x: hidden;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

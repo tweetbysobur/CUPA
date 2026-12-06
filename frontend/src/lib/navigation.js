@@ -1,13 +1,15 @@
-// Primary navigation from PRD 11.1. Provisional until IA validation.
-// Only areas that exist are links. The rest are listed as not built.
+// The 11 product areas. Only areas with a built page are links.
+// The rest render disabled and labelled "Soon" so nothing unbuilt looks functional.
 export const NAVIGATION = [
-  { label: "Overview", href: "/", available: true },
-  { label: "Wallets", available: false },
-  { label: "Portfolio", available: false },
-  { label: "Security Scanner", available: false },
-  { label: "Transactions", available: false },
-  { label: "Approvals", available: false },
-  { label: "AI Investigator", available: false },
-  { label: "Threat Centre", available: false },
-  { label: "Settings", available: false },
+  { label: "Overview", href: "/", icon: "overview", available: true },
+  { label: "Wallet Intelligence", icon: "wallet", available: false },
+  { label: "Portfolio Intelligence", icon: "portfolio", available: false },
+  { label: "Token and Contract Intelligence", icon: "contract", available: false },
+  { label: "Approval Guardian", icon: "approval", available: false },
+  { label: "Safe Trade Engine", icon: "trade", available: false },
+  { label: "Wallet Guardian", icon: "guardian", available: false },
+  { label: "AI Security Investigator", icon: "investigator", available: false },
+  { label: "Threat Centre", icon: "threat", available: false },
+  { label: "Notifications", icon: "bell", available: false },
+  { label: "Settings", href: "/settings", icon: "settings", available: true },
 ];
