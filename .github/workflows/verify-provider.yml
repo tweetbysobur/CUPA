@@ -1,0 +1,29 @@
+name: Verify database provider
+
+# Manual only. Runs DATABASE_SCHEMA.md 20.4 checks and the job-queue database tests
+# against a disposable Neon branch. Never point the secret at preview or production.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - name: Run provider verification
+        env:
+          VERIFY_ADMIN_URL: ${{ secrets.NEON_VERIFY_URL }}
+        run: node scripts/verify-provider.js

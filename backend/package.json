@@ -27,6 +27,7 @@
     "pino": "9.7.0"
   },
   "devDependencies": {
+    "pg": "8.23.1",
     "prisma": "6.19.3",
     "supertest": "7.1.4"
   }

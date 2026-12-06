@@ -14,6 +14,10 @@ CREATE ROLE cupa_retention LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATI
 -- Dedicated event writer. NOLOGIN, member of nothing; no runtime role is a member of it.
 CREATE ROLE cupa_event_writer NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
 
+-- On a managed service the administrator is not a superuser. PostgreSQL 16+ only lets it
+-- hand ownership to cupa_migrate after it becomes a member (verify-provider ROLES check).
+GRANT cupa_migrate TO CURRENT_USER;
+
 -- Schema: owned by cupa_migrate; runtime roles get USAGE only.
 -- Replace "public" if a dedicated application schema is chosen.
 ALTER SCHEMA public OWNER TO cupa_migrate;
