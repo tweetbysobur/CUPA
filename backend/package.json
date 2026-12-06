@@ -5,7 +5,7 @@
   "description": "CUPA backend foundation: Express API, PostgreSQL-backed job queue and Prisma.",
   "type": "module",
   "engines": {
-    "node": ">=20.12"
+    "node": "22.x"
   },
   "scripts": {
     "start": "node src/server.js",
@@ -16,7 +16,8 @@
     "prisma:generate": "prisma generate",
     "prisma:validate": "prisma validate",
     "migrate:status": "prisma migrate status",
-    "migrate:deploy": "prisma migrate deploy"
+    "migrate:deploy": "prisma migrate deploy",
+    "postinstall": "prisma generate"
   },
   "dependencies": {
     "@prisma/client": "6.19.3",

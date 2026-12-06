@@ -1,7 +1,7 @@
 // Worker process entry point. Separate from the API server.
 import { pathToFileURL } from 'node:url';
 import { disconnectPrisma, getPrismaClient } from './config/database.js';
-import { ConfigError, loadConfig } from './config/env.js';
+import { ConfigError, loadConfig, workerEnv } from './config/env.js';
 import { createLogger, redactString } from './config/logger.js';
 import { createJobQueue } from './infrastructure/queue/job-queue.js';
 import { createJobRegistry } from './infrastructure/queue/job-registry.js';
@@ -10,7 +10,7 @@ import { createWorker } from './infrastructure/queue/worker.js';
 async function main() {
   let config;
   try {
-    config = loadConfig();
+    config = loadConfig(workerEnv());
   } catch (err) {
     if (err instanceof ConfigError) {
       console.error(err.message);

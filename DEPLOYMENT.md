@@ -1,0 +1,104 @@
+# CUPA Deployment (Vercel)
+
+Status: readiness plan. Nothing is deployed. No database is provisioned.
+
+## 1. Target
+
+| Item | Value |
+|---|---|
+| Vercel project | `cupa` (prj_PgC95EEFOba7NH9WHSevUbbMqmeQ) |
+| Production domain | usecupa.vercel.app (verified). cupa-sandy.vercel.app also attached. |
+| Vercel team | gentle s' projects (omnichatdev) |
+| Git connection | Connected to tweetbysobur/CUPA. Production branch `main`. Preview: all other branches. No deployment yet. |
+| Project Node version | 22.x (set 6 December 2026). `backend/package.json` engines: `22.x`. |
+| Services | Available. "Services" appears in Framework Preset. Preset still "Other": switch only when the frontend exists. |
+| Ignored Build Step | `exit 0` (set 6 December 2026). Every Git push is skipped. Remove it in Settings, Git when deployment is approved. |
+| Daemons | Available to the team: a team-level Daemons page exists ("No Daemons Configured"). Plan limits unconfirmed until the first daemon deploys. |
+| Deployment protection | Vercel Authentication on everything except custom domains. |
+
+## 2. Architecture
+
+One Vercel project. `vercel.json` at the repository root.
+
+| Part | Vercel primitive | Source | Runs in preview |
+|---|---|---|---|
+| Frontend | Service (Next.js) | `frontend/` (does not exist yet) | Yes |
+| API | Service (Express on Vercel Functions, Fluid compute) | `backend/`, entry `src/index.js` | Yes |
+| Worker | Daemon (container) | `backend/Dockerfile`, runs `src/worker.js` | No. Daemons run in production only. |
+| Database | Managed PostgreSQL (provider pending) | | Separate preview database |
+
+Routing:
+
+| Path | Destination |
+|---|---|
+| `/api/*` | `api` service. Express keeps the `/api` prefix and its own 404 envelope. |
+| `/*` | `frontend` service, added with the frontend. |
+
+When the frontend exists, add it as the last rule so `/api/*` always matches first:
+
+```json
+"frontend": { "root": "frontend/" }
+{ "source": "/(.*)", "destination": { "service": "frontend" } }
+```
+
+The browser calls `/api` on the same origin. CORS stays closed for that path. `CORS_ORIGIN` lists only other origins that must call the API.
+
+## 3. Entry points
+
+| File | Use |
+|---|---|
+| `backend/src/index.js` | Vercel. Exports the Express app. No `listen`. |
+| `backend/src/server.js` | Local and container. Opens a port. Unchanged. |
+| `backend/src/worker.js` | Worker. Unchanged. |
+
+## 4. Environment variables
+
+Set per Vercel environment. Values never go in the repository.
+
+| Name | API | Worker | Preview | Production | Purpose |
+|---|---|---|---|---|---|
+| `DATABASE_URL` | `cupa_api`, pooled | see `WORKER_DATABASE_URL` | Preview database | Production database | API runtime connection |
+| `WORKER_DATABASE_URL` | never | `cupa_worker`, direct or session pool | none (daemons run in production only) | Production database | Worker runtime connection |
+| `NODE_ENV` | `production` | `production` | yes | yes | Runtime mode |
+| `LOG_LEVEL` | optional | optional | | | Defaults to `info` in production |
+| `CORS_ORIGIN` | optional | | | | Extra allowed origins. Never `*` |
+| `REQUEST_BODY_LIMIT`, `DATABASE_READY_TIMEOUT_MS`, `SHUTDOWN_TIMEOUT_MS` | optional | | | | Tuning |
+| `WORKER_ID`, `WORKER_POLL_INTERVAL_MS`, `WORKER_LOCK_DURATION_MS` | | optional | | | Worker tuning. Leave `WORKER_ID` unset: the default is unique per instance |
+| `MIGRATION_DATABASE_URL` | never | never | migration job only | migration job only | `cupa_migrate`, direct connection. Not stored on runtime services |
+
+Role separation. Vercel environment variables are set per project and environment. No documented way to scope a variable to one service or daemon was found. So the API and the worker would both see `DATABASE_URL`. Implemented: `src/worker.js` reads `WORKER_DATABASE_URL` through `workerEnv()`, fails to start without it, and never falls back to `DATABASE_URL`. The API never reads `WORKER_DATABASE_URL`.
+
+Frontend variables: never put a database URL or provider secret in a `NEXT_PUBLIC_` variable.
+
+Preview: preview variables point only at the preview database (a Neon branch with no production data). Production credentials are set for the Production environment only.
+
+Pooled API URL for Prisma 6 with a transaction-mode pooler: add `pgbouncer=true&connection_limit=1`. Raise `connection_limit` only after measuring.
+
+## 5. Migrations
+
+- Run `prisma migrate deploy` as `cupa_migrate` over a direct connection.
+- Run it from a controlled step, never in the Vercel build and never from a developer machine against production.
+- Run `prisma/sql/roles.sql` and `grants_job.sql` with the provider's admin role.
+
+## 6. Before the first deployment
+
+1. Approve the database provider. Provision separate preview and production databases.
+2. Run V-1 to V-12 on the provider (DATABASE_SCHEMA.md 20.4) and the job-queue database tests through the pooler.
+3. Confirm that this account can use Services and Daemons.
+4. Run `vercel build` and confirm that the `services` and `daemons` keys and the API entry point resolve.
+5. Connect Git (section 7).
+
+## 7. Manual dashboard steps
+
+Connect the repository (no API is available to this assistant for it):
+
+1. Before connecting, decide on auto-deploy. Connecting can deploy pushes to `main` at once. To prevent that, set Settings, Git, Ignored Build Step to "Don't build anything" first, or connect only after the frontend exists.
+2. Open vercel.com, team "gentle s' projects", project `cupa`.
+3. Settings, Git, Connect Git Repository, GitHub, choose `tweetbysobur/CUPA`. If it is missing, use "Adjust GitHub App Permissions" and give the Vercel app access to that repository.
+4. Settings, Environments, Production: branch tracking `main`.
+5. Settings, General: Root Directory empty (repository root, where `vercel.json` sits). Node.js Version 22.x (already set).
+
+Check eligibility:
+
+6. Settings, Build and Deployment, Framework Preset: confirm "Services" is offered.
+7. Look for a Daemons tab on the project, or run `vercel daemons ls --project cupa` with CLI 64.3.0 or later. An error or missing tab means Daemons are not available to this team.

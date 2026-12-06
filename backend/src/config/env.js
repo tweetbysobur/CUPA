@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto';
+import { hostname } from 'node:os';
+
 // Central environment configuration. Validated once at startup.
 // Secrets are read from the process environment only and never logged.
 
@@ -86,7 +89,8 @@ export function loadConfig(env = process.env) {
     shutdownTimeoutMs: intValue(env.SHUTDOWN_TIMEOUT_MS, 'SHUTDOWN_TIMEOUT_MS', { min: 1000, max: 120000, fallback: 10000 }, problems),
     requestBodyLimit: bodyLimit,
     worker: {
-      id: env.WORKER_ID || `worker-${process.pid}`,
+      // Unique per process. In containers every instance runs as PID 1, so the PID alone would collide.
+      id: env.WORKER_ID || `worker-${hostname()}-${process.pid}-${randomUUID().slice(0, 8)}`,
       pollIntervalMs: intValue(env.WORKER_POLL_INTERVAL_MS, 'WORKER_POLL_INTERVAL_MS', { min: 100, max: 60000, fallback: 2000 }, problems),
       lockDurationMs: intValue(env.WORKER_LOCK_DURATION_MS, 'WORKER_LOCK_DURATION_MS', { min: 5000, max: 3600000, fallback: 60000 }, problems),
     },
@@ -94,4 +98,16 @@ export function loadConfig(env = process.env) {
 
   if (problems.length) throw new ConfigError(problems);
   return Object.freeze({ ...config, worker: Object.freeze(config.worker) });
+}
+
+/**
+ * Environment for the worker process. The worker connects only through
+ * WORKER_DATABASE_URL (the cupa_worker role) and never falls back to
+ * DATABASE_URL, which belongs to the API role.
+ */
+export function workerEnv(env = process.env) {
+  if (!env.WORKER_DATABASE_URL) {
+    throw new ConfigError(['WORKER_DATABASE_URL is required for the worker']);
+  }
+  return { ...env, DATABASE_URL: env.WORKER_DATABASE_URL };
 }

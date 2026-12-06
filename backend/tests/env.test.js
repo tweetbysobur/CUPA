@@ -35,3 +35,11 @@ test('configuration errors never include secret values', () => {
     assert.ok(!err.message.includes('secretvalue'));
   }
 });
+
+test('workerEnv uses WORKER_DATABASE_URL and never falls back to DATABASE_URL', async () => {
+  const { workerEnv, ConfigError: CE } = await import('../src/config/env.js');
+  const api = 'postgresql://cupa_api:x@h:5432/d';
+  const worker = 'postgresql://cupa_worker:x@h:5432/d';
+  assert.equal(workerEnv({ DATABASE_URL: api, WORKER_DATABASE_URL: worker }).DATABASE_URL, worker);
+  assert.throws(() => workerEnv({ DATABASE_URL: api }), CE);
+});

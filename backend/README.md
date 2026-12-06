@@ -43,7 +43,8 @@ cp .env.example .env    # then edit .env; never commit it
 |---|---|---|---|
 | `NODE_ENV` | no | `development` | `development`, `test` or `production`. Production hides error detail. |
 | `PORT` | no | `3000` | |
-| `DATABASE_URL` | yes | | Runtime role: `cupa_api` for the API, `cupa_worker` for the worker. Never `cupa_migrate`. |
+| `DATABASE_URL` | API | | `cupa_api` runtime role. Never `cupa_migrate`. |
+| `WORKER_DATABASE_URL` | worker | | `cupa_worker` runtime role. The worker reads only this and never falls back to `DATABASE_URL`. |
 | `LOG_LEVEL` | no | `info` in production, `debug` otherwise | |
 | `CORS_ORIGIN` | no | none | Comma-separated exact origins. `*` is rejected. Empty means no cross-origin access. |
 | `DATABASE_READY_TIMEOUT_MS` | no | `2000` | Readiness check timeout |
@@ -83,7 +84,7 @@ See `prisma/sql/README.md` for what each script does. The `cupa_event_writer` ow
 
 ```bash
 npm run dev      # API with --watch, reads .env
-npm run worker   # worker process, reads .env (use the cupa_worker DATABASE_URL)
+npm run worker   # worker process, reads .env (uses WORKER_DATABASE_URL)
 npm start        # API without --watch; set the environment yourself
 ```
 
