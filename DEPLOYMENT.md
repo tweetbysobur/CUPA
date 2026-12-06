@@ -11,7 +11,7 @@ Status: readiness plan. Nothing is deployed. No database is provisioned.
 | Vercel team | gentle s' projects (omnichatdev) |
 | Git connection | Connected to tweetbysobur/CUPA. Production branch `main`. Preview: all other branches. No deployment yet. |
 | Project Node version | 22.x (set 6 December 2026). `backend/package.json` engines: `22.x`. |
-| Services | Available. "Services" appears in Framework Preset. Preset still "Other": switch only when the frontend exists. |
+| Services | Available. "Services" appears in Framework Preset. Framework Preset set to Services. |
 | Ignored Build Step | `exit 0` (set 6 December 2026). Every Git push is skipped. Remove it in Settings, Git when deployment is approved. |
 | Daemons | Available to the team: a team-level Daemons page exists ("No Daemons Configured"). Plan limits unconfirmed until the first daemon deploys. |
 | Deployment protection | Vercel Authentication on everything except custom domains. |
@@ -22,7 +22,7 @@ One Vercel project. `vercel.json` at the repository root.
 
 | Part | Vercel primitive | Source | Runs in preview |
 |---|---|---|---|
-| Frontend | Service (Next.js) | `frontend/` (does not exist yet) | Yes |
+| Frontend | Service (Next.js 16.5) | `frontend/` | Yes |
 | API | Service (Express on Vercel Functions, Fluid compute) | `backend/`, entry `src/index.js` | Yes |
 | Worker | Daemon (container) | `backend/Dockerfile`, runs `src/worker.js` | No. Daemons run in production only. |
 | Database | Managed PostgreSQL (provider pending) | | Separate preview database |
@@ -32,7 +32,7 @@ Routing:
 | Path | Destination |
 |---|---|
 | `/api/*` | `api` service. Express keeps the `/api` prefix and its own 404 envelope. |
-| `/*` | `frontend` service, added with the frontend. |
+| `/*` | `frontend` service. Listed after `/api/*`, so API paths never reach Next.js. |
 
 When the frontend exists, add it as the last rule so `/api/*` always matches first:
 
@@ -102,3 +102,14 @@ Check eligibility:
 
 6. Settings, Build and Deployment, Framework Preset: confirm "Services" is offered.
 7. Look for a Daemons tab on the project, or run `vercel daemons ls --project cupa` with CLI 64.3.0 or later. An error or missing tab means Daemons are not available to this team.
+
+## 8. Provider verification
+
+`backend/scripts/verify-provider.js` runs V-1 to V-9, V-12 (with the trigger fallback), the pooler check and the job-queue database tests. It never prints passwords.
+
+1. In the Neon console, create a branch `verify` from `preview`.
+2. In GitHub, Settings, Secrets and variables, Actions, add `NEON_VERIFY_URL`: the `verify` branch's direct (not pooled) owner connection string.
+3. Actions, "Verify database provider", Run workflow.
+4. Delete the `verify` branch afterwards. Phase 2 creates the real roles and the `job` table there.
+
+Local result (PostgreSQL 16.15, non-superuser admin): all checks pass except V-12, whose generated columns are rejected as not immutable. The trigger fallback passes.

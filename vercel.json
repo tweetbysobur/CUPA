@@ -1,19 +1,35 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "services": {
+    "frontend": {
+      "root": "frontend/"
+    },
     "api": {
       "root": "backend/",
       "entrypoint": "src/index.js"
     }
   },
   "rewrites": [
-    { "source": "/api/(.*)", "destination": { "service": "api" } }
+    {
+      "source": "/api/(.*)",
+      "destination": {
+        "service": "api"
+      }
+    },
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "frontend"
+      }
+    }
   ],
   "daemons": {
     "worker": {
       "root": "backend/",
       "entrypoint": "Dockerfile",
-      "instances": { "iad1": 1 },
+      "instances": {
+        "iad1": 1
+      },
       "terminationGracePeriodSeconds": 60
     }
   }
