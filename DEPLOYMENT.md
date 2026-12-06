@@ -122,7 +122,7 @@ Decisions (6 December 2026): PO-4 adopts the trigger fallback for V-12. PO-5 acc
 
 ## 9. Production roles
 
-`.github/workflows/db-provision.yml` runs `backend/scripts/provision-roles.js`. It only runs if you type `PRODUCTION` when starting it. In order, it:
+`.github/workflows/db-provision.yml` runs `backend/scripts/provision-roles.js`. It only runs if you choose `PRODUCTION` in the dropdown when starting it. In order, it:
 
 1. Runs `roles.sql`. Existing roles are kept.
 2. Sets new passwords for `cupa_migrate`, `cupa_api` and `cupa_worker`.

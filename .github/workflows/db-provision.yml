@@ -7,8 +7,13 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: Type PRODUCTION to run against the production database
+        description: Run against the production database?
         required: true
+        type: choice
+        default: 'no'
+        options:
+          - 'no'
+          - PRODUCTION
 
 permissions:
   contents: read
