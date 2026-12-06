@@ -113,3 +113,9 @@ Check eligibility:
 4. Delete the `verify` branch afterwards. Phase 2 creates the real roles and the `job` table there.
 
 Local result (PostgreSQL 16.15, non-superuser admin): all checks pass except V-12, whose generated columns are rejected as not immutable. The trigger fallback passes.
+
+Neon result (run #1, 6 December 2026): the server is **PostgreSQL 18.7**, not 17. 16 of 17 checks passed: V-1 to V-9, pooler, roles, migration, grants, and the job-queue tests direct and pooled. V-12 failed as it did locally; the fallback passed.
+
+Re-running against the same branch fails at phase 2, because the `cupa_*` roles already exist. Use a fresh branch for each run.
+
+Decisions (6 December 2026): PO-4 adopts the trigger fallback for V-12. PO-5 accepts Neon PostgreSQL 18.7 for production (DATABASE_SCHEMA.md 22).
