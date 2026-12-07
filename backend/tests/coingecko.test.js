@@ -44,12 +44,13 @@ const adapterWith = (fetchImpl, extra = {}) => createCoinGeckoAdapter({ apiKey: 
 
 function balanceRow(i, over = {}) {
   return {
-    network: 'eth', address: `0x${String(i).padStart(40, '1')}`, token_type: 'erc20', name: `T${i}`, symbol: `T${i}`, decimals: 18,
+    network: 'eth', address: `0x${String(i).padStart(40, '0')}`, token_type: 'erc20', name: `T${i}`, symbol: `T${i}`, decimals: 18,
     coingecko_coin_id: null, balance_raw: `${i + 1}000`, balance: '0.000000000000001', price_usd: '1.5', value_usd: '0.1', ...over,
   };
 }
 
-function balanceBody({ cg = 'eth', address = EVM, holdings, rows, updated = '2026-12-07T06:43:00Z', networks }) {
+function balanceBody({ cg = 'eth', address = EVM, holdings, rows, networks, ...rest }) {
+  const updated = 'updated' in rest ? rest.updated : '2026-12-07T06:43:00Z';
   return {
     data: {
       id: address, type: 'wallet_balance',
@@ -192,7 +193,8 @@ test('a malformed native balance is invalid_response, never zero', async () => {
 });
 
 test('more than 500 tokens stays partial at the default five-page limit, with both counts', async () => {
-  const f = mockFetch(() => json(200, balanceBody({ holdings: 8525, rows: Array.from({ length: 100 }, (_, i) => balanceRow(i)) })));
+  const f = mockFetch((url) => json(200, balanceBody({ holdings: 8525,
+    rows: Array.from({ length: 100 }, (_, i) => balanceRow((Number(url.searchParams.get('page')) - 1) * 100 + i)) })));
   const out = await createWalletDataRetrieval({ registry: createProviderRegistry([adapterWith(f)]) })
     .retrieve([{ network: NET.ethereum, address: EVM }], 'token_balances');
   const n = out.networks[0];
@@ -203,6 +205,35 @@ test('more than 500 tokens stays partial at the default five-page limit, with bo
   const ok = await createWalletDataRetrieval({ registry: createProviderRegistry([adapterWith(full)]) })
     .retrieve([{ network: NET.ethereum, address: EVM }], 'token_balances');
   assert.deepEqual([ok.networks[0].status, ok.networks[0].data.holdingsStatus], ['available', 'complete']);
+});
+
+test('a token repeated across pages is dropped and the list stays partial', async () => {
+  const f = mockFetch((url) => {
+    const page = Number(url.searchParams.get('page'));
+    const rows = page === 1 ? Array.from({ length: 100 }, (_, i) => balanceRow(i)) : [balanceRow(99), ...Array.from({ length: 29 }, (_, i) => balanceRow(100 + i)), balanceRow(129)];
+    return json(200, balanceBody({ holdings: 131, rows }));
+  });
+  const r = await adapterWith(f).tokenBalances({ network: NET.ethereum, address: EVM });
+  assert.deepEqual([r.holdingsReturned, r.duplicateRows, r.holdingsStatus, r.complete], [130, 1, 'partial', false]);
+  const dupEqual = mockFetch((url) => json(200, balanceBody({ holdings: 101,
+    rows: Number(url.searchParams.get('page')) === 1 ? Array.from({ length: 100 }, (_, i) => balanceRow(i)) : [balanceRow(5)] })));
+  const d = await adapterWith(dupEqual).tokenBalances({ network: NET.ethereum, address: EVM });
+  assert.deepEqual([d.holdingsReturned, d.duplicateRows, d.complete], [100, 1, false], 'a duplicate never fills the reported count');
+});
+
+test('a missing or invalid provider timestamp is unknown freshness, never complete', async () => {
+  for (const updated of [null, 'not a date', undefined]) {
+    const tokens = mockFetch(() => json(200, balanceBody({ holdings: 1, rows: [balanceRow(1)], updated })));
+    const out = await createWalletDataRetrieval({ registry: createProviderRegistry([adapterWith(tokens)]) })
+      .retrieve([{ network: NET.ethereum, address: EVM }], 'token_balances');
+    assert.deepEqual([out.networks[0].status, out.networks[0].data.freshness, out.networks[0].data.holdingsStatus], ['partial', 'unknown', 'partial'], String(updated));
+    const native = mockFetch(() => json(200, balanceBody({ holdings: 1, rows: [balanceRow(0, { token_type: 'native', balance_raw: '5' })], updated })));
+    const n = await createWalletDataRetrieval({ registry: createProviderRegistry([adapterWith(native)]) })
+      .retrieve([{ network: NET.ethereum, address: EVM }], 'native_balance');
+    assert.deepEqual([n.networks[0].status, n.networks[0].reason, n.networks[0].data.rawAmount, n.networks[0].data.freshness], ['partial', 'missing_data', '5', 'unknown']);
+  }
+  const ok = mockFetch(() => json(200, balanceBody({ holdings: 1, rows: [balanceRow(1)] })));
+  assert.equal((await adapterWith(ok).tokenBalances({ network: NET.ethereum, address: EVM })).freshness, 'provider_timestamp');
 });
 
 test('a reported holding that is missing makes the native balance unavailable, not zero', async () => {
@@ -234,7 +265,8 @@ test('token balances page until the reported holdings are read', async () => {
 });
 
 test('holdings beyond the page limit are reported partial, never complete', async () => {
-  const f = mockFetch(() => json(200, balanceBody({ holdings: 8525, rows: Array.from({ length: 100 }, (_, i) => balanceRow(i)) })));
+  const pageRows = (url) => Array.from({ length: 100 }, (_, i) => balanceRow((Number(url.searchParams.get('page')) - 1) * 100 + i));
+  const f = mockFetch((url) => json(200, balanceBody({ holdings: 8525, rows: pageRows(url) })));
   const r = await adapterWith(f, { maxBalancePages: 3 }).tokenBalances({ network: NET.ethereum, address: EVM });
   assert.equal(f.calls.length, 3, 'paging stops at the limit to protect the credit budget');
   assert.deepEqual([r.holdingsReported, r.holdingsReturned, r.complete], [8525, 300, false]);
@@ -261,7 +293,7 @@ test('an empty wallet with zero reported holdings is a complete empty result', a
 });
 
 test('token transfers keep every field, the window and the token-only scope', async () => {
-  const f = mockFetch(() => json(200, { data: [transfer(1), transfer(2, { direction: 'out' })], meta: { next_cursor: null } }));
+  const f = mockFetch(() => json(200, { data: [transfer(1), transfer(2, { direction: 'out', from_address: EVM, to_address: '0xd49b8997ad2247a6b9059e3f7f0f95536c2aa92f' })], meta: { next_cursor: null } }));
   const r = await adapterWith(f).activity({ network: NET.ethereum, address: EVM, window: WINDOW });
   const { url } = f.calls[0];
   assert.equal(url.pathname, `/api/v3/onchain/networks/eth/wallets/${EVM}/transfers`);
@@ -320,7 +352,7 @@ test('the history window is limited to 30 days and defaults to 7', async () => {
 });
 
 test('trades keep pool, DEX, tokens, amounts, prices, volume and the anomaly flag', async () => {
-  const f = mockFetch(() => json(200, { data: [trade(1), trade(2, { is_anomalous: true }), trade(3, { is_anomalous: undefined })], meta: { next_cursor: null } }));
+  const f = mockFetch(() => json(200, { data: [trade(1, { tx_from_address: SOL }), trade(2, { tx_from_address: SOL, is_anomalous: true }), trade(3, { tx_from_address: SOL, is_anomalous: undefined })], meta: { next_cursor: null } }));
   const r = await adapterWith(f).dexTrades({ network: NET['solana-mainnet'], address: SOL, window: WINDOW });
   assert.equal(f.calls[0].url.pathname, `/api/v3/onchain/networks/solana/wallets/${SOL}/trades`);
   assert.equal(f.calls[0].url.searchParams.get('include_anomalous'), 'true', 'flagged trades are requested, not hidden');
@@ -332,6 +364,57 @@ test('trades keep pool, DEX, tokens, amounts, prices, volume and the anomaly fla
   assert.equal(r.items[1].providerFlags.source, 'coingecko');
   assert.equal(r.kind, 'dex_trades');
   assert.ok(!('riskScore' in r.items[1]) && !('finding' in r.items[1]), 'no CUPA finding is derived from the flag');
+});
+
+test('transfers must involve the wallet on the side their direction names', async () => {
+  const OTHER = '0x1111111111111111111111111111111111111111';
+  const f = mockFetch(() => json(200, { data: [
+    transfer(1),
+    transfer(2, { direction: 'out', from_address: EVM.toUpperCase().replace('0X', '0x'), to_address: OTHER }),
+    transfer(3, { to_address: OTHER }),
+    transfer(4, { direction: 'out', from_address: OTHER }),
+  ], meta: { next_cursor: null } }));
+  const r = await adapterWith(f).activity({ network: NET.ethereum, address: EVM, window: WINDOW });
+  assert.deepEqual(r.items.map((t) => t.txHash), [transfer(1).attributes.tx_hash, transfer(2).attributes.tx_hash]);
+  assert.deepEqual([r.unrelatedRows, r.windowComplete], [2, false]);
+  assert.ok(r.limitations.includes('unrelated_rows_skipped'));
+});
+
+test('every valid trade is kept, with walletRole tx_sender or unconfirmed', async () => {
+  const RELAYER = '0x4337000000000000000000000000000000000001';
+  const f = mockFetch(() => json(200, { data: [
+    trade(1, { tx_from_address: EVM }),
+    trade(2, { tx_from_address: EVM.toUpperCase().replace('0X', '0x') }),
+    trade(3, { tx_from_address: '0x1111111111111111111111111111111111111111' }),
+    trade(4, { tx_from_address: RELAYER }),
+    trade(5, { tx_from_address: null }),
+  ], meta: { next_cursor: null } }));
+  const r = await adapterWith(f).dexTrades({ network: NET.base, address: EVM, window: WINDOW });
+  assert.equal(r.items.length, 5, 'no valid trade is dropped');
+  assert.deepEqual(r.items.map((t) => t.walletRole), ['tx_sender', 'tx_sender', 'unconfirmed', 'unconfirmed', 'unconfirmed']);
+  assert.deepEqual(r.items.map((t) => t.txFrom), [EVM, EVM.toUpperCase().replace('0X', '0x'), '0x1111111111111111111111111111111111111111', RELAYER, null], 'the provider sender is preserved');
+  assert.deepEqual([r.unrelatedRows, r.windowComplete, r.complete], [0, true, true], 'unconfirmed is not unrelated');
+  assert.ok(!r.limitations.includes('unrelated_rows_skipped'));
+  assert.deepEqual(r.items[3].pool, { address: '0x882df4b0fb50a229c3b4124eb18c759911485bfb', dex: 'quickswap' }, 'an unconfirmed trade keeps all its data');
+  assert.ok(r.items.every((t) => !('riskScore' in t) && !('finding' in t)));
+});
+
+test('Solana trade senders match case-sensitively', async () => {
+  const f = mockFetch(() => json(200, { data: [trade(1, { tx_from_address: SOL }), trade(2, { tx_from_address: SOL.toLowerCase() })], meta: { next_cursor: null } }));
+  const r = await adapterWith(f).dexTrades({ network: NET['solana-mainnet'], address: SOL, window: WINDOW });
+  assert.deepEqual(r.items.map((t) => t.walletRole), ['tx_sender', 'unconfirmed']);
+  assert.deepEqual([r.items.length, r.unrelatedRows, r.complete], [2, 0, true]);
+});
+
+test('Solana token identity is case-sensitive when de-duplicating', async () => {
+  const mint = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+  const row = (address) => balanceRow(1, { network: 'solana', token_type: 'spl', address });
+  const f = mockFetch(() => json(200, balanceBody({ cg: 'solana', address: SOL, holdings: 2, rows: [row(mint), row(mint.toLowerCase())] })));
+  const r = await adapterWith(f).tokenBalances({ network: NET['solana-mainnet'], address: SOL });
+  assert.deepEqual([r.holdingsReturned, r.duplicateRows, r.complete], [2, 0, true]);
+  const g = mockFetch(() => json(200, balanceBody({ cg: 'solana', address: SOL, holdings: 2, rows: [row(mint), row(mint)] })));
+  const d = await adapterWith(g).tokenBalances({ network: NET['solana-mainnet'], address: SOL });
+  assert.deepEqual([d.holdingsReturned, d.duplicateRows, d.holdingsStatus], [1, 1, 'partial']);
 });
 
 test('malformed history rows are skipped and the window is not complete', async () => {

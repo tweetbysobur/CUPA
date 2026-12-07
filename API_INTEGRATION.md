@@ -140,7 +140,21 @@ Limitations:
 - Token balances are read up to five pages of 100. Above 500 holdings on a network the result is partial, with `holdingsStatus`, `holdingsReported` and `holdingsReturned` returned so it is never shown as a complete portfolio.
 - PnL is deferred.
 - Each history request covers one window of at most 30 days, 7 days by default. Longer history needs separate windows. Data older than a year was returned in testing.
-- Data freshness depends on CoinGecko's `last_updated_at`. A successful empty history window means no activity was found in that window only.
+- Data freshness depends on CoinGecko's `last_updated_at`. Without a valid timestamp a balance is returned with `freshness: unknown` and marked partial, never as current.
+- A token repeated across balance pages is dropped (`duplicateRows`) and the list is marked partial.
+- Token identity for de-duplication is the contract address compared case-insensitively on EVM networks, and the mint address compared exactly on Solana.
+- Every transfer must involve the wallet on the side its direction names (`to` for `in`, `from` for `out`), as CoinGecko documents for `direction`. Other transfers are dropped, counted in `unrelatedRows`, listed as `unrelated_rows_skipped`, and the window is not marked complete.
+- Trades: CoinGecko documents `tx_from_address` as the transaction sender. It does not document that this address must match the queried wallet, so a trade sent through a relayer or smart wallet can be valid. CUPA keeps every valid trade, preserves the sender as `txFrom`, and sets `walletRole` to `tx_sender` when the sender matches the wallet (case-insensitive on EVM, exact on Solana) or `unconfirmed` when it does not. `unconfirmed` is not treated as unrelated. `walletRole` is provider evidence only. It does not establish ownership or transaction authorization and never sets a CUPA finding or risk score.
+- A successful empty history window means no activity was found in that window only.
+
+History query parameters for `GET /api/v1/wallets/:id/activity` and `GET /api/v1/wallets/:id/trades`:
+
+- Accepted: `from` and `to` (ISO 8601 date and time, given together), `network` (one selected network id) and `cursor`.
+- With no window the last 7 days are used. The window used is returned with each network's result.
+- `from` must be before `to`, the window cannot exceed 30 days, and `to` cannot be in the future.
+- `cursor` is the opaque value returned per network. It cannot be combined with `from`, `to` or `network`, and only works for the same wallet, capability, network and window it was issued for.
+- Any other query parameter is rejected with 400 `UNSUPPORTED_FIELD`. Before CoinGecko, `/activity` ignored query parameters.
+- A network the wallet does not monitor returns 404.
 
 Outstanding operational requirements before scale:
 
@@ -577,7 +591,7 @@ Provider SDKs and tools (including Slither) are pinned and reviewed. Each provid
 | Queue integration | Background provider work runs as jobs in the durable queue. The first-release direction is a PostgreSQL-backed queue (ARCHITECTURE.md 14), not yet implemented. It provides durable job storage, retry and failure handling, deduplication, controlled concurrency, visibility into pending and failed jobs, and recovery after worker restarts. Redis is a future scaling option, not a first-release requirement. |
 | Usage monitoring | Request counts, errors, latency and cost per provider (PRD 13). |
 
-No numerical limit is stated in this document. All are unverified.
+CoinGecko's plan limits are verified (5.1): 500 requests per minute and 500,000 monthly credits. Its adapter reads up to five balance pages per network, retries a 5xx or network failure once, and honours `Retry-After` on 429. These values are set in code, not configuration, for now. No other provider's limits are verified.
 
 ## 11. Evidence and Auditability
 

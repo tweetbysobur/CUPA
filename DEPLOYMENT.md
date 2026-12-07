@@ -62,6 +62,8 @@ Set per Vercel environment. Values never go in the repository.
 | `SESSION_SECRET` | required | never | own value | own value | At least 32 random characters, sensitive. Different per environment. The API refuses to start in production without it |
 | `SESSION_TTL_HOURS` | optional | | | | Default 168 |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | optional, all three or none | never | preview client or none | production client | Secret is sensitive. Production redirect URI: `https://usecupa.vercel.app/api/v1/auth/google/callback`, registered in Google Cloud Console as an authorized redirect URI. Set for Production; Preview has none, because Google needs exact redirect URIs. Values are trimmed at startup |
+| `COINGECKO_API_KEY` | required for CoinGecko data | never | none | owner's Pro key | Mark it Sensitive. Configure it for the api service only, never the frontend, and never with a `NEXT_PUBLIC_` prefix. Without it the API starts, but every balance, transfer and trade check is unavailable. The owner reports it is set for Production. Not verified from the repository |
+| `COINGECKO_BASE_URL` | optional | never | default | default | Only `https://pro-api.coingecko.com/api/v3` is accepted. Leave unset to use it |
 | `EMAIL_PROVIDER`, `EMAIL_FROM` | optional | | | | Only `none` exists (D-7). No email is sent |
 | `CLIENT_IP_HEADER` | optional | | | | `x-real-ip` on Vercel so rate limits key on the client, not the edge |
 

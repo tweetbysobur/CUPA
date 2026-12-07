@@ -240,6 +240,10 @@ export function createCoinGeckoAdapter({
     return m;
   }
 
+  // Token identity per network: EVM contract addresses compare case-insensitively,
+  // Solana mint addresses are base58 and case-sensitive.
+  const tokenKey = (m, tokenAddress) => (m.ecosystem === 'evm' ? tokenAddress.toLowerCase() : tokenAddress);
+
   // Pages one network's balances. Completeness is checked against the holdings
   // count CoinGecko reports for that network.
   async function balances(m, address, tokenType, signal, pageLimit) {
@@ -248,6 +252,8 @@ export function createCoinGeckoAdapter({
     let dataTimestamp = null;
     let networkValueUsd = null;
     let malformed = 0;
+    let duplicates = 0;
+    const seen = new Set();
     let pagesExhausted = false;
     for (let page = 1; page <= pageLimit; page += 1) {
       const body = await getJson(
@@ -271,16 +277,24 @@ export function createCoinGeckoAdapter({
       }
       for (const row of a.balances) {
         const n = normaliseBalance(row);
-        if (n && n.isNative === (tokenType === 'native')) items.push(n);
-        else malformed += 1;
+        if (!n || n.isNative !== (tokenType === 'native')) malformed += 1;
+        // Prices can move between page requests, so a row can repeat. A repeat
+        // is dropped and makes the list partial, never counted toward complete.
+        else if (seen.has(tokenKey(m, n.providerTokenAddress))) duplicates += 1;
+        else {
+          seen.add(tokenKey(m, n.providerTokenAddress));
+          items.push(n);
+        }
       }
-      if (a.balances.length < BALANCE_PAGE_SIZE || items.length + malformed >= reported) {
+      if (a.balances.length < BALANCE_PAGE_SIZE || items.length + malformed + duplicates >= reported) {
         pagesExhausted = true;
         break;
       }
     }
-    const complete = pagesExhausted && malformed === 0 && items.length === reported;
-    return { items, reported, dataTimestamp, networkValueUsd, malformed, complete };
+    // Without a provider timestamp freshness is unknown, so the result is not complete.
+    const freshness = dataTimestamp ? 'provider_timestamp' : 'unknown';
+    const complete = pagesExhausted && malformed === 0 && duplicates === 0 && items.length === reported && freshness !== 'unknown';
+    return { items, reported, dataTimestamp, freshness, networkValueUsd, malformed, duplicates, complete };
   }
 
   async function history(kind, { network, address, signal, window, cursor }) {
@@ -296,12 +310,27 @@ export function createCoinGeckoAdapter({
     const body = await getJson(path, params, signal);
     if (!Array.isArray(body?.data)) throw fail('invalid_response', 'CoinGecko returned an unexpected history response.');
     const normalise = kind === 'trades' ? normaliseTrade : normaliseTransfer;
+    // Transfers must involve the requested wallet on the side their direction
+    // names (documented by CoinGecko). Unrelated transfers are dropped, counted
+    // and make the window incomplete.
+    // Trades are all kept. CoinGecko documents tx_from_address only as the
+    // transaction sender, not as the queried wallet, so a trade sent by a relayer
+    // or smart wallet is valid. walletRole records whether the sender matches:
+    // provider evidence only, never ownership, authorization or a CUPA finding.
+    const involves = kind === 'trades'
+      ? (t) => {
+          t.walletRole = sameAddress(t.txFrom, address, m.ecosystem) ? 'tx_sender' : 'unconfirmed';
+          return true;
+        }
+      : (t) => sameAddress(t.direction === 'in' ? t.to : t.from, address, m.ecosystem);
     const items = [];
     let malformed = 0;
+    let unrelated = 0;
     for (const d of body.data) {
       const n = normalise(d?.attributes);
-      if (n) items.push(n);
-      else malformed += 1;
+      if (!n) malformed += 1;
+      else if (!involves(n)) unrelated += 1;
+      else items.push(n);
     }
     const hasMeta = Boolean(body.meta && typeof body.meta === 'object' && 'next_cursor' in body.meta);
     const nextCursor = hasMeta && typeof body.meta.next_cursor === 'string' && body.meta.next_cursor ? body.meta.next_cursor : null;
@@ -310,8 +339,9 @@ export function createCoinGeckoAdapter({
     if (nextCursor) limitations.push('more_pages');
     if (!hasMeta) limitations.push('pagination_unknown');
     if (malformed) limitations.push('malformed_rows_skipped');
+    if (unrelated) limitations.push('unrelated_rows_skipped');
     // A successful empty page means nothing was found in this window. It is not unavailable.
-    const windowComplete = hasMeta && !nextCursor && malformed === 0;
+    const windowComplete = hasMeta && !nextCursor && malformed === 0 && unrelated === 0;
     return {
       kind: kind === 'trades' ? 'dex_trades' : 'token_transfers',
       window: { from: w.from, to: w.to },
@@ -319,6 +349,7 @@ export function createCoinGeckoAdapter({
       nextCursor,
       windowComplete,
       malformedRows: malformed,
+      unrelatedRows: unrelated,
       coverage: kind === 'trades' ? { dexTrades: true } : { tokenTransfers: true, nativeTransfers: false },
       limitations,
       // Token transfers never claim complete activity: native transfers are missing.
@@ -341,6 +372,7 @@ export function createCoinGeckoAdapter({
       if (r.malformed > 0) throw fail('invalid_response', 'CoinGecko returned a malformed native balance.');
       if (r.reported > 1 || r.items.length > 1) throw fail('invalid_response', 'CoinGecko returned more than one native balance.');
       if (r.items.length === 0) throw fail('missing_data', 'CoinGecko did not return a native balance for this network.');
+      if (r.duplicates > 0) throw fail('invalid_response', 'CoinGecko returned more than one native balance.');
       const row = r.items[0];
       return {
         rawAmount: row.rawAmount,
@@ -350,7 +382,9 @@ export function createCoinGeckoAdapter({
         valuation: row.valuation,
         blockRef: null,
         dataTimestamp: r.dataTimestamp,
-        complete: true,
+        freshness: r.freshness,
+        // Unknown freshness is reported partial, not as a current balance.
+        complete: r.freshness !== 'unknown',
       };
     },
 
@@ -364,6 +398,8 @@ export function createCoinGeckoAdapter({
         holdingsReported: r.reported,
         holdingsReturned: r.items.length,
         malformedRows: r.malformed,
+        duplicateRows: r.duplicates,
+        freshness: r.freshness,
         networkValueUsd: r.networkValueUsd,
         dataTimestamp: r.dataTimestamp,
         blockRef: null,

@@ -20,7 +20,8 @@ Not built yet:
 - **Email delivery.** The provider is open (D-7). `EMAIL_PROVIDER=none` is the only value. Verification and reset emails are not sent, so email and password accounts cannot verify until a provider is chosen. The code reports `emailDelivery: unavailable` instead of pretending.
 - **Retention.** Pruning of expired sessions, tokens and rate-limit rows waits for D-10.
 - **Job types.** None are registered. Retry and timeout values per provider are open (API_INTEGRATION.md V-7).
-- **Product modules and integrations.** No provider integrations or product modules exist (CoinGecko, GoPlus, RPC, WalletConnect, Solana Wallet Adapter, the investigator, Wallet Guardian, Approval Guardian, Safe Trade, Portfolio, Intelligence, notifications).
+- **Provider integrations.** CoinGecko serves wallet balances, USD valuation, token transfers and DEX trades on all six networks when `COINGECKO_API_KEY` is set (API_INTEGRATION.md 5.1). Token transfers exclude native coin transfers, so activity is always partial. No other provider is integrated (GoPlus, RPC, Alchemy, WalletConnect, Solana Wallet Adapter).
+- **Product modules.** None exist yet (the investigator, Wallet Guardian, Approval Guardian, Safe Trade, Portfolio, Intelligence, notifications).
 
 CUPA never signs, submits or executes transactions, and never stores private keys or seed phrases. Nothing in this backend can sign or submit a transaction.
 
