@@ -141,9 +141,8 @@ npm run test:db  # queue and role tests against a migrated test database
 
 - DATABASE_SCHEMA.md 20.4 checks still to run:
   - V-3 on PostgreSQL 15;
-  - V-10 on the generated SQL for each new table;
-  - V-11 on the chosen host;
-  - V-12 for the canonical comparison columns.
-- The hosting provider is not chosen.
+  - V-10 on the generated SQL for each new table, and on Neon.
+  - V-11 passed on Neon, and V-12 is resolved by PO-4 (DATABASE_SCHEMA.md 22).
+- Hosting: Vercel for the frontend and API, Neon PostgreSQL 18.7 for the database (PO-5). See DEPLOYMENT.md for the release workflow.
 - Open decisions D-7 (email provider), V-7 (retry values) and D-10 (retention, including `cupa_retention` grants and pruning of sessions, tokens and rate-limit rows).
-- Google credentials are not configured anywhere yet.
+- Google sign-in is configured for Production only. Preview deployments have no Google client.

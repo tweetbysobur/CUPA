@@ -295,7 +295,7 @@ Wallets are not used for sign-in (D-9 resolved: email and password, and Google).
 | Flow | Authorization Code with PKCE (S256), state and nonce, scopes `openid email profile` |
 | Validation | ID token checked on the backend: RS256 signature, `iss`, `aud`, `azp`, `exp`, `iat`, `nonce`, `email_verified` |
 | Keys | Cached for Google's `max-age`. An unknown key ID triggers one refetch. |
-| Credentials | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, server-side only. Not configured yet. |
+| Credentials | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, server-side only. Set for Production, verified live on 7 December 2026. Not set for Preview. |
 | Failure | Network failure or an invalid response ends the sign-in with an error. No account is created or changed. |
 | Data stored | Google subject, email at link time, link and unlink times. No Google access or refresh token is stored. |
 

@@ -1,6 +1,6 @@
 # CUPA Deployment (Vercel)
 
-Status: readiness plan. Nothing is deployed. No database is provisioned.
+Status: deployed to production at usecupa.vercel.app (frontend and API). The production database is on Neon with the `job`, `wallet_intelligence` and `authentication` migrations applied. Google sign-in verified live on 7 December 2026.
 
 ## 1. Target
 
@@ -9,10 +9,10 @@ Status: readiness plan. Nothing is deployed. No database is provisioned.
 | Vercel project | `cupa` (prj_PgC95EEFOba7NH9WHSevUbbMqmeQ) |
 | Production domain | usecupa.vercel.app (verified). cupa-sandy.vercel.app also attached. |
 | Vercel team | gentle s' projects (omnichatdev) |
-| Git connection | Connected to tweetbysobur/CUPA. Production branch `main`. Preview: all other branches. No deployment yet. |
+| Git connection | Connected to tweetbysobur/CUPA. Production branch `main`. Preview: all other branches. |
 | Project Node version | 22.x (set 6 December 2026). `backend/package.json` engines: `22.x`. |
 | Services | Available. "Services" appears in Framework Preset. Framework Preset set to Services. |
-| Ignored Build Step | `exit 0` (set 6 December 2026). Every Git push is skipped. Remove it in Settings, Git when deployment is approved. |
+| Ignored Build Step | Not active. Every push to `main` builds and deploys to production (observed 6 December 2026, commit 05363dc). |
 | Daemons | Available to the team: a team-level Daemons page exists ("No Daemons Configured"). Plan limits unconfirmed until the first daemon deploys. |
 | Deployment protection | Vercel Authentication on everything except custom domains. |
 
@@ -25,7 +25,7 @@ One Vercel project. `vercel.json` at the repository root.
 | Frontend | Service (Next.js 16.5) | `frontend/` | Yes |
 | API | Service (Express on Vercel Functions, Fluid compute) | `backend/`, entry `src/index.js` | Yes |
 | Worker | Daemon (container) | `backend/Dockerfile`, runs `src/worker.js` | No. Daemons run in production only. |
-| Database | Managed PostgreSQL (provider pending) | | Separate preview database |
+| Database | Neon PostgreSQL 18.7 (PO-5) | | Separate preview database |
 
 Routing:
 
@@ -33,13 +33,6 @@ Routing:
 |---|---|
 | `/api/*` | `api` service. Express keeps the `/api` prefix and its own 404 envelope. |
 | `/*` | `frontend` service. Listed after `/api/*`, so API paths never reach Next.js. |
-
-When the frontend exists, add it as the last rule so `/api/*` always matches first:
-
-```json
-"frontend": { "root": "frontend/" }
-{ "source": "/(.*)", "destination": { "service": "frontend" } }
-```
 
 The browser calls `/api` on the same origin. CORS stays closed for that path. `CORS_ORIGIN` lists only other origins that must call the API.
 
@@ -68,7 +61,7 @@ Set per Vercel environment. Values never go in the repository.
 | `APP_URL` | required | | Preview URL | `https://usecupa.vercel.app` | Frontend origin for email links, Google redirects and the CSRF origin check. The API refuses to start in production without it |
 | `SESSION_SECRET` | required | never | own value | own value | At least 32 random characters, sensitive. Different per environment. The API refuses to start in production without it |
 | `SESSION_TTL_HOURS` | optional | | | | Default 168 |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | optional, all three or none | never | preview client or none | production client | Secret is sensitive. Production redirect URI: `https://usecupa.vercel.app/api/v1/auth/google/callback`, registered in Google Cloud Console as an authorized redirect URI. Not configured yet |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | optional, all three or none | never | preview client or none | production client | Secret is sensitive. Production redirect URI: `https://usecupa.vercel.app/api/v1/auth/google/callback`, registered in Google Cloud Console as an authorized redirect URI. Set for Production; Preview has none, because Google needs exact redirect URIs. Values are trimmed at startup |
 | `EMAIL_PROVIDER`, `EMAIL_FROM` | optional | | | | Only `none` exists (D-7). No email is sent |
 | `CLIENT_IP_HEADER` | optional | | | | `x-real-ip` on Vercel so rate limits key on the client, not the edge |
 
@@ -86,23 +79,30 @@ Pooled API URL for Prisma 6 with a transaction-mode pooler: add `pgbouncer=true&
 - Run it from a controlled step, never in the Vercel build and never from a developer machine against production.
 - Run `prisma/sql/roles.sql`, then `grants_job.sql`, `grants_wallet.sql` and `grants_auth.sql` in that order (README in `backend/prisma/sql`).
 
-## 6. Before the first deployment
+## 6. Production deployment workflow
 
-1. Approve the database provider. Provision separate preview and production databases.
-2. Run V-1 to V-12 on the provider (DATABASE_SCHEMA.md 20.4) and the job-queue database tests through the pooler.
-3. Confirm that this account can use Services and Daemons.
-4. Run `vercel build` and confirm that the `services` and `daemons` keys and the API entry point resolve.
-5. Connect Git (section 7).
-6. Set `APP_URL` and `SESSION_SECRET` for Preview and Production. Without them the API does not start.
-7. Apply the `wallet_intelligence` and `authentication` migrations and their grants. The authentication migration adds required `email` and `name` columns to `app_user`, so it only applies while `app_user` is empty.
-8. For Google sign-in: create an OAuth client in Google Cloud Console, register the redirect URI from section 4, and set the three `GOOGLE_*` variables.
-9. Email verification and password reset cannot deliver until an email provider is chosen and implemented (D-7).
+How a change reaches production today:
+
+1. Push to `main`. Vercel builds and deploys the `frontend` and `api` services to production. Other branches get preview deployments. There is no manual approval step, so every commit on `main` is a release.
+2. Migrations do not run in the Vercel build. A commit that adds a migration deploys before its migration is applied, so code that needs the new tables fails until step 3 is done.
+3. Apply migrations with the "Provision production database roles" workflow (section 9). It checks out `main`, so the migration must already be pushed.
+4. The workflow sets new database passwords and rewrites `API_DATABASE_URL` and `WORKER_DATABASE_URL`. The running deployment keeps the old passwords and loses the database (readiness returns 503) until you redeploy: Vercel, Deployments, latest, Redeploy.
+5. Changing any environment variable also needs a redeploy.
+6. After each deploy, check `/api/health/ready` (`ready`), `/api/v1/networks` (200) and `/api/v1/auth/me` (401 when signed out).
+
+For a release with a migration, keep the outage short: push the migration first, run the workflow, redeploy, then push the code that depends on it. A migration must also suit the data already in production. For example, the authentication migration adds required columns to `app_user` and only applies while that table is empty.
+
+Still open:
+
+- Email verification and password reset cannot deliver until an email provider is chosen and implemented (D-7). Until then only Google accounts can sign in.
+- The worker daemon is declared in `vercel.json`. Whether it runs in production has not been checked.
+- V-10 has not been run against Neon.
 
 ## 7. Manual dashboard steps
 
-Connect the repository (no API is available to this assistant for it):
+Repository connection (done; kept for reference):
 
-1. Before connecting, decide on auto-deploy. Connecting can deploy pushes to `main` at once. To prevent that, set Settings, Git, Ignored Build Step to "Don't build anything" first, or connect only after the frontend exists.
+1. Auto-deploy is on: pushes to `main` deploy to production. To pause it, set Settings, Git, Ignored Build Step to "Don't build anything".
 2. Open vercel.com, team "gentle s' projects", project `cupa`.
 3. Settings, Git, Connect Git Repository, GitHub, choose `tweetbysobur/CUPA`. If it is missing, use "Adjust GitHub App Permissions" and give the Vercel app access to that repository.
 4. Settings, Environments, Production: branch tracking `main`.
@@ -137,7 +137,7 @@ Decisions (6 December 2026): PO-4 adopts the trigger fallback for V-12. PO-5 acc
 1. Runs `roles.sql`. Existing roles are kept.
 2. Sets new passwords for `cupa_migrate`, `cupa_api` and `cupa_worker`.
 3. Migrates as `cupa_migrate`.
-4. Applies the `job` grants.
+4. Applies `grants_job.sql`, `grants_wallet.sql` and `grants_auth.sql`, in that order.
 5. Smoke-tests the runtime roles.
 6. Writes `API_DATABASE_URL` (`cupa_api`, pooled) and `WORKER_DATABASE_URL` (`cupa_worker`, direct) to Vercel Production as sensitive variables.
 
@@ -147,6 +147,6 @@ Secrets: `NEON_PROD_ADMIN_URL` (Neon `main` branch, owner role, direct) and `VER
 
 The Neon integration keeps its own `DATABASE_URL` (owner role). On Vercel the API never reads it: `src/index.js` reads only `API_DATABASE_URL` and fails to start without it. Local development still uses `DATABASE_URL`.
 
-Tested locally (PostgreSQL 16, two runs): steps 1 to 5 passed both times. Step 6 was tested only with a dummy token, which Vercel rejected as expected.
+Tested locally (PostgreSQL 16): steps 1 to 5 passed. Production run #3 (6 December 2026, 23:57 UTC) passed every step and applied the `wallet_intelligence` and `authentication` migrations. A redeploy followed (section 6, step 4).
 
 Preview deployments: Neon creates a branch per preview with owner credentials. Runtime roles for preview are not provisioned yet.

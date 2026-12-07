@@ -12,4 +12,6 @@ These scripts are run by an operator, not by the application. They are not Prism
 
 Set passwords outside these scripts, for example with `\password cupa_api` in `psql`. Never commit passwords.
 
-Not covered yet, because the tables do not exist: the `cupa_event_writer` ownership transfer and trigger creation (DATABASE_SCHEMA.md 20.2), and every grant in the section 20.3 matrix except the `job` row. The ownership-transfer sequence must be re-verified on PostgreSQL 15 and on the chosen host first (V-3, V-11).
+Covered: the section 20.3 rows for `job`, the wallet tables (`app_user`, `network`, `wallet`, `wallet_connection`, `wallet_network`) and the authentication tables (`user_session`, `user_password`, `oauth_identity`, `auth_token`, `rate_limit_bucket`). `backend/scripts/provision-roles.js` applies scripts 3 to 5 in order.
+
+Not covered yet, because the tables do not exist: the `cupa_event_writer` ownership transfer and trigger creation (DATABASE_SCHEMA.md 20.2), every other grant in the section 20.3 matrix, and the `cupa_retention` grants (D-10). The ownership-transfer sequence passed on Neon (V-11) but must still be re-verified on PostgreSQL 15 (V-3).
