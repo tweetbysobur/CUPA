@@ -8,15 +8,24 @@
 //     async tokenBalances({ network, address, signal })  -> { items: [{ contract, rawAmount, decimals, symbol }], complete: boolean, blockRef }
 //     async activity({ network, address, cursor, window, signal }) -> { items: [...], nextCursor, complete: boolean, window }
 //     async dexTrades({ network, address, cursor, window, signal }) -> { items: [...], nextCursor, complete: boolean, window }
+//     async nativeTransfers({ network, address, cursor, window, signal }) -> { items: [...], nextCursor, complete: boolean, window }
+//     async tokenSecurity({ network, address, signal })    -> { signals: [{ name, value: true|false|null, raw }], complete }
+//     async addressSecurity({ network, address, signal })  -> { signals: [...], dataSources, complete }
+//     async approvals({ network, address, signal })        -> { items: [...], complete }
 //   }
+// Security signals are provider evidence. Adapters report them raw; they never
+// score, decide findings or read a missing signal as safe.
 // Adapters run on the server only and receive credentials from their own
 // configuration, never from requests. They must check the returned chain or
 // cluster matches `network` and throw ProviderError on any failure.
 //
-// The CoinGecko adapter (coingecko.js) is registered when COINGECKO_API_KEY is
-// set. Without it, or for a capability no adapter covers, the result is an
+// Registered adapters: CoinGecko (coingecko.js) when COINGECKO_API_KEY is set,
+// Alchemy (alchemy.js) when ALCHEMY_API_KEY is set, GoPlus (goplus.js) always
+// (public API, no key). For a capability no adapter covers, the result is an
 // unavailable check with reason `unsupported_capability`.
-export const CAPABILITIES = ['native_balance', 'token_balances', 'activity', 'dex_trades'];
+export const CAPABILITIES = [
+  'native_balance', 'token_balances', 'activity', 'dex_trades', 'native_transfers', 'token_security', 'address_security', 'approvals',
+];
 
 export function createProviderRegistry(adapters = []) {
   for (const a of adapters) {

@@ -119,6 +119,32 @@ function coingecko(env, problems) {
   return Object.freeze({ apiKey, baseUrl: COINGECKO_PRO_BASE_URL });
 }
 
+// Alchemy (API_INTEGRATION.md 5.4). Optional: without a key no Alchemy adapter
+// is registered and native transfer checks stay unavailable. The key is sent
+// only as a Bearer header to hosts fixed in the adapter, never configurable.
+function alchemy(env, problems) {
+  const apiKey = (env.ALCHEMY_API_KEY ?? '').trim();
+  if (!apiKey) return null;
+  if (apiKey.length > 256 || !/^[A-Za-z0-9_-]+$/.test(apiKey)) problems.push('ALCHEMY_API_KEY is malformed');
+  return Object.freeze({ apiKey });
+}
+
+// GoPlus works without credentials. An app key and secret together raise the
+// rate limit through a short-lived access token (API_INTEGRATION.md 5.5).
+function goplus(env, problems) {
+  const appKey = (env.GOPLUS_APP_KEY ?? '').trim();
+  const appSecret = (env.GOPLUS_APP_SECRET ?? '').trim();
+  if (!appKey && !appSecret) return null;
+  if (!appKey || !appSecret) {
+    problems.push('GOPLUS_APP_KEY and GOPLUS_APP_SECRET must be set together');
+    return null;
+  }
+  const ok = (v) => v.length <= 256 && /^[A-Za-z0-9_-]+$/.test(v);
+  if (!ok(appKey)) problems.push('GOPLUS_APP_KEY is malformed');
+  if (!ok(appSecret)) problems.push('GOPLUS_APP_SECRET is malformed');
+  return Object.freeze({ appKey, appSecret });
+}
+
 // D-7 (email provider) is open. `none` is the only accepted value until a provider is selected.
 const EMAIL_PROVIDERS = ['none'];
 
@@ -161,6 +187,8 @@ export function loadConfig(env = process.env) {
     google: google(env, problems),
     email: Object.freeze({ provider: emailProvider, from: env.EMAIL_FROM || null }),
     coingecko: coingecko(env, problems),
+    alchemy: alchemy(env, problems),
+    goplus: goplus(env, problems),
     worker: {
       // Unique per process. In containers every instance runs as PID 1, so the PID alone would collide.
       id: env.WORKER_ID || `worker-${hostname()}-${process.pid}-${randomUUID().slice(0, 8)}`,

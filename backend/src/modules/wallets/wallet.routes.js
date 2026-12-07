@@ -7,9 +7,11 @@ import { createWalletService } from './wallet.service.js';
 import * as v from './wallet.validation.js';
 
 // /api/v1/wallets. Every route requires a signed-in user with a verified email (D-17).
-export function createWalletRouter({ prisma, walletService, providerAdapters = [] }) {
-  const service =
-    walletService ?? createWalletService({ prisma, retrieval: createWalletDataRetrieval({ registry: createProviderRegistry(providerAdapters) }) });
+const serviceFor = ({ prisma, walletService, providerAdapters = [] }) =>
+  walletService ?? createWalletService({ prisma, retrieval: createWalletDataRetrieval({ registry: createProviderRegistry(providerAdapters) }) });
+
+export function createWalletRouter(deps) {
+  const service = serviceFor(deps);
   const router = Router();
   router.use(requireVerifiedUser());
 
@@ -65,6 +67,38 @@ export function createWalletRouter({ prisma, walletService, providerAdapters = [
     sendSuccess(res, await service.walletData(req.auth, id, 'dex_trades', v.historyQuery(req.query, { walletId: id, capability: 'dex_trades' })));
   });
 
+  // Native coin transfers (Alchemy), kept apart from token transfers. Same window and cursor rules.
+  router.get('/:walletId/native-transfers', async (req, res) => {
+    const id = v.walletId(req.params.walletId);
+    sendSuccess(res, await service.walletData(req.auth, id, 'native_transfers', v.historyQuery(req.query, { walletId: id, capability: 'native_transfers' })));
+  });
+
+  // ERC-20 approvals as reported by GoPlus. Not an on-chain allowance read, so always partial.
+  router.get('/:walletId/approvals', async (req, res) => {
+    const id = v.walletId(req.params.walletId);
+    v.noQuery(req.query);
+    sendSuccess(res, await service.walletData(req.auth, id, 'approvals'));
+  });
+
+  // Address reputation signals from GoPlus. Evidence only, never a verdict.
+  router.get('/:walletId/address-security', async (req, res) => {
+    const id = v.walletId(req.params.walletId);
+    v.noQuery(req.query);
+    sendSuccess(res, await service.walletData(req.auth, id, 'address_security'));
+  });
+
+  return router;
+}
+
+// /api/v1/tokens. Token security signals. Verified users only (D-17), since every call spends provider quota.
+export function createTokenRouter(deps) {
+  const service = serviceFor(deps);
+  const router = Router();
+  router.use(requireVerifiedUser());
+  router.get('/:networkId/:address/security', async (req, res) => {
+    v.noQuery(req.query);
+    sendSuccess(res, await service.tokenSecurity(req.auth, v.networkId(req.params.networkId), v.tokenAddress(req.params.address)));
+  });
   return router;
 }
 

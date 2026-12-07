@@ -77,15 +77,15 @@ Per PRD 13 (Observability): structured logs, error tracking, provider health mon
 
 ## 4. Provider Registry
 
-Status values: **Proposed** (named in the PRD, not evaluated), **Under evaluation**, **Approved** (decision resolved), **Verified** (endpoints, coverage and contract confirmed against official documentation and the actual account). CoinGecko is approved for the capabilities validated in 5.1. No other provider is approved or verified today.
+Status values: **Proposed** (named in the PRD, not evaluated), **Under evaluation**, **Approved** (decision resolved), **Verified** (endpoints, coverage and contract confirmed against official documentation and the actual account). CoinGecko is approved for the capabilities validated in 5.1. GoPlus is integrated for the signals verified in 5.5. Alchemy is integrated and verified live for native transfers (5.4).
 
 | # | Category | Provider | Purpose | Dependent modules | Status | Decision |
 |---|---|---|---|---|---|---|
 | A1 | Market and on-chain intelligence | CoinGecko Analyst API | Token metadata, prices, valuation, market data, supported on-chain data | Portfolio Intelligence, Token and Contract Intelligence, Safe Trade Engine, AI Security Investigator | Approved for wallet balances, USD valuation, token transfers and DEX trades on all six networks. Validated live on 7 December 2026 (5.1). Other capabilities not evaluated. | D-3 |
 | B1 | Blockchain connectivity | EVM RPC provider(s) | Chain state, balances, allowances, transactions, status | Wallet Intelligence, Approval Guardian, Wallet Guardian, Autonomous Response Engine | Proposed. Not named. | D-2 |
 | B2 | Blockchain connectivity | Solana RPC provider(s) | Account state, token accounts, authorities, delegates, transactions | Wallet Intelligence, Approval Guardian (read-only), Wallet Guardian | Proposed. Not named. | D-2 |
-| B3 | Blockchain connectivity | Indexing and blockchain data providers | Transaction history and activity where RPC alone is insufficient | Wallet Intelligence, Wallet Guardian | Proposed. Need per network not established. | D-2, D-18 |
-| C1 | Token and contract security | GoPlus Security | Supported token and contract security signals | Token and Contract Intelligence, Safe Trade Engine | Proposed | D-6 |
+| B3 | Blockchain connectivity | Indexing and blockchain data providers | Transaction history and activity where RPC alone is insufficient | Wallet Intelligence, Wallet Guardian | Alchemy integrated for native transfers on Ethereum, Base, Arbitrum and Polygon. Verified live on 7 December 2026 (5.4). | D-2, D-18 |
+| C1 | Token and contract security | GoPlus Security | Token, address and ERC-20 approval signals | Token and Contract Intelligence, Approval Guardian, Safe Trade Engine | Integrated. Verified live on 7 December 2026 (5.5). Mapping signals to findings stays open (D-6). | D-6 |
 | C2 | Token and contract security | Slither | Static analysis of supported Solidity source code | Token and Contract Intelligence | Proposed | D-6 |
 | D1 | Transaction simulation | Tenderly or another provider | Supported transaction simulation | Safe Trade Engine | Proposed | D-11, D-24 |
 | E1 | Wallet connectivity | WalletConnect | Connecting supported EVM wallets, requesting user signatures in the user's wallet | Wallet Intelligence, Autonomous Response Engine | Proposed | D-1 |
@@ -161,7 +161,7 @@ Outstanding operational requirements before scale:
 - Shared rate limiting across serverless instances. The `Retry-After` cooldown applies only within one instance.
 - Provider response caching.
 - Credit-budget monitoring. One balance request on a six-network wallet costs 12 to 36 calls.
-- Native transfer coverage through Alchemy (not started).
+- Native transfer coverage: served by Alchemy (5.4), not CoinGecko.
 
 ### 5.2 EVM RPC providers
 
@@ -208,6 +208,17 @@ Delegate and authority inspection stays read-only. No Solana protective action i
 | Unavailability | Incomplete history is marked partial. Gaps set monitoring to degraded, or unavailable if no provider can serve the network (DATABASE_SCHEMA.md 6.2). Never reported as "no events". |
 | Networks | Not verified. Whether indexing is needed per network, and whether monitoring uses subscriptions, indexed data or polling, is open (D-2, D-18). |
 
+**Alchemy (native transfers).** Adapter: `backend/src/modules/wallets/providers/alchemy.js`. Route: `GET /api/v1/wallets/:id/native-transfers` (same window and cursor rules as activity).
+
+- Method `alchemy_getAssetTransfers`, JSON-RPC POST to `https://{eth|base|arb|polygon}-mainnet.g.alchemy.com/v2`, key in `Authorization: Bearer` (verified live), never in the URL. Categories `external`, plus `internal` where documented (Ethereum, Base, Polygon). Newest first, `withMetadata` for block timestamps, 100 per page and direction.
+- Networks: Ethereum, Base, Arbitrum, Polygon, BNB Smart Chain. On BNB Smart Chain, block timestamps and internal transfers were verified live on 7 December 2026. Solana: SOL balance changes of the wallet account, one per transaction, from `getSignaturesForAddress` (50 per page, `before` cursor) and batched `getTransaction`. Amounts are exact lamport deltas from `meta.preBalances` and `meta.postBalances`. They include fees the wallet paid and rent, so items have `kind: balance_change`, `feePaid` and `failed`, with no counterparty. Verified live on 7 December 2026: amounts and slot times match independent reads.
+- Amounts come from `rawContract.value` (raw hex, exact), never from the float `value`.
+- Partial when: more pages remain, rows were malformed or unrelated, or internal transfers are not covered (Arbitrum, always partial). Alchemy does not index internal transfers on Arbitrum. Covering them would need a trace call per transaction, which costs far more compute units, so the gap is reported instead.
+- BNB Smart Chain verified live: 2,000 transfers over 10 pages for a busy address, no duplicates, all inside the window.
+- Errors: HTTP 429 or JSON-RPC 429 is `rate_limited` with a per-network cooldown; 401 and 403 `auth_failed`; 5xx retried once then `outage`; JSON-RPC -32601 `unsupported_network`; other JSON-RPC errors `invalid_response`.
+- Verified live on 7 December 2026 on all five EVM networks: hosts and chain IDs, Bearer header auth, block timestamps against `eth_getBlockByNumber`, exact amounts against `eth_getTransactionByHash`, page keys (167 transfers over two pages on Ethereum, no duplicates) and window filtering. `internal` transfers were seen live on Ethereum and Base. Polygon accepts the `internal` category, but no internal transfer was seen in the test window. Rate limits, the 429 path and plan limits were not triggered live; they are covered by mocked tests. Documented cost: 120 compute units per call, throughput account-wide.
+- Page order: newest first within a page. A later page can hold a transfer newer than the oldest item of an earlier page in the other direction (sent and received are paged separately).
+
 ### 5.5 GoPlus Security
 
 | Item | Requirement |
@@ -223,6 +234,21 @@ Delegate and authority inspection stays read-only. No Solana protective action i
 | Networks | Not verified (D-6). |
 
 A GoPlus signal is an evidence input. It can support a confirmed finding or a potential risk only through a deterministic check rule.
+
+**Verified contract (7 December 2026, live calls and docs.gopluslabs.io).** Adapter: `backend/src/modules/wallets/providers/goplus.js`.
+
+| Check | Endpoint | Networks | CUPA route |
+|---|---|---|---|
+| Token security | `GET /api/v1/token_security/{chainId}?contract_addresses=` and `GET /api/v1/solana/token_security?contract_addresses=` | All six | `GET /api/v1/tokens/:networkId/:address/security` |
+| Address security | `GET /api/v1/address_security/{address}?chain_id=` | Five EVM networks. Solana answered `5000 system error` during verification, so it is not claimed. | `GET /api/v1/wallets/:id/address-security` |
+| ERC-20 approvals | `GET /api/v2/token_approval_security/{chainId}?addresses=` | Five EVM networks. No Solana endpoint. | `GET /api/v1/wallets/:id/approvals` |
+
+- Base URL `https://api.gopluslabs.io/api`. No key needed. An access token (`POST /api/v1/token`, `sha1(app_key + time + app_secret)`, `Authorization: Bearer`) is optional: set `GOPLUS_APP_KEY` and `GOPLUS_APP_SECRET` together to use it. The token is cached until shortly before expiry. If the token call fails, calls continue keyless. Only the keyless path was verified live. GoPlus does not document rate limits.
+- Envelope `{ code, message, result }`. Code 1 success. Code 2022 unsupported chain. Code 5000 and any other code are `outage`. HTTP 429 or code 4029 is `rate_limited` with a cooldown.
+- Signals are reported raw: `"1"` true, `"0"` false, anything else or absent `null` (unknown). Unrecognised fields are kept raw. No score, no finding.
+- An empty token result means GoPlus has no data: `missing_data`, never clean. A result for a different address or chain is `invalid_response`.
+- Approvals are always `partial` (`provider_index_not_verified`): GoPlus's index is not an on-chain allowance read. An empty list means GoPlus reported none, not that none exist. Amounts are kept as GoPlus reports them (`amountAsReported`, can be `Unlimited`).
+- Live observation: GoPlus flagged a known externally owned address as `contract_address` on three chains. Signals are evidence, not facts.
 
 ### 5.6 Slither
 
@@ -700,7 +726,7 @@ This register lists what this document depends on. It does not replace the PRD d
 | D-24 | Networks without simulation | Open | PRD 18 | Release impact | Simulation shown as unavailable check meanwhile |
 | V-1 | CoinGecko endpoint contract | Verified for wallet endpoints (7 December 2026): balances, transfers and trades on six networks, header `x-cg-pro-api-key`, 500 requests per minute, 500,000 monthly credits. PnL and market data endpoints not verified. | 5.1, D-3 | Endpoints, fields, auth header, limits on actual plan | Adapter contract |
 | V-2 | RPC method support | Requires verification | 5.2, 5.3, D-2 | Methods, limits, chain coverage per provider | Adapter contracts |
-| V-3 | GoPlus contract | Requires verification | 5.5, D-6 | Endpoints, signals, networks, auth, limits | Signal mapping |
+| V-3 | GoPlus contract | Verified 7 December 2026 for token, address and approval endpoints (5.5). Rate limits undocumented. | 5.5, D-6 | Rate limits under load | Signal mapping |
 | V-4 | Slither execution | Requires verification | 5.6, D-6 | Source retrieval, compiler support, isolation | Worker job design |
 | V-5 | Simulation contract | Requires verification | 5.7, D-11, D-24 | Request, response, networks, limits | Adapter contract |
 | V-6 | WalletConnect configuration | Requires verification | 5.8, D-1 | Project identifier handling, supported chains | Frontend integration |

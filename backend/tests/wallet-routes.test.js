@@ -5,7 +5,7 @@ import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { errorHandler } from '../src/middleware/error-handler.js';
 import { requestId } from '../src/middleware/request-id.js';
-import { createWalletRouter } from '../src/modules/wallets/wallet.routes.js';
+import { createTokenRouter, createWalletRouter } from '../src/modules/wallets/wallet.routes.js';
 import { createWalletService } from '../src/modules/wallets/wallet.service.js';
 import { createProviderRegistry } from '../src/modules/wallets/providers/registry.js';
 import { createWalletDataRetrieval } from '../src/modules/wallets/providers/retrieval.js';
@@ -17,6 +17,8 @@ const ROUTES = [
   ['delete', `/api/v1/wallets/${ID}`], ['post', `/api/v1/wallets/${ID}/disconnect`], ['get', `/api/v1/wallets/${ID}/networks`],
   ['post', `/api/v1/wallets/${ID}/networks`], ['delete', `/api/v1/wallets/${ID}/networks/base`], ['get', `/api/v1/wallets/${ID}/balances`],
   ['get', `/api/v1/wallets/${ID}/activity`], ['get', `/api/v1/wallets/${ID}/trades`],
+  ['get', `/api/v1/wallets/${ID}/native-transfers`], ['get', `/api/v1/wallets/${ID}/approvals`], ['get', `/api/v1/wallets/${ID}/address-security`],
+  ['get', '/api/v1/tokens/ethereum/0xdac17f958d2ee523a2206206994597c13d831ec7/security'],
 ];
 
 test('every wallet route answers 401 without a session cookie, and ignores user-id headers', async () => {
@@ -116,4 +118,47 @@ test('history routes default to a 7-day window, page per network and pin the cur
   await request(app).get(`/w/${ID}/trades?cursor=${base.data.nextCursor}`).expect(200);
   assert.deepEqual(calls.map((c) => [c.network.id, c.cursor, c.window.from]), [['base', 'provider-cursor-1', window.from]]);
   await request(app).get(`/w/${ID}/activity?cursor=${base.data.nextCursor}`).expect(400);
+});
+
+test('security routes take no query, validate input and pass the right capability', async () => {
+  const seen = [];
+  const service = {
+    walletData: async (auth, id, capability, params) => { seen.push([capability, params]); return { walletId: id, capability, overall: 'unavailable', networks: [] }; },
+    tokenSecurity: async (auth, networkId, address) => { seen.push(['token_security', networkId, address]); return { networkId, address, capability: 'token_security', overall: 'unavailable', networks: [] }; },
+  };
+  const { logger } = memoryLogger();
+  const app = express();
+  app.use(requestId(), express.json());
+  app.use((req, res, next) => { req.auth = { userId: ID, emailVerified: true }; next(); });
+  app.use('/w', createWalletRouter({ walletService: service }));
+  app.use('/t', createTokenRouter({ walletService: service }));
+  app.use(errorHandler(logger, { isProduction: true }));
+
+  await request(app).get(`/w/${ID}/approvals?x=1`).expect(400);
+  await request(app).get(`/w/${ID}/address-security?network=ethereum`).expect(400);
+  await request(app).get(`/w/${ID}/approvals`).expect(200);
+  await request(app).get(`/w/${ID}/address-security`).expect(200);
+  await request(app).get(`/w/${ID}/native-transfers?from=2026-12-01T00:00:00Z`).expect(400);
+  await request(app).get(`/w/${ID}/native-transfers`).expect(200);
+  assert.deepEqual(seen.map((s) => s[0]), ['approvals', 'address_security', 'native_transfers']);
+  assert.ok(seen[2][1].window.from);
+
+  await request(app).get('/t/ethereum/not!an!address/security').expect(400);
+  await request(app).get('/t/Not_A_Slug/0xdac17f958d2ee523a2206206994597c13d831ec7/security').expect(400);
+  await request(app).get('/t/ethereum/0xdac17f958d2ee523a2206206994597c13d831ec7/security?force=1').expect(400);
+  await request(app).get('/t/ethereum/0xdac17f958d2ee523a2206206994597c13d831ec7/security').expect(200);
+  assert.deepEqual(seen.at(-1), ['token_security', 'ethereum', '0xdac17f958d2ee523a2206206994597c13d831ec7']);
+});
+
+test('token security service checks the network and the address format before any provider call', async () => {
+  const prisma = { network: { findUnique: async ({ where }) => (where.id === 'ethereum' ? { id: 'ethereum', ecosystem: 'evm', chainId: 1n } : null) } };
+  const calls = [];
+  const svc = createWalletService({ prisma, retrieval: { retrieve: async (targets, cap) => { calls.push([targets, cap]); return { capability: cap, overall: 'complete', networks: [] }; } } });
+  const auth = { userId: ID, emailVerified: true };
+  await assert.rejects(svc.tokenSecurity(auth, 'nowhere', '0xdac17f958d2ee523a2206206994597c13d831ec7'), (e) => e.status === 404);
+  await assert.rejects(svc.tokenSecurity(auth, 'ethereum', '9VVqfXgHahk6vv2JaoT6DJHodZhCLzQvMue4h8dzWNk7'), (e) => e.status === 400);
+  assert.equal(calls.length, 0);
+  const r = await svc.tokenSecurity(auth, 'ethereum', '0xdAC17F958D2ee523a2206206994597C13D831ec7');
+  assert.equal(r.address, '0xdAC17F958D2ee523a2206206994597C13D831ec7');
+  assert.deepEqual(calls[0][0][0].network, { id: 'ethereum', ecosystem: 'evm', chainId: 1 });
 });

@@ -71,6 +71,24 @@ export function createWalletService({ prisma, retrieval, now = () => new Date() 
   });
 
   return {
+    // Token and contract security signals for one token (PRD 7.3). Provider
+    // evidence only: no score and no finding is derived here.
+    async tokenSecurity(auth, networkId, tokenAddress) {
+      requireUser(auth);
+      const network = await prisma.network.findUnique({ where: { id: networkId } });
+      if (!network) throw new NotFoundError('Network not found.');
+      let normalised;
+      try {
+        normalised = normaliseAddress(network.ecosystem, tokenAddress);
+      } catch (err) {
+        if (err instanceof AddressError) throw new ValidationError(err.message, [{ field: 'address', code: err.code }]);
+        throw err;
+      }
+      const target = { network: { id: network.id, ecosystem: network.ecosystem, chainId: network.chainId === null ? null : Number(network.chainId) }, address: normalised.address };
+      const result = await retrieval.retrieve([target], 'token_security');
+      return { networkId: network.id, address: normalised.display, ...result };
+    },
+
     async listNetworks() {
       const rows = await prisma.network.findMany({ orderBy: [{ ecosystem: 'asc' }, { name: 'asc' }] });
       return rows.map((n) => ({

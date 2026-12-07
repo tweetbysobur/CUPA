@@ -20,7 +20,7 @@ Not built yet:
 - **Email delivery.** The provider is open (D-7). `EMAIL_PROVIDER=none` is the only value. Verification and reset emails are not sent, so email and password accounts cannot verify until a provider is chosen. The code reports `emailDelivery: unavailable` instead of pretending.
 - **Retention.** Pruning of expired sessions, tokens and rate-limit rows waits for D-10.
 - **Job types.** None are registered. Retry and timeout values per provider are open (API_INTEGRATION.md V-7).
-- **Provider integrations.** CoinGecko serves wallet balances, USD valuation, token transfers and DEX trades on all six networks when `COINGECKO_API_KEY` is set (API_INTEGRATION.md 5.1). Token transfers exclude native coin transfers, so activity is always partial. No other provider is integrated (GoPlus, RPC, Alchemy, WalletConnect, Solana Wallet Adapter).
+- **Provider integrations.** CoinGecko serves wallet balances, USD valuation, token transfers and DEX trades on all six networks when `COINGECKO_API_KEY` is set (API_INTEGRATION.md 5.1). Token transfers exclude native coin transfers, so activity is always partial. Alchemy serves native coin transfers on Ethereum, Base, Arbitrum, Polygon and BNB Smart Chain, and SOL balance changes on Solana, when `ALCHEMY_API_KEY` is set (5.4). GoPlus serves token security signals on all six networks, and address security and ERC-20 approvals on the five EVM networks, through its public API. A key is optional (5.5). Provider signals are evidence only: no adapter scores or decides findings. No RPC, WalletConnect or Solana Wallet Adapter integration yet.
 - **Product modules.** None exist yet (the investigator, Wallet Guardian, Approval Guardian, Safe Trade, Portfolio, Intelligence, notifications).
 
 CUPA never signs, submits or executes transactions, and never stores private keys or seed phrases. Nothing in this backend can sign or submit a transaction.
@@ -63,6 +63,8 @@ cp .env.example .env    # then edit .env; never commit it
 | `CLIENT_IP_HEADER` | no | none | Header that carries the client IP for rate limits, for example `x-real-ip` on Vercel. Only set it behind a proxy that overwrites it. |
 | `COINGECKO_API_KEY` | no | none | CoinGecko Pro API key, sent only in the `x-cg-pro-api-key` header. Without it, balance, transfer and trade checks are unavailable. Server-side only. |
 | `COINGECKO_BASE_URL` | no | `https://pro-api.coingecko.com/api/v3` | Must be exactly this value. Any other host is refused at startup. |
+| `ALCHEMY_API_KEY` | no | none | Alchemy API key. Enables native coin transfers. Sent only in the `Authorization: Bearer` header to the pinned `*.g.alchemy.com/v2` hosts. Without it, native transfer checks are unavailable. Server-side only. |
+| `GOPLUS_APP_KEY`, `GOPLUS_APP_SECRET` | no | none | Optional GoPlus credentials, set together. Raise the rate limit through a short-lived access token. The secret only signs the token request and is never sent. Server-side only. |
 
 Startup fails with a list of the invalid variables. The message names variables and never prints their values. The backend has no frontend-visible variables: every variable here is server-side.
 

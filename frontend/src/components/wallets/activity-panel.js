@@ -11,6 +11,7 @@ import { NetworkState } from "./network-state";
 
 const TABS = [
   { id: "activity", label: "Token transfers" },
+  { id: "native-transfers", label: "Native coin" },
   { id: "trades", label: "DEX trades" },
 ];
 
@@ -65,6 +66,44 @@ function TransferRow({ t }) {
   );
 }
 
+// Native coin rows. EVM rows are transfers with a counterparty. Solana rows are
+// balance changes of the wallet account, which include fees it paid.
+function NativeRow({ t, symbol }) {
+  const amount = formatUnits(t.rawAmount, t.decimals);
+  const change = t.kind === "balance_change";
+  const other = t.direction === "in" ? t.from : t.to;
+  const verb = change ? (t.direction === "in" ? "Balance up" : "Balance down") : t.direction === "self" ? "Sent to itself" : t.direction === "in" ? "Received" : "Sent";
+  return (
+    <li className="flex flex-col gap-1 py-3 text-sm sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+      <div className="min-w-0">
+        <p className="text-fg">
+          {verb} <span className="tabular-nums" title={`${amount} ${symbol}`}>{shortAmount(amount)}</span> {symbol}
+        </p>
+        <p className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-fg-2">
+          {!change && other && t.direction !== "self" && (
+            <span>
+              {t.direction === "in" ? "From" : "To"} <span className="font-mono" title={other}>{shortAddress(other)}</span>
+            </span>
+          )}
+          {t.kind === "internal" && <span>Sent by a contract call</span>}
+          {change && t.feePaid !== "0" && <span>Includes fee of {formatUnits(t.feePaid, t.decimals)} {symbol}</span>}
+          {t.failed && <span className="text-fg">Transaction failed</span>}
+        </p>
+      </div>
+      <div className="shrink-0 text-xs text-fg-2 sm:text-right">
+        <p>{formatDateTime(t.timestamp) ?? "Time not reported"}</p>
+        <TxHash hash={t.txHash} />
+      </div>
+    </li>
+  );
+}
+
+const EMPTY = {
+  activity: "No token transfers found in this window.",
+  "native-transfers": "No native coin movements found in this window.",
+  trades: "No DEX trades found in this window.",
+};
+
 function TradeSide({ side }) {
   return (
     <span>
@@ -114,14 +153,21 @@ function NetworkHistory({ name, result, kind, onMore, loadingMore }) {
             {d.malformedRows > 0 && ` ${d.malformedRows} rows could not be verified and are not shown.`}
             {d.unrelatedRows > 0 && ` ${d.unrelatedRows} rows did not involve this wallet and are not shown.`}
           </p>
+          {d.limitations?.includes("internal_transfers_not_covered") && (
+            <p className="mt-1 text-xs text-fg-2">Coin sent to this wallet by contracts is not covered on this network, so this list can be incomplete.</p>
+          )}
           {d.items.length === 0 ? (
-            <p className="mt-2 text-sm text-fg-2">
-              {kind === "activity" ? "No token transfers found in this window." : "No DEX trades found in this window."}
-            </p>
+            <p className="mt-2 text-sm text-fg-2">{EMPTY[kind]}</p>
           ) : (
             <ul className="mt-1 divide-y divide-border">
               {rows.map((t, i) =>
-                kind === "activity" ? <TransferRow key={`${t.txHash}-${i}`} t={t} /> : <TradeRow key={`${t.txHash}-${i}`} t={t} />,
+                kind === "activity" ? (
+                  <TransferRow key={`${t.txHash}-${i}`} t={t} />
+                ) : kind === "native-transfers" ? (
+                  <NativeRow key={`${t.uniqueId ?? t.txHash}-${i}`} t={t} symbol={d.symbol} />
+                ) : (
+                  <TradeRow key={`${t.txHash}-${i}`} t={t} />
+                ),
               )}
             </ul>
           )}
@@ -284,7 +330,10 @@ export function ActivityPanel({ wallet }) {
       {formError && <div className="mb-3"><FormMessage>{formError}</FormMessage></div>}
 
       {query.tab === "activity" && (
-        <p className="mb-4 text-xs text-fg-2">Token transfers only. Native coin transfers are not covered by the data provider, so this list is never a complete history.</p>
+        <p className="mb-4 text-xs text-fg-2">Token transfers only. Native coin movements are in the Native coin tab.</p>
+      )}
+      {query.tab === "native-transfers" && (
+        <p className="mb-4 text-xs text-fg-2">Native coin only, such as ETH, BNB, POL and SOL. On Solana each row is the change in the wallet balance, which includes fees it paid.</p>
       )}
 
       {state.error && <FormMessage>{state.error}</FormMessage>}

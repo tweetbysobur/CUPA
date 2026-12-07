@@ -1,0 +1,361 @@
+// Alchemy adapter: native coin transfers on EVM networks (API_INTEGRATION.md 5.4).
+// Method: alchemy_getAssetTransfers (JSON-RPC POST to https://{subdomain}.g.alchemy.com/v2,
+// key in the Authorization: Bearer header, verified live on 7 December 2026).
+//
+// Covered networks: Ethereum, Base, Arbitrum, Polygon and BNB Smart Chain,
+// plus Solana as SOL balance changes (getSignaturesForAddress, then batched
+// getTransaction), verified live on 7 December 2026.
+// Block timestamps (withMetadata) and internal transfers were verified live on
+// BNB Smart Chain on 7 December 2026. Alchemy does not index internal
+// (contract-initiated) transfers on Arbitrum, so Arbitrum results are always partial.
+//
+// Amounts come from rawContract.value (raw hex), never from the float `value`.
+// The key is sent only in the Authorization header, never in the URL, and is never logged or returned.
+import { ProviderError } from './provider-error.js';
+import { resolveWindow } from './coingecko.js';
+
+export const ALCHEMY_NETWORKS = {
+  ethereum: { subdomain: 'eth-mainnet', chainId: 1, symbol: 'ETH', internal: true },
+  base: { subdomain: 'base-mainnet', chainId: 8453, symbol: 'ETH', internal: true },
+  arbitrum: { subdomain: 'arb-mainnet', chainId: 42161, symbol: 'ETH', internal: false },
+  polygon: { subdomain: 'polygon-mainnet', chainId: 137, symbol: 'POL', internal: true },
+  'bnb-smart-chain': { subdomain: 'bnb-mainnet', chainId: 56, symbol: 'BNB', internal: true },
+};
+const SOLANA = { subdomain: 'solana-mainnet', symbol: 'SOL' };
+const SOLANA_PAGE_SIZE = 50;
+const SOL_DECIMALS = 9;
+const SIG_RE = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/;
+const DECIMALS = 18;
+const PAGE_SIZE = 100;
+const RETRY_DELAY_MS = 500;
+const DEFAULT_COOLDOWN_MS = 60_000;
+const HEX_RE = /^0x[0-9a-fA-F]+$/;
+const HASH_RE = /^0x[0-9a-fA-F]{64}$/;
+const ADDR_RE = /^0x[0-9a-fA-F]{40}$/;
+
+const fail = (type, message) => new ProviderError(type, message);
+
+// Cursor: one Alchemy pageKey per direction, or "done" when that direction
+// has passed the start of the window or has no more pages.
+export function encodeCursor(state) {
+  return Buffer.from(JSON.stringify(state)).toString('base64url');
+}
+export function decodeCursor(cursor) {
+  try {
+    const s = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+    const ok = (v) => v === null || v === 'done' || (typeof v === 'string' && /^[A-Za-z0-9-]{1,128}$/.test(v));
+    if (s && ok(s.out) && ok(s.in)) return s;
+  } catch {
+    // fall through
+  }
+  throw fail('invalid_response', 'The history cursor is not valid for this provider.');
+}
+
+function decodeSolanaCursor(cursor) {
+  try {
+    const s = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+    if (s && SIG_RE.test(s.before ?? '')) return s.before;
+  } catch {
+    // fall through
+  }
+  throw fail('invalid_response', 'The history cursor is not valid for this provider.');
+}
+
+export function normaliseSolanaChange(tx, sig, wallet) {
+  const meta = tx?.meta;
+  const msg = tx?.transaction?.message;
+  if (!meta || !Array.isArray(msg?.accountKeys) || !Array.isArray(meta.preBalances) || !Array.isArray(meta.postBalances)) return { skip: 'malformed' };
+  const keys = [...msg.accountKeys, ...(meta.loadedAddresses?.writable ?? []), ...(meta.loadedAddresses?.readonly ?? [])];
+  if (keys.length !== meta.preBalances.length || keys.length !== meta.postBalances.length) return { skip: 'malformed' };
+  if (tx.slot !== sig.slot || !Number.isInteger(meta.fee)) return { skip: 'malformed' };
+  const i = keys.indexOf(wallet);
+  if (i < 0) return { skip: 'unrelated' };
+  const pre = meta.preBalances[i];
+  const post = meta.postBalances[i];
+  if (!Number.isSafeInteger(pre) || !Number.isSafeInteger(post)) return { skip: 'malformed' };
+  const delta = BigInt(post) - BigInt(pre);
+  if (delta === 0n) return { skip: 'unchanged' };
+  return {
+    item: {
+      txHash: sig.signature,
+      blockNumber: sig.slot,
+      timestamp: new Date(sig.blockTime * 1000).toISOString(),
+      direction: delta > 0n ? 'in' : 'out',
+      kind: 'balance_change',
+      from: null,
+      to: null,
+      rawAmount: (delta < 0n ? -delta : delta).toString(),
+      decimals: SOL_DECIMALS,
+      feePaid: i === 0 ? String(meta.fee) : '0', // the fee payer is always account 0
+      failed: meta.err !== null,
+      uniqueId: sig.signature,
+    },
+  };
+}
+
+export function normaliseNativeTransfer(row, wallet, windowMs) {
+  if (!row || (row.category !== 'external' && row.category !== 'internal')) return { skip: 'malformed' };
+  const { from, to, hash, blockNum, rawContract, metadata } = row;
+  if (!HASH_RE.test(hash ?? '') || !HEX_RE.test(blockNum ?? '') || !ADDR_RE.test(from ?? '') || !(to === null || ADDR_RE.test(to ?? ''))) return { skip: 'malformed' };
+  if (!HEX_RE.test(rawContract?.value ?? '') || (rawContract.address !== null && rawContract.address !== undefined)) return { skip: 'malformed' };
+  if (rawContract.decimal !== undefined && rawContract.decimal !== null && Number.parseInt(rawContract.decimal, 16) !== DECIMALS) return { skip: 'malformed' };
+  const ts = Date.parse(metadata?.blockTimestamp ?? '');
+  if (Number.isNaN(ts)) return { skip: 'malformed' };
+  const w = wallet.toLowerCase();
+  const out = from.toLowerCase() === w;
+  const inn = (to ?? '').toLowerCase() === w;
+  if (!out && !inn) return { skip: 'unrelated' };
+  if (ts > windowMs.to) return { skip: 'outside' };
+  if (ts < windowMs.from) return { skip: 'before' };
+  return {
+    item: {
+      txHash: hash.toLowerCase(),
+      blockNumber: Number.parseInt(blockNum, 16),
+      timestamp: new Date(ts).toISOString(),
+      direction: out && inn ? 'self' : out ? 'out' : 'in',
+      kind: row.category, // external: sent by an account; internal: sent by a contract call
+      from: from.toLowerCase(),
+      to: to === null ? null : to.toLowerCase(),
+      rawAmount: BigInt(rawContract.value).toString(),
+      decimals: DECIMALS,
+      uniqueId: typeof row.uniqueId === 'string' ? row.uniqueId : null,
+    },
+  };
+}
+
+/**
+ * @param {{ apiKey: string, fetchImpl?: typeof fetch, retries?: number, now?: () => number, sleep?: (ms: number) => Promise<void> }} options
+ */
+export function createAlchemyAdapter({
+  apiKey,
+  fetchImpl = globalThis.fetch,
+  retries = 1,
+  now = () => Date.now(),
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+} = {}) {
+  if (typeof apiKey !== 'string' || apiKey.length === 0) throw new Error('Alchemy adapter needs an API key');
+  const cooldownUntil = {};
+
+  // One HTTP round trip. Returns the parsed JSON body (an object, or an array for a batch).
+  async function post(m, payload, signal) {
+    if (now() < (cooldownUntil[m.subdomain] ?? 0)) throw fail('rate_limited', 'Alchemy rate limit reached. Try again later.');
+    const url = `https://${m.subdomain}.g.alchemy.com/v2`;
+    for (let attempt = 0; ; attempt += 1) {
+      let res;
+      try {
+        res = await fetchImpl(url, {
+          method: 'POST',
+          headers: { accept: 'application/json', 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
+          body: JSON.stringify(payload),
+          signal,
+          redirect: 'error',
+        });
+      } catch (err) {
+        if (signal?.aborted || err?.name === 'AbortError' || err?.name === 'TimeoutError') throw fail('timeout', 'Alchemy did not answer in time.');
+        if (attempt < retries) {
+          await sleep(RETRY_DELAY_MS);
+          continue;
+        }
+        throw fail('outage', 'Alchemy could not be reached.');
+      }
+      if (res.status === 429) {
+        const s = Number(res.headers?.get?.('retry-after'));
+        cooldownUntil[m.subdomain] = now() + (Number.isFinite(s) && s > 0 ? Math.min(s, 300) * 1000 : DEFAULT_COOLDOWN_MS);
+        throw fail('rate_limited', 'Alchemy rate limit reached. Try again later.');
+      }
+      if (res.status === 401 || res.status === 403) throw fail('auth_failed', 'Alchemy refused the request.');
+      if (res.status >= 500) {
+        if (attempt < retries && !signal?.aborted) {
+          await sleep(RETRY_DELAY_MS);
+          continue;
+        }
+        throw fail('outage', 'Alchemy is unavailable.');
+      }
+      let body;
+      try {
+        body = await res.json();
+      } catch {
+        throw fail('invalid_response', 'Alchemy returned an unreadable response.');
+      }
+      if (!res.ok && !body?.error) throw fail('invalid_response', 'Alchemy returned an unexpected status.');
+      return body;
+    }
+  }
+
+  function unwrap(m, body, id) {
+    if (body?.error) {
+      const code = body.error.code;
+      if (code === 429) {
+        cooldownUntil[m.subdomain] = now() + DEFAULT_COOLDOWN_MS;
+        throw fail('rate_limited', 'Alchemy rate limit reached. Try again later.');
+      }
+      if (code === -32601) throw fail('unsupported_network', 'Alchemy does not support this method on this network.');
+      throw fail('invalid_response', 'Alchemy rejected the request.');
+    }
+    if (body?.id !== id || body?.result === undefined) throw fail('invalid_response', 'Alchemy returned an unexpected response.');
+    return body.result;
+  }
+
+  async function rpc(m, method, params, signal) {
+    return unwrap(m, await post(m, { jsonrpc: '2.0', id: 1, method, params }, signal), 1);
+  }
+
+  // Batched JSON-RPC; results come back in request order, matched by id.
+  async function rpcBatch(m, calls, signal) {
+    if (calls.length === 0) return [];
+    const body = await post(m, calls.map(([method, params], i) => ({ jsonrpc: '2.0', id: i + 1, method, params })), signal);
+    if (!Array.isArray(body)) {
+      unwrap(m, body, 0); // a whole-batch error
+      throw fail('invalid_response', 'Alchemy returned an unexpected batch response.');
+    }
+    const byId = new Map(body.map((r) => [r?.id, r]));
+    return calls.map((_, i) => unwrap(m, byId.get(i + 1), i + 1));
+  }
+
+  function target(network) {
+    if (network?.id === 'solana-mainnet' && network.ecosystem === 'solana') return SOLANA;
+    const m = ALCHEMY_NETWORKS[network?.id];
+    if (!m || network.ecosystem !== 'evm' || network.chainId !== m.chainId) throw fail('unsupported_network', 'Alchemy native transfers are not covered on this network.');
+    return m;
+  }
+
+  async function direction(m, address, side, pageKey, signal) {
+    const req = {
+      fromBlock: '0x0',
+      toBlock: 'latest',
+      category: m.internal ? ['external', 'internal'] : ['external'],
+      order: 'desc',
+      withMetadata: true,
+      excludeZeroValue: true,
+      maxCount: `0x${PAGE_SIZE.toString(16)}`,
+      [side === 'out' ? 'fromAddress' : 'toAddress']: address,
+    };
+    if (pageKey) req.pageKey = pageKey;
+    const result = await rpc(m, 'alchemy_getAssetTransfers', [req], signal);
+    if (!result || !Array.isArray(result.transfers)) throw fail('invalid_response', 'Alchemy returned an unreadable transfer list.');
+    return { transfers: result.transfers, pageKey: typeof result.pageKey === 'string' && result.pageKey ? result.pageKey : null };
+  }
+
+  // Solana: SOL balance changes of the wallet account, one per transaction,
+  // read from meta.preBalances and meta.postBalances (exact lamports).
+  // A change includes fees the wallet paid and rent, so it is reported as a
+  // balance change, not as a transfer between two parties.
+  async function solanaBalanceChanges({ address, cursor, w, windowMs, signal }) {
+    const before = cursor ? decodeSolanaCursor(cursor) : null;
+    const opts = { limit: SOLANA_PAGE_SIZE, commitment: 'finalized' };
+    if (before) opts.before = before;
+    const sigs = await rpc(SOLANA, 'getSignaturesForAddress', [address, opts], signal);
+    if (!Array.isArray(sigs)) throw fail('invalid_response', 'Alchemy returned an unreadable signature list.');
+
+    let malformedRows = 0;
+    let reachedStart = false;
+    const wanted = [];
+    for (const s of sigs) {
+      if (!SIG_RE.test(s?.signature ?? '') || !Number.isInteger(s?.blockTime) || !Number.isInteger(s?.slot)) {
+        malformedRows += 1;
+        continue;
+      }
+      const ts = s.blockTime * 1000;
+      if (ts > windowMs.to) continue;
+      if (ts < windowMs.from) {
+        reachedStart = true;
+        break;
+      }
+      wanted.push(s);
+    }
+    const txs = await rpcBatch(SOLANA, wanted.map((s) => ['getTransaction', [s.signature, { encoding: 'json', maxSupportedTransactionVersion: 0, commitment: 'finalized' }]]), signal);
+
+    const items = [];
+    let unrelatedRows = 0;
+    let unchangedRows = 0;
+    wanted.forEach((s, i) => {
+      const r = normaliseSolanaChange(txs[i], s, address);
+      if (r.skip === 'malformed') malformedRows += 1;
+      else if (r.skip === 'unrelated') unrelatedRows += 1;
+      else if (r.skip === 'unchanged') unchangedRows += 1;
+      else items.push(r.item);
+    });
+    const last = sigs[sigs.length - 1];
+    const nextCursor = !reachedStart && sigs.length === SOLANA_PAGE_SIZE && SIG_RE.test(last?.signature ?? '') ? encodeCursor({ before: last.signature }) : null;
+    const limitations = ['balance_changes_include_fees'];
+    if (nextCursor) limitations.push('more_pages');
+    if (malformedRows) limitations.push('malformed_rows_skipped');
+    if (unrelatedRows) limitations.push('unrelated_rows_skipped');
+    const windowComplete = !nextCursor && malformedRows === 0 && unrelatedRows === 0;
+    return {
+      kind: 'native_transfers',
+      window: { from: w.from, to: w.to },
+      symbol: 'SOL',
+      items,
+      nextCursor,
+      windowComplete,
+      malformedRows,
+      unrelatedRows,
+      unchangedRows,
+      coverage: { externalTransfers: true, internalTransfers: true, balanceChanges: true },
+      limitations,
+      complete: windowComplete,
+    };
+  }
+
+  return {
+    id: 'alchemy',
+    coverage: Object.fromEntries([...Object.keys(ALCHEMY_NETWORKS), 'solana-mainnet'].map((id) => [id, ['native_transfers']])),
+
+    // Newest first, per direction. One page holds up to 100 transfers sent and
+    // 100 received. Ordering is exact within a page; a later page can hold a
+    // transfer newer than the oldest item of an earlier page in the other direction.
+    async nativeTransfers({ network, address, cursor, window, signal }) {
+      const m = target(network);
+      const w = resolveWindow(window, now());
+      const windowMs = { from: Date.parse(w.from), to: Date.parse(w.to) };
+      if (m === SOLANA) return solanaBalanceChanges({ address, cursor, w, windowMs, signal });
+      const state = cursor ? decodeCursor(cursor) : { out: null, in: null };
+      const sides = ['out', 'in'].filter((s) => state[s] !== 'done');
+      const pages = await Promise.all(sides.map((s) => direction(m, address, s, state[s], signal)));
+
+      const items = [];
+      const seen = new Set();
+      let malformedRows = 0;
+      let unrelatedRows = 0;
+      const next = { out: 'done', in: 'done' };
+      sides.forEach((side, i) => {
+        let reachedStart = false;
+        for (const row of pages[i].transfers) {
+          const r = normaliseNativeTransfer(row, address, windowMs);
+          if (r.skip === 'malformed') malformedRows += 1;
+          else if (r.skip === 'unrelated') unrelatedRows += 1;
+          else if (r.skip === 'before') reachedStart = true;
+          else if (r.item) {
+            const key = r.item.uniqueId ?? `${r.item.txHash}:${r.item.kind}:${r.item.from}:${r.item.to}:${r.item.rawAmount}`;
+            if (seen.has(key)) continue; // self transfers appear in both directions
+            seen.add(key);
+            items.push(r.item);
+          }
+        }
+        next[side] = reachedStart || !pages[i].pageKey ? 'done' : pages[i].pageKey;
+      });
+      items.sort((a, b) => b.blockNumber - a.blockNumber);
+      const nextCursor = next.out === 'done' && next.in === 'done' ? null : encodeCursor(next);
+      const limitations = [];
+      if (!m.internal) limitations.push('internal_transfers_not_covered');
+      if (nextCursor) limitations.push('more_pages');
+      if (malformedRows) limitations.push('malformed_rows_skipped');
+      if (unrelatedRows) limitations.push('unrelated_rows_skipped');
+      const windowComplete = !nextCursor && malformedRows === 0 && unrelatedRows === 0;
+      return {
+        kind: 'native_transfers',
+        window: { from: w.from, to: w.to },
+        symbol: m.symbol,
+        items,
+        nextCursor,
+        windowComplete,
+        malformedRows,
+        unrelatedRows,
+        coverage: { externalTransfers: true, internalTransfers: m.internal },
+        limitations,
+        complete: windowComplete && m.internal,
+      };
+    },
+  };
+}

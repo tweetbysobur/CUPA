@@ -3,8 +3,17 @@ import { ProviderError, unavailableReason } from './provider-error.js';
 // Runs one capability across a wallet's networks and reports each network
 // separately. A failure, timeout or missing provider is an unavailable result
 // with a reason, never an empty or zero result (PRD 7.1, AGENTS.md 9).
-const METHOD = { native_balance: 'nativeBalance', token_balances: 'tokenBalances', activity: 'activity', dex_trades: 'dexTrades' };
-const HISTORY = new Set(['activity', 'dex_trades']);
+const METHOD = {
+  native_balance: 'nativeBalance',
+  token_balances: 'tokenBalances',
+  activity: 'activity',
+  dex_trades: 'dexTrades',
+  native_transfers: 'nativeTransfers',
+  token_security: 'tokenSecurity',
+  address_security: 'addressSecurity',
+  approvals: 'approvals',
+};
+const HISTORY = new Set(['activity', 'dex_trades', 'native_transfers']);
 
 export function createWalletDataRetrieval({ registry, timeoutMs = 10000, now = () => new Date() }) {
   async function one({ network, address }, capability, params) {

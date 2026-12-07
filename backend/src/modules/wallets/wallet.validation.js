@@ -134,3 +134,17 @@ export function historyQuery(query, { walletId: walletIdValue, capability, now =
   const networkIdValue = query.network === undefined ? null : networkId(query.network);
   return { networkId: networkIdValue, window: { from: new Date(from).toISOString(), to: new Date(to).toISOString() }, cursor: null };
 }
+
+// Routes that take no query parameters reject any, as the other wallet routes do.
+export function noQuery(query) {
+  const extra = Object.keys(query ?? {});
+  if (extra.length) throw new ValidationError('The request contains unsupported parameters.', extra.map((field) => ({ field, code: 'UNSUPPORTED_FIELD' })));
+}
+
+// Length and character check only; the service validates the format for the network's ecosystem.
+export function tokenAddress(value) {
+  if (typeof value !== 'string' || !/^[0-9A-Za-z]{32,44}$/.test(value)) {
+    throw new ValidationError('The token address is invalid.', [{ field: 'address', code: 'INVALID_ADDRESS' }]);
+  }
+  return value;
+}
