@@ -64,6 +64,9 @@ test('Google settings are all-or-none; email provider is limited to none while D
   assert.throws(() => loadConfig({ ...valid, GOOGLE_CLIENT_ID: 'id' }), /must be set together/);
   const c = loadConfig({ ...valid, GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'sec', GOOGLE_REDIRECT_URI: 'https://app.example.com/api/v1/auth/google/callback' });
   assert.equal(c.google.clientId, 'id');
+  const padded = loadConfig({ ...valid, GOOGLE_CLIENT_ID: ' id\n', GOOGLE_CLIENT_SECRET: 'sec \r\n', GOOGLE_REDIRECT_URI: '\thttps://app.example.com/api/v1/auth/google/callback ' });
+  assert.deepEqual({ ...padded.google }, { clientId: 'id', clientSecret: 'sec', redirectUri: 'https://app.example.com/api/v1/auth/google/callback' });
+  assert.equal(loadConfig({ ...valid, GOOGLE_CLIENT_ID: '  ', GOOGLE_CLIENT_SECRET: '', GOOGLE_REDIRECT_URI: '' }).google, null);
   assert.equal(c.email.provider, 'none');
   assert.throws(() => loadConfig({ ...valid, EMAIL_PROVIDER: 'smtp' }), /D-7/);
 });

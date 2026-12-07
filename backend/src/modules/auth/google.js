@@ -14,12 +14,18 @@ export const GOOGLE = {
 const CLOCK_SKEW_SEC = 60;
 const TIMEOUT_MS = 8000;
 
+// detail carries Google's OAuth error code (for example invalid_client) or an
+// HTTP status. It never holds a token, code or secret, so it is safe to log.
 export class GoogleAuthError extends Error {
-  constructor(reason) {
+  constructor(reason, detail) {
     super(reason);
     this.reason = reason;
+    if (detail) this.detail = detail;
   }
 }
+
+const oauthErrorCode = (body, status) =>
+  typeof body?.error === 'string' && /^[a-z_]{1,40}$/.test(body.error) ? body.error : `http_${status}`;
 
 export function createGoogleClient({ config, fetchImpl = fetch, now = () => Date.now() }) {
   const google = config.google;
@@ -81,7 +87,7 @@ export function createGoogleClient({ config, fetchImpl = fetch, now = () => Date
         }).toString(),
       });
       const body = await res.json().catch(() => null);
-      if (!res.ok || typeof body?.id_token !== 'string') throw new GoogleAuthError('code_exchange_failed');
+      if (!res.ok || typeof body?.id_token !== 'string') throw new GoogleAuthError('code_exchange_failed', oauthErrorCode(body, res.status));
       return body.id_token; // access and refresh tokens are discarded, never stored
     },
 

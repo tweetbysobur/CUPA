@@ -53,6 +53,20 @@ test('Google authorization URL uses code flow with PKCE, state and nonce', () =>
   assert.equal(u.searchParams.get('scope'), 'openid email profile');
 });
 
+test('a refused code exchange keeps only a safe Google error code', async () => {
+  const reply = (status, body) => async () => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  const cases = [
+    [401, { error: 'invalid_client', error_description: 'The OAuth client was not found.' }, 'invalid_client'],
+    [400, { error: 'invalid_grant' }, 'invalid_grant'],
+    [400, { error: 'secret=abc123 leaked' }, 'http_400'],
+    [500, null, 'http_500'],
+  ];
+  for (const [status, body, detail] of cases) {
+    const g = createGoogleClient({ config: googleConfig('cid'), fetchImpl: reply(status, body) });
+    await assert.rejects(g.exchangeCode('code', 'verifier'), (err) => err.reason === 'code_exchange_failed' && err.detail === detail);
+  }
+});
+
 test('Google ID token validation accepts a valid token and rejects every invalid variant', async () => {
   const fg = fakeGoogle();
   const g = createGoogleClient({ config: googleConfig(fg.clientId), fetchImpl: fg.fetchImpl });

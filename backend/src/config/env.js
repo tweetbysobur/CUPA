@@ -88,19 +88,22 @@ function sessionSecret(raw, isProduction, problems) {
 }
 
 // Google is optional: without all three values the Google endpoints report it unavailable.
+// Values are trimmed: a space or line break pasted into a dashboard would
+// otherwise make Google reject the client.
 function google(env, problems) {
-  const values = [env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET, env.GOOGLE_REDIRECT_URI];
+  const [clientId, clientSecret, redirectUri] = [env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET, env.GOOGLE_REDIRECT_URI].map((v) => (v ?? '').trim());
+  const values = [clientId, clientSecret, redirectUri];
   if (values.every((v) => !v)) return null;
   if (values.some((v) => !v)) {
     problems.push('GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REDIRECT_URI must be set together');
     return null;
   }
   try {
-    new URL(env.GOOGLE_REDIRECT_URI);
+    new URL(redirectUri);
   } catch {
     problems.push('GOOGLE_REDIRECT_URI is not a valid URL');
   }
-  return Object.freeze({ clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, redirectUri: env.GOOGLE_REDIRECT_URI });
+  return Object.freeze({ clientId, clientSecret, redirectUri });
 }
 
 // D-7 (email provider) is open. `none` is the only accepted value until a provider is selected.

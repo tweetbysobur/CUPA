@@ -125,7 +125,7 @@ export function createAuthRouter({ config, auth, sessions, google, limiter, logg
       return res.redirect(303, `${config.appUrl}/`);
     } catch (err) {
       if (err instanceof GoogleAuthError) {
-        logger?.warn({ module: 'auth', event: 'google_rejected', reason: err.reason }, 'Google authentication rejected');
+        logger?.warn({ module: 'auth', event: 'google_rejected', reason: err.reason, googleError: err.detail }, 'Google authentication rejected');
         return back(failPath, ['account_exists', 'identity_in_use', 'already_linked', 'google_unreachable'].includes(err.reason) ? err.reason : 'google_failed');
       }
       throw err;
