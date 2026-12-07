@@ -88,8 +88,9 @@ enum NetworkSupportStatus {
   @@map("network_support_status")
 }
 
-// `not_started` is proposed in DATABASE_SCHEMA.md 6.2 and not approved, so it is absent.
+// `not_started` (DATABASE_SCHEMA.md 6.2) was adopted by the continuous_monitoring migration.
 enum MonitoringStatus {
+  not_started
   active
   delayed
   degraded
@@ -257,8 +258,12 @@ model WalletNetwork {
   lastErrorAt           DateTime?        @map("last_error_at") @db.Timestamptz(6)
   lastErrorMessage      String?          @map("last_error_message")
   statusReason          String?          @map("status_reason")
+  monitoringEnabled     Boolean          @default(false) @map("monitoring_enabled")
+  consecutiveFailures   Int              @default(0) @map("consecutive_failures")
   createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime         @default(now()) @map("updated_at") @db.Timestamptz(6)
+  runs                  MonitoringRun[]
+  events                MonitoringEvent[]
   wallet                Wallet           @relation(fields: [walletId, ecosystem], references: [id, ecosystem], onDelete: Restrict, onUpdate: NoAction, map: "wallet_network_wallet_fkey")
   network               Network          @relation(fields: [networkId, ecosystem], references: [id, ecosystem], onDelete: Restrict, onUpdate: NoAction, map: "wallet_network_network_fkey")
 
@@ -267,4 +272,71 @@ model WalletNetwork {
   @@unique([id, networkId, ecosystem], map: "wallet_network_id_network_ecosystem_key")
   @@index([networkId], map: "wallet_network_network_id_idx")
   @@map("wallet_network")
+}
+
+enum MonitoringRunStatus {
+  completed
+  partial
+  failed
+  skipped_unsupported
+
+  @@map("monitoring_run_status")
+}
+
+enum MonitoringEventType {
+  native_transfer
+  token_transfer
+  dex_trade
+  approval_observed
+  approval_removed
+
+  @@map("monitoring_event_type")
+}
+
+// Append-only (trigger monitoring_run_immutable).
+model MonitoringRun {
+  id              String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  walletNetworkId String              @map("wallet_network_id") @db.Uuid
+  networkId       String              @map("network_id")
+  jobId           String?             @map("job_id") @db.Uuid
+  scheduledFor    DateTime            @map("scheduled_for") @db.Timestamptz(6)
+  startedAt       DateTime            @map("started_at") @db.Timestamptz(6)
+  finishedAt      DateTime            @map("finished_at") @db.Timestamptz(6)
+  status          MonitoringRunStatus
+  capabilities    Json                @default("{}")
+  checkpointFrom  Json?               @map("checkpoint_from")
+  checkpointTo    Json?               @map("checkpoint_to")
+  eventsRecorded  Int                 @default(0) @map("events_recorded")
+  errorType       String?             @map("error_type")
+  errorMessage    String?             @map("error_message")
+  walletNetwork   WalletNetwork       @relation(fields: [walletNetworkId, networkId], references: [id, networkId], onDelete: Restrict, onUpdate: NoAction, map: "monitoring_run_wallet_network_fkey")
+  events          MonitoringEvent[]
+
+  @@unique([id, networkId], map: "monitoring_run_id_network_key")
+  @@index([walletNetworkId, finishedAt(sort: Desc)], map: "monitoring_run_wallet_network_idx")
+  @@map("monitoring_run")
+}
+
+// Observed activity, never a finding. Append-only (trigger monitoring_event_immutable).
+model MonitoringEvent {
+  id              String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  walletNetworkId String              @map("wallet_network_id") @db.Uuid
+  networkId       String              @map("network_id")
+  runId           String              @map("run_id") @db.Uuid
+  eventType       MonitoringEventType @map("event_type")
+  dedupKey        String              @map("dedup_key")
+  txHash          String?             @map("tx_hash")
+  blockRef        String?             @map("block_ref")
+  occurredAt      DateTime?           @map("occurred_at") @db.Timestamptz(6)
+  direction       String?
+  providerId      String              @map("provider_id")
+  retrievedAt     DateTime            @map("retrieved_at") @db.Timestamptz(6)
+  evidence        Json
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  walletNetwork   WalletNetwork       @relation(fields: [walletNetworkId, networkId], references: [id, networkId], onDelete: Restrict, onUpdate: NoAction, map: "monitoring_event_wallet_network_fkey")
+  run             MonitoringRun       @relation(fields: [runId, networkId], references: [id, networkId], onDelete: Restrict, onUpdate: NoAction, map: "monitoring_event_run_fkey")
+
+  @@unique([walletNetworkId, dedupKey], map: "monitoring_event_dedup")
+  @@index([walletNetworkId, createdAt(sort: Desc), id(sort: Desc)], map: "monitoring_event_feed_idx")
+  @@map("monitoring_event")
 }

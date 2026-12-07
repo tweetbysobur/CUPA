@@ -14,16 +14,16 @@ export default function OverviewPage() {
         <SystemHealth />
         <Panel id="security-posture" title="Security Posture">
           <EmptyState title="No posture assessment yet.">
-            An assessment needs at least one monitored wallet. Wallet monitoring is not available yet.
+            Security assessments are not available yet.
           </EmptyState>
         </Panel>
         <Panel id="wallet-monitoring" title="Wallet Monitoring">
-          <EmptyState title="Continuous monitoring is not running yet.">
+          <EmptyState title="Monitoring is set per wallet.">
             Add a watch-only wallet in{" "}
             <Link href="/wallets" className="rounded text-fg underline decoration-border underline-offset-4 hover:decoration-fg">
               Wallet Intelligence
             </Link>{" "}
-            to view its balances and activity on demand.
+            and turn on monitoring on its page.
           </EmptyState>
         </Panel>
         <Panel id="portfolio-overview" title="Portfolio Overview">

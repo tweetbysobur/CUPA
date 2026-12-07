@@ -194,7 +194,16 @@ export function loadConfig(env = process.env) {
       id: env.WORKER_ID || `worker-${hostname()}-${process.pid}-${randomUUID().slice(0, 8)}`,
       pollIntervalMs: intValue(env.WORKER_POLL_INTERVAL_MS, 'WORKER_POLL_INTERVAL_MS', { min: 100, max: 60000, fallback: 2000 }, problems),
       lockDurationMs: intValue(env.WORKER_LOCK_DURATION_MS, 'WORKER_LOCK_DURATION_MS', { min: 5000, max: 3600000, fallback: 60000 }, problems),
+      // Jobs run at the same time in one worker process. Provider budgets are per process.
+      concurrency: intValue(env.WORKER_CONCURRENCY, 'WORKER_CONCURRENCY', { min: 1, max: 16, fallback: 4 }, problems),
     },
+    // Continuous Monitoring (Phase 4). Polling intervals per wallet network.
+    monitoring: Object.freeze({
+      intervalMs: intValue(env.MONITORING_INTERVAL_MS, 'MONITORING_INTERVAL_MS', { min: 60000, max: 86400000, fallback: 300000 }, problems),
+      overlapMs: intValue(env.MONITORING_OVERLAP_MS, 'MONITORING_OVERLAP_MS', { min: 0, max: 86400000, fallback: 1800000 }, problems),
+      scheduleIntervalMs: intValue(env.MONITORING_SCHEDULE_INTERVAL_MS, 'MONITORING_SCHEDULE_INTERVAL_MS', { min: 10000, max: 3600000, fallback: 60000 }, problems),
+      maxPagesPerRun: intValue(env.MONITORING_MAX_PAGES_PER_RUN, 'MONITORING_MAX_PAGES_PER_RUN', { min: 1, max: 50, fallback: 5 }, problems),
+    }),
   };
 
   if (problems.length) throw new ConfigError(problems);

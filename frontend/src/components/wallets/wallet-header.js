@@ -8,6 +8,7 @@ import { Field, FormMessage } from "@/components/ui/field";
 import { Panel } from "@/components/ui/panel";
 import { Status } from "@/components/ui/status";
 import { apiRequest } from "@/lib/api";
+import { enabledSummary } from "@/lib/monitoring";
 import { formatDateTime, walletFailure } from "@/lib/wallets";
 
 function Row({ label, children }) {
@@ -86,7 +87,9 @@ export function WalletHeader({ wallet, onChange }) {
         <Row label="Type">{wallet.ecosystem === "evm" ? "EVM" : "Solana"} · Watch-only</Row>
         <Row label="Networks">{wallet.networks.map((n) => n.name).join(", ")}</Row>
         <Row label="Monitoring">
-          <Status tone="unavailable">Not running</Status>
+          <a href="#monitoring" className="rounded hover:underline">
+            <Status tone={wallet.networks.some((n) => n.monitoringEnabled) ? "info" : "unavailable"}>{enabledSummary(wallet.networks)}</Status>
+          </a>
         </Row>
         <Row label="Added">{formatDateTime(wallet.createdAt)}</Row>
       </dl>

@@ -9,7 +9,7 @@
 //   1. Run prisma/sql/roles.sql (existing roles are kept).
 //   2. Set new random passwords for cupa_migrate, cupa_api and cupa_worker.
 //   3. prisma migrate deploy as cupa_migrate (direct connection).
-//   4. grants_job.sql, grants_wallet.sql and grants_auth.sql as cupa_migrate (in this order).
+//   4. grants_job.sql, grants_wallet.sql, grants_auth.sql and grants_monitoring.sql as cupa_migrate (in this order).
 //   5. Smoke test the runtime roles and their limits.
 //   6. Write API_DATABASE_URL (cupa_api, pooled) and WORKER_DATABASE_URL (cupa_worker, direct)
 //      to the Vercel Production environment as sensitive variables.
@@ -93,13 +93,13 @@ try {
   // 4. Grants
   const mig = await connect(migrateUrl);
   try {
-    for (const file of ['prisma/sql/grants_job.sql', 'prisma/sql/grants_wallet.sql', 'prisma/sql/grants_auth.sql']) {
+    for (const file of ['prisma/sql/grants_job.sql', 'prisma/sql/grants_wallet.sql', 'prisma/sql/grants_auth.sql', 'prisma/sql/grants_monitoring.sql']) {
       for (const stmt of sqlStatements(file)) await mig.query(stmt);
     }
   } finally {
     await mig.end();
   }
-  step('grants_job.sql, grants_wallet.sql and grants_auth.sql applied');
+  step('grants_job.sql, grants_wallet.sql, grants_auth.sql and grants_monitoring.sql applied');
 
   // 5. Smoke test
   const apiUrl = urlFor('cupa_api', pass.api, { pooled: true });

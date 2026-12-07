@@ -13,13 +13,14 @@ Built:
 - Database role scripts and the `job` grants from DATABASE_SCHEMA.md 20.3.
 - Authentication (D-9 resolved): email and password with Argon2id, required email verification, password reset with single-use expiring tokens, and Google sign-in (OAuth 2.0 Authorization Code with PKCE, ID token checked on the server). Server-side sessions in `user_session`, CSRF protection and Postgres-backed rate limits. Code in `src/modules/auth/`.
 - Wallet records (D-17 resolved): adding and monitoring wallets needs a signed-in account with a verified email. Code in `src/modules/wallets/`.
+- Continuous Monitoring (Phase 4), in `src/modules/monitoring/`. The user turns monitoring on per wallet network; it starts off. The worker runs two job types: `monitoring.schedule` (self-renewing, one per slot, re-enqueued at worker start) and `monitoring.check` (one per wallet network, deduplicated). Each check polls native transfers (Alchemy), token transfers and DEX trades (CoinGecko) over a time window that overlaps the last checkpoint, and compares GoPlus approvals with the last snapshot. Unfinished pages resume from a saved cursor in the next run. New activity is stored in `monitoring_event` (append-only, unique per wallet network and dedup key, with provider, retrieval time and the normalised item as evidence). Every check writes a `monitoring_run`. Status follows DATABASE_SCHEMA.md 6.2: never `active` before a success, `degraded` when part of a run failed or is unfinished, `unavailable` when every provider failed, with backoff after repeated failures. Events are observations, never findings. Polling only: no webhooks or WebSockets.
 
 Not built yet:
 
 - **Product tables.** `job`, the wallet tables and the authentication tables exist. All other entities in DATABASE_SCHEMA.md wait for verification items V-1 to V-12 (section 20.4). V-10 (Prisma-generated SQL) and V-12 (generated-column hashing) block their migrations.
 - **Email delivery.** The provider is open (D-7). `EMAIL_PROVIDER=none` is the only value. Verification and reset emails are not sent, so email and password accounts cannot verify until a provider is chosen. The code reports `emailDelivery: unavailable` instead of pretending.
 - **Retention.** Pruning of expired sessions, tokens and rate-limit rows waits for D-10.
-- **Job types.** None are registered. Retry and timeout values per provider are open (API_INTEGRATION.md V-7).
+- **Job types.** Only the monitoring jobs are registered. Retry and timeout values per provider are open (API_INTEGRATION.md V-7).
 - **Provider integrations.** CoinGecko serves wallet balances, USD valuation, token transfers and DEX trades on all six networks when `COINGECKO_API_KEY` is set (API_INTEGRATION.md 5.1). Token transfers exclude native coin transfers, so activity is always partial. Alchemy serves native coin transfers on Ethereum, Base, Arbitrum, Polygon and BNB Smart Chain, and SOL balance changes on Solana, when `ALCHEMY_API_KEY` is set (5.4). GoPlus serves token security signals on all six networks, and address security and ERC-20 approvals on the five EVM networks, through its public API. A key is optional (5.5). Provider signals are evidence only: no adapter scores or decides findings. No RPC, WalletConnect or Solana Wallet Adapter integration yet.
 - **Product modules.** None exist yet (the investigator, Wallet Guardian, Approval Guardian, Safe Trade, Portfolio, Intelligence, notifications).
 
@@ -54,6 +55,8 @@ cp .env.example .env    # then edit .env; never commit it
 | `SHUTDOWN_TIMEOUT_MS` | no | `10000` | After this, open connections are closed |
 | `REQUEST_BODY_LIMIT` | no | `100kb` | |
 | `WORKER_ID`, `WORKER_POLL_INTERVAL_MS`, `WORKER_LOCK_DURATION_MS` | no | pid, `2000`, `60000` | Worker only |
+| `WORKER_CONCURRENCY` | no | `4` | Worker only. Jobs run at once in one worker process (1 to 16). |
+| `MONITORING_INTERVAL_MS`, `MONITORING_OVERLAP_MS`, `MONITORING_SCHEDULE_INTERVAL_MS`, `MONITORING_MAX_PAGES_PER_RUN` | no | `300000`, `1800000`, `60000`, `5` | Worker only. Check interval per wallet network, how far each window reaches back before the last checkpoint (for late-indexed events), how often the scheduler runs, and pages per capability per run. |
 | `APP_URL` | production | `http://localhost:3001` | Bare origin of the frontend. Used for email links, redirects after Google and the CSRF origin check. Must be https in production. |
 | `SESSION_SECRET` | production | random per process | At least 32 characters. Keys the CSRF token and the sealed OAuth state cookie. A random dev value logs everyone out on restart. Rotating it in production invalidates CSRF tokens and in-flight Google sign-ins, not sessions. |
 | `SESSION_TTL_HOURS` | no | `168` | Session lifetime, 1 to 720 |
@@ -129,6 +132,14 @@ Authentication, under `/api/v1/auth`:
 
 Wallets, under `/api/v1/wallets`, need a session and a verified email.
 
+Monitoring, under `/api/v1/wallets/:walletId`:
+
+| Method | Path | Meaning |
+|---|---|---|
+| GET | `/monitoring` | Per network: on or off, status (`off`, `not_started`, `active`, `delayed`, `degraded`, `unavailable`, `unsupported`), coverage, last successful check, next check, last error and the latest run per capability. Read from stored checks, not a live provider call. |
+| PATCH | `/monitoring` | `{ enabled, networks? }`. Turns monitoring on or off for the listed networks, or all of the wallet's networks. |
+| GET | `/monitoring/events` | Observed activity, newest first. `network`, `limit` (1 to 50) and `cursor`. |
+
 Sessions: the cookie holds a random 256-bit token. The database stores only its SHA-256. Cookie flags: HttpOnly, SameSite=Lax, Path=/, and Secure with the `__Host-` prefix in production. Every unsafe request under `/api` must come from `APP_URL` or a `CORS_ORIGIN` origin, and a signed-in one must send `X-CSRF-Token`. Rate limits answer 429 with `Retry-After`.
 
 Every response has the shape `{ success, data | error, requestId }`. The `X-Request-Id` header is echoed when it is well-formed, otherwise a new one is generated.
@@ -140,7 +151,7 @@ npm test         # unit and HTTP tests; no database needed
 npm run test:db  # queue and role tests against a migrated test database
 ```
 
-`test:db` needs `TEST_DATABASE_URL` (as `cupa_migrate`, used for cleanup), `TEST_WORKER_DATABASE_URL` and `TEST_API_DATABASE_URL`. It deletes every row in `job`, the wallet tables and the authentication tables, so use a disposable database only. The tests are skipped if these variables are missing.
+`test:db` needs `TEST_DATABASE_URL` (as `cupa_migrate`, used for cleanup), `TEST_WORKER_DATABASE_URL` and `TEST_API_DATABASE_URL`. It deletes every row in `job`, the wallet, monitoring and authentication tables, so use a disposable database only. The tests are skipped if these variables are missing.
 
 ## Outstanding blockers
 

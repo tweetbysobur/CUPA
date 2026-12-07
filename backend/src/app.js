@@ -11,9 +11,7 @@ import { createSessionStore } from './modules/auth/sessions.js';
 import { notFound } from './middleware/not-found.js';
 import { requestId } from './middleware/request-id.js';
 import { requestLogger } from './middleware/request-logger.js';
-import { createAlchemyAdapter } from './modules/wallets/providers/alchemy.js';
-import { createCoinGeckoAdapter } from './modules/wallets/providers/coingecko.js';
-import { createGoPlusAdapter } from './modules/wallets/providers/goplus.js';
+import { createProviderAdapters } from './modules/wallets/providers/index.js';
 import { createApiRouter } from './routes/index.js';
 
 // Builds the Express application without opening a port, so tests can use it directly.
@@ -26,11 +24,7 @@ export function createApp({ config, logger, prisma, emailProvider, googleFetch, 
   const google = createGoogleClient({ config, ...(googleFetch ? { fetchImpl: googleFetch } : {}) });
   const auth = createAuthService({ prisma, config, sessions, email, google, logger });
   // Each capability is served by the first adapter covering it; coverage does not overlap today.
-  const adapters = providerAdapters ?? [
-    ...(config.coingecko ? [createCoinGeckoAdapter(config.coingecko)] : []),
-    ...(config.alchemy ? [createAlchemyAdapter(config.alchemy)] : []),
-    createGoPlusAdapter(config.goplus ?? {}),
-  ];
+  const adapters = providerAdapters ?? createProviderAdapters(config);
 
   app.disable('x-powered-by');
   app.set('trust proxy', false);

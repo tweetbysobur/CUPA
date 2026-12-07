@@ -403,7 +403,7 @@ Purpose: the central wallet-to-network relationship. One row per wallet and netw
 
 | Status | Meaning | Source |
 |---|---|---|
-| `not_started` | Row exists, no successful check yet | **Proposed, open** (section 22) |
+| `not_started` | Monitoring is on, no successful check yet | Adopted in the continuous_monitoring migration (Phase 4) |
 | `active` | Checks succeeding within the expected delay | SECURITY_MODEL.md 13.2 |
 | `delayed` | Last success older than the expected delay | SECURITY_MODEL.md 13.2 |
 | `degraded` | Missed intervals, partial coverage or provider failures | SECURITY_MODEL.md 13.2 |
@@ -501,7 +501,13 @@ Portfolio snapshots are derived from the latest `balance_snapshot` rows per wall
 
 ### 8.1 `monitoring_run`
 
-Purpose (**Proposed**): one execution of monitoring for one wallet network. It records missed intervals and degraded periods.
+**Implemented in Phase 4** (migration `20261208000001_continuous_monitoring`), with these additions: `network_id` (composite key to `wallet_network`), `capabilities` jsonb (per-capability status, provider and reason), `events_recorded`. The row is written once when the run ends and is append-only; only `job_id` may be cleared when its job is purged. `wallet_network` gains `monitoring_enabled` (the user's choice, separate from `monitoring_selected`) and `consecutive_failures` (backoff).
+
+`monitoring_event` (Phase 4): one observed activity per (`wallet_network_id`, `dedup_key`): `event_type` (`native_transfer`, `token_transfer`, `dex_trade`, `approval_observed`, `approval_removed`), `tx_hash`, `block_ref`, `occurred_at` (null when the provider did not say), `direction`, `provider_id`, `retrieved_at`, `evidence` (the normalised provider item). Append-only. Observations only: it never holds a severity, score or finding. It precedes the `transaction` model in section 10, which is still not built.
+
+Coverage rule used by the worker: structural provider limits (a capability not offered on a network, or a provider that documents partial data) set `coverage = partial` without making each run `degraded`. Run-level problems (a failed capability, an unfinished page sequence, skipped rows, a gap longer than the provider window) set `degraded`.
+
+Purpose (originally **Proposed**): one execution of monitoring for one wallet network. It records missed intervals and degraded periods.
 
 | Field | Type | Notes |
 |---|---|---|

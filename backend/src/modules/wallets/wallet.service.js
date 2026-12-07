@@ -9,7 +9,7 @@ import { AddressError, detectEcosystem, normaliseAddress } from './address.js';
 import { toWalletDto } from './wallet.dto.js';
 import { encodeHistoryCursor } from './wallet.validation.js';
 
-const NO_PROVIDER_REASON = 'No data provider is configured for this network yet.';
+const MONITORING_OFF_REASON = 'Monitoring is off. Turn it on to start checking this network.';
 const INCLUDE = {
   walletNetworks: { include: { network: true }, orderBy: { createdAt: 'asc' } },
   connections: { where: { status: 'connected' } },
@@ -64,10 +64,11 @@ export function createWalletService({ prisma, retrieval, now = () => new Date() 
   const newWalletNetwork = (network) => ({
     networkId: network.id,
     monitoringSelected: true,
-    // Rule 1 (DATABASE_SCHEMA.md 6.2): no network has a monitoring method yet.
-    monitoringStatus: 'unsupported',
+    // Monitoring starts off (Phase 4). The worker sets status and coverage once the user turns it on.
+    monitoringStatus: 'paused',
+    monitoringEnabled: false,
     coverage: 'unavailable',
-    coverageReason: NO_PROVIDER_REASON,
+    coverageReason: MONITORING_OFF_REASON,
   });
 
   return {

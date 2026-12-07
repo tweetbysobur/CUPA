@@ -33,7 +33,7 @@ before(async () => {
 });
 beforeEach(async () => {
   if (skip) return;
-  for (const t of ['rate_limit_bucket', 'user_session', 'auth_token', 'user_password', 'oauth_identity', 'wallet_network', 'wallet_connection', 'wallet', 'app_user']) {
+  for (const t of ['rate_limit_bucket', 'user_session', 'auth_token', 'user_password', 'oauth_identity', 'monitoring_event', 'monitoring_run', 'wallet_network', 'wallet_connection', 'wallet', 'app_user']) {
     await owner.$executeRawUnsafe(`DELETE FROM ${t}`);
   }
   mail = { configured: true, sent: [], async send(m) { this.sent.push(m); } };

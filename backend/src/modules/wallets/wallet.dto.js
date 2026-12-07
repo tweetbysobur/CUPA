@@ -14,7 +14,9 @@ export function toWalletDto(w) {
     networks: (w.walletNetworks ?? []).map((wn) => ({
       networkId: wn.networkId,
       name: wn.network?.name ?? null,
+      nativeCurrency: wn.network?.nativeCurrency ?? null,
       monitoringSelected: wn.monitoringSelected,
+      monitoringEnabled: wn.monitoringEnabled,
       monitoringStatus: wn.monitoringStatus,
       coverage: wn.coverage,
       coverageReason: wn.coverageReason,

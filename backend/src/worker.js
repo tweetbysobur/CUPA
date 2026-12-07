@@ -6,6 +6,11 @@ import { createLogger, redactString } from './config/logger.js';
 import { createJobQueue } from './infrastructure/queue/job-queue.js';
 import { createJobRegistry } from './infrastructure/queue/job-registry.js';
 import { createWorker } from './infrastructure/queue/worker.js';
+import { enqueueSchedule, registerMonitoringJobs } from './modules/monitoring/jobs.js';
+import { createMonitor } from './modules/monitoring/monitor.js';
+import { createProviderAdapters } from './modules/wallets/providers/index.js';
+import { createProviderRegistry } from './modules/wallets/providers/registry.js';
+import { createWalletDataRetrieval } from './modules/wallets/providers/retrieval.js';
 
 async function main() {
   let config;
@@ -21,8 +26,21 @@ async function main() {
   const logger = createLogger({ level: config.logLevel });
   const prisma = getPrismaClient(config);
   const registry = createJobRegistry();
-  // No product job types are registered in the foundation phase.
-  const worker = createWorker({ queue: createJobQueue({ prisma, registry }), registry, logger, config });
+  const queue = createJobQueue({ prisma, registry });
+  const providers = createProviderRegistry(createProviderAdapters(config));
+  const monitor = createMonitor({
+    prisma,
+    retrieval: createWalletDataRetrieval({ registry: providers }),
+    registry: providers,
+    queue,
+    options: config.monitoring,
+    log: logger.child({ module: 'monitoring' }),
+  });
+  const { scheduleIntervalMs } = config.monitoring;
+  registerMonitoringJobs(registry, { monitor, queue, scheduleIntervalMs });
+  const worker = createWorker({ queue, registry, logger, config });
+  // Restarts the scheduler chain after a deploy, a crash or a failed schedule job.
+  await enqueueSchedule(queue, new Date(), scheduleIntervalMs);
   worker.start();
 
   for (const signal of ['SIGTERM', 'SIGINT']) {

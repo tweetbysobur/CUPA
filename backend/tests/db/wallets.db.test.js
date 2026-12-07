@@ -32,6 +32,8 @@ before(async () => {
 beforeEach(async () => {
   if (skip) return;
   for (const t of ['user_session', 'auth_token', 'user_password', 'oauth_identity']) await owner.$executeRawUnsafe(`DELETE FROM ${t}`);
+  await owner.$executeRaw`DELETE FROM monitoring_event`;
+  await owner.$executeRaw`DELETE FROM monitoring_run`;
   await owner.$executeRaw`DELETE FROM wallet_network`;
   await owner.$executeRaw`DELETE FROM wallet_connection`;
   await owner.$executeRaw`DELETE FROM wallet`;
@@ -57,7 +59,8 @@ test('watch-only registration stores the normalised address and honest network s
   assert.equal(w.connection, null);
   assert.equal(w.networks.length, 2);
   for (const n of w.networks) {
-    assert.equal(n.monitoringStatus, 'unsupported');
+    assert.equal(n.monitoringStatus, 'paused', 'monitoring starts off');
+    assert.equal(n.monitoringEnabled, false);
     assert.equal(n.coverage, 'unavailable');
     assert.equal(n.lastSuccessfulCheckAt, null);
   }

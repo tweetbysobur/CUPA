@@ -3,6 +3,7 @@ import { requireVerifiedUser } from '../../middleware/auth.js';
 import { sendSuccess } from '../../utils/response.js';
 import { createProviderRegistry } from './providers/registry.js';
 import { createWalletDataRetrieval } from './providers/retrieval.js';
+import { createMonitoringService } from '../monitoring/monitoring.service.js';
 import { createWalletService } from './wallet.service.js';
 import * as v from './wallet.validation.js';
 
@@ -12,6 +13,7 @@ const serviceFor = ({ prisma, walletService, providerAdapters = [] }) =>
 
 export function createWalletRouter(deps) {
   const service = serviceFor(deps);
+  const monitoring = deps.monitoringService ?? createMonitoringService({ prisma: deps.prisma });
   const router = Router();
   router.use(requireVerifiedUser());
 
@@ -86,6 +88,19 @@ export function createWalletRouter(deps) {
     v.noQuery(req.query);
     sendSuccess(res, await service.walletData(req.auth, id, 'address_security'));
   });
+
+  // Continuous Monitoring (Phase 4). Status and events come from the worker's
+  // stored checks, not from a live provider call.
+  router.get('/:walletId/monitoring', async (req, res) => {
+    v.noQuery(req.query);
+    sendSuccess(res, await monitoring.status(req.auth, v.walletId(req.params.walletId)));
+  });
+
+  router.patch('/:walletId/monitoring', async (req, res) =>
+    sendSuccess(res, await monitoring.setEnabled(req.auth, v.walletId(req.params.walletId), v.monitoringBody(req.body))));
+
+  router.get('/:walletId/monitoring/events', async (req, res) =>
+    sendSuccess(res, await monitoring.events(req.auth, v.walletId(req.params.walletId), v.monitoringEventsQuery(req.query))));
 
   return router;
 }

@@ -4,7 +4,7 @@
 import { PermanentJobError } from './job-registry.js';
 
 export function createWorker({ queue, registry, logger, config }) {
-  const { id: workerId, pollIntervalMs, lockDurationMs } = config.worker;
+  const { id: workerId, pollIntervalMs, lockDurationMs, concurrency = 1 } = config.worker;
   const log = logger.child({ module: 'worker', workerId });
   let running = false;
   let loop;
@@ -30,8 +30,9 @@ export function createWorker({ queue, registry, logger, config }) {
     const jobTypes = registry.types();
     if (!jobTypes.length) return 0;
     await queue.recoverExpired({ retryDelayMs: pollIntervalMs });
-    const jobs = await queue.claim({ workerId, jobTypes, limit: 1, lockDurationMs });
-    for (const job of jobs) await runJob(job);
+    // Up to `concurrency` jobs at once. SKIP LOCKED keeps workers from sharing a job.
+    const jobs = await queue.claim({ workerId, jobTypes, limit: concurrency, lockDurationMs });
+    await Promise.all(jobs.map((job) => runJob(job)));
     return jobs.length;
   }
 

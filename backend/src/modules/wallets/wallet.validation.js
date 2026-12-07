@@ -148,3 +148,25 @@ export function tokenAddress(value) {
   }
   return value;
 }
+
+// PATCH /:walletId/monitoring. `networks` is optional: without it every selected network changes.
+export function monitoringBody(body) {
+  onlyKeys(body, ['enabled', 'networks']);
+  if (typeof body.enabled !== 'boolean') {
+    throw new ValidationError('enabled must be true or false.', [{ field: 'enabled', code: 'INVALID_ENABLED' }]);
+  }
+  return { enabled: body.enabled, networks: body.networks === undefined ? undefined : networksField(body.networks) };
+}
+
+// GET /:walletId/monitoring/events
+export function monitoringEventsQuery(query) {
+  onlyKeys(query, ['network', 'cursor', 'limit']);
+  const limit = query.limit === undefined ? undefined : Number(query.limit);
+  if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 50)) {
+    throw new ValidationError('limit must be an integer from 1 to 50.', [{ field: 'limit', code: 'INVALID_LIMIT' }]);
+  }
+  if (query.cursor !== undefined && (typeof query.cursor !== 'string' || query.cursor.length > 200)) {
+    throw new ValidationError('The cursor is invalid.', [{ field: 'cursor', code: 'INVALID_CURSOR' }]);
+  }
+  return { networkId: query.network === undefined ? undefined : networkId(query.network), cursor: query.cursor, limit };
+}
