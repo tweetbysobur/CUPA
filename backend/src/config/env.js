@@ -106,6 +106,19 @@ function google(env, problems) {
   return Object.freeze({ clientId, clientSecret, redirectUri });
 }
 
+// CoinGecko Pro API (API_INTEGRATION.md 5.1). Optional: without a key no
+// CoinGecko adapter is registered and its checks stay unavailable. The base URL
+// is pinned to the verified Pro host so the key cannot be sent anywhere else.
+const COINGECKO_PRO_BASE_URL = 'https://pro-api.coingecko.com/api/v3';
+function coingecko(env, problems) {
+  const apiKey = (env.COINGECKO_API_KEY ?? '').trim();
+  const baseUrl = (env.COINGECKO_BASE_URL ?? '').trim().replace(/\/+$/, '') || COINGECKO_PRO_BASE_URL;
+  if (baseUrl !== COINGECKO_PRO_BASE_URL) problems.push(`COINGECKO_BASE_URL must be ${COINGECKO_PRO_BASE_URL}`);
+  if (!apiKey) return null;
+  if (apiKey.length > 256 || /[^\x21-\x7e]/.test(apiKey)) problems.push('COINGECKO_API_KEY is malformed');
+  return Object.freeze({ apiKey, baseUrl: COINGECKO_PRO_BASE_URL });
+}
+
 // D-7 (email provider) is open. `none` is the only accepted value until a provider is selected.
 const EMAIL_PROVIDERS = ['none'];
 
@@ -147,6 +160,7 @@ export function loadConfig(env = process.env) {
     clientIpHeader,
     google: google(env, problems),
     email: Object.freeze({ provider: emailProvider, from: env.EMAIL_FROM || null }),
+    coingecko: coingecko(env, problems),
     worker: {
       // Unique per process. In containers every instance runs as PID 1, so the PID alone would collide.
       id: env.WORKER_ID || `worker-${hostname()}-${process.pid}-${randomUUID().slice(0, 8)}`,

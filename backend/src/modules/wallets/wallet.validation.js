@@ -67,3 +67,70 @@ export function listQuery(query) {
   }
   return { limit, cursor: query.cursor };
 }
+
+// History queries for /activity (token transfers) and /trades (DEX trades).
+// One request covers one window of at most 30 days (CoinGecko's limit). With
+// no window the last 7 days are used and the window is returned, so a client
+// never mistakes one window for the full history. Further pages use the
+// opaque cursor returned per network, which pins the network and window.
+const DAY_MS = 24 * 60 * 60 * 1000;
+export const HISTORY_MAX_WINDOW_MS = 30 * DAY_MS;
+export const HISTORY_DEFAULT_WINDOW_MS = 7 * DAY_MS;
+const PROVIDER_CURSOR_RE = /^[A-Za-z0-9._~+/=-]{1,2048}$/;
+
+function instant(value, field) {
+  if (typeof value !== 'string' || value.length > 40 || !/^\d{4}-\d{2}-\d{2}T/.test(value) || Number.isNaN(Date.parse(value))) {
+    throw new ValidationError(`${field} must be an ISO 8601 date and time.`, [{ field, code: 'INVALID_DATE' }]);
+  }
+  return Date.parse(value);
+}
+
+export function encodeHistoryCursor({ walletId: w, capability: k, networkId: n, window, providerCursor: c }) {
+  return Buffer.from(JSON.stringify({ w, k, n, f: window.from, t: window.to, c })).toString('base64url');
+}
+
+function decodeHistoryCursor(cursor, walletIdValue, capability) {
+  const bad = () => new ValidationError('The cursor is invalid.', [{ field: 'cursor', code: 'INVALID_CURSOR' }]);
+  if (typeof cursor !== 'string' || cursor.length > 4096) throw bad();
+  let d;
+  try {
+    d = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+  } catch {
+    throw bad();
+  }
+  if (!d || d.w !== walletIdValue || d.k !== capability || typeof d.n !== 'string' || !NETWORK_RE.test(d.n)) throw bad();
+  if (typeof d.c !== 'string' || !PROVIDER_CURSOR_RE.test(d.c)) throw bad();
+  const from = Date.parse(d.f);
+  const to = Date.parse(d.t);
+  if (Number.isNaN(from) || Number.isNaN(to) || from >= to || to - from > HISTORY_MAX_WINDOW_MS) throw bad();
+  return { networkId: d.n, window: { from: new Date(from).toISOString(), to: new Date(to).toISOString() }, cursor: d.c };
+}
+
+export function historyQuery(query, { walletId: walletIdValue, capability, now = Date.now() }) {
+  const allowed = ['from', 'to', 'network', 'cursor'];
+  const extra = Object.keys(query).filter((k) => !allowed.includes(k));
+  if (extra.length) throw new ValidationError('The request contains unsupported parameters.', extra.map((field) => ({ field, code: 'UNSUPPORTED_FIELD' })));
+  if (query.cursor !== undefined) {
+    if (query.from !== undefined || query.to !== undefined || query.network !== undefined) {
+      throw new ValidationError('cursor cannot be combined with from, to or network.', [{ field: 'cursor', code: 'CURSOR_EXCLUSIVE' }]);
+    }
+    return decodeHistoryCursor(query.cursor, walletIdValue, capability);
+  }
+  if ((query.from === undefined) !== (query.to === undefined)) {
+    throw new ValidationError('from and to must be given together.', [{ field: 'from', code: 'WINDOW_INCOMPLETE' }]);
+  }
+  let from;
+  let to;
+  if (query.from === undefined) {
+    to = now;
+    from = now - HISTORY_DEFAULT_WINDOW_MS;
+  } else {
+    from = instant(query.from, 'from');
+    to = instant(query.to, 'to');
+    if (from >= to) throw new ValidationError('from must be before to.', [{ field: 'from', code: 'INVALID_WINDOW' }]);
+    if (to - from > HISTORY_MAX_WINDOW_MS) throw new ValidationError('The window cannot exceed 30 days.', [{ field: 'to', code: 'WINDOW_TOO_LONG' }]);
+    if (to > now + 5 * 60 * 1000) throw new ValidationError('to cannot be in the future.', [{ field: 'to', code: 'INVALID_WINDOW' }]);
+  }
+  const networkIdValue = query.network === undefined ? null : networkId(query.network);
+  return { networkId: networkIdValue, window: { from: new Date(from).toISOString(), to: new Date(to).toISOString() }, cursor: null };
+}

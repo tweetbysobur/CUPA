@@ -77,11 +77,11 @@ Per PRD 13 (Observability): structured logs, error tracking, provider health mon
 
 ## 4. Provider Registry
 
-Status values: **Proposed** (named in the PRD, not evaluated), **Under evaluation**, **Approved** (decision resolved), **Verified** (endpoints, coverage and contract confirmed against official documentation and the actual account). No provider is approved or verified today.
+Status values: **Proposed** (named in the PRD, not evaluated), **Under evaluation**, **Approved** (decision resolved), **Verified** (endpoints, coverage and contract confirmed against official documentation and the actual account). CoinGecko is approved for the capabilities validated in 5.1. No other provider is approved or verified today.
 
 | # | Category | Provider | Purpose | Dependent modules | Status | Decision |
 |---|---|---|---|---|---|---|
-| A1 | Market and on-chain intelligence | CoinGecko Analyst API | Token metadata, prices, valuation, market data, supported on-chain data | Portfolio Intelligence, Token and Contract Intelligence, Safe Trade Engine, AI Security Investigator | Proposed. The owner holds the plan. Endpoint and chain coverage are not verified (PRD A-2). | D-3 |
+| A1 | Market and on-chain intelligence | CoinGecko Analyst API | Token metadata, prices, valuation, market data, supported on-chain data | Portfolio Intelligence, Token and Contract Intelligence, Safe Trade Engine, AI Security Investigator | Approved for wallet balances, USD valuation, token transfers and DEX trades on all six networks. Validated live on 7 December 2026 (5.1). Other capabilities not evaluated. | D-3 |
 | B1 | Blockchain connectivity | EVM RPC provider(s) | Chain state, balances, allowances, transactions, status | Wallet Intelligence, Approval Guardian, Wallet Guardian, Autonomous Response Engine | Proposed. Not named. | D-2 |
 | B2 | Blockchain connectivity | Solana RPC provider(s) | Account state, token accounts, authorities, delegates, transactions | Wallet Intelligence, Approval Guardian (read-only), Wallet Guardian | Proposed. Not named. | D-2 |
 | B3 | Blockchain connectivity | Indexing and blockchain data providers | Transaction history and activity where RPC alone is insufficient | Wallet Intelligence, Wallet Guardian | Proposed. Need per network not established. | D-2, D-18 |
@@ -116,20 +116,38 @@ Common rules for every contract:
 
 Documentation: https://docs.coingecko.com/
 
+Status: approved for the capabilities below. Validated live with the owner's key on 7 December 2026 against public addresses on all six networks. Adapter: `backend/src/modules/wallets/providers/coingecko.js`.
+
 | Item | Requirement |
 |---|---|
-| Responsibility | Token and asset metadata, market prices, valuation, market capitalisation and volume, historical market data, supported on-chain token and market data, supported trade and OHLCV data, WebSocket streams where the plan permits (PRD 9.1). Not a security verdict source. |
-| Request | Asset identifiers or contract address and network. Exact endpoints and identifier formats: requires verification. |
-| Response | Metadata, price, timestamp and the network the data refers to. Exact schema: requires verification. |
-| Validation | Returned asset and network match the request. Numeric fields are numbers and within plausible ranges. Price timestamps are present. |
-| Normalised output | Token record (6.4) and price observation with `source`, `retrievedAt`, freshness. |
-| Evidence | Source, endpoint category, retrieval time, data timestamp. |
-| Errors | Authentication failure, plan restriction, unsupported asset or network, rate limit, timeout, invalid response. |
-| Rate limits | Plan limits: requires verification against the owner's Analyst plan. |
-| Caching | Market and metadata responses may be cached (PRD 13). Cached values carry their original retrieval time and are never shown as current once stale. |
+| Responsibility | Native and token balances, wallet holdings, USD valuation, balance timestamps, token transfers and DEX trades. Planned later and not yet evaluated: token metadata, market data, historical prices, OHLCV, WebSocket streams (PRD 9.1). Not a security verdict source. |
+| Approved capabilities | `native_balance`, `token_balances` (with USD valuation and `last_updated_at`), `activity` (token transfers only), `dex_trades`. |
+| Deferred | Wallet profit and loss (`/onchain/wallets/{address}/pnl`): no data timestamp, no documented method, token list stops at 100 rows. Native coin transfers: not offered by CoinGecko. |
+| Endpoints | `GET /onchain/wallets/{address}/balances` (`networks`, `token_type`, `page`, `per_page` up to 100). `GET /onchain/networks/{network}/wallets/{address}/transfers`. `GET /onchain/networks/{network}/wallets/{address}/trades` (`include_anomalous=true`). History endpoints take `from` and `to` in Unix seconds and a `cursor`. |
+| Authentication | Header `x-cg-pro-api-key`. Base URL `https://pro-api.coingecko.com/api/v3`, pinned in configuration. Variables `COINGECKO_API_KEY` and `COINGECKO_BASE_URL`, server-side only. The key is never placed in a URL, log, error or result. |
+| Networks | All six: `ethereum`=`eth`, `base`=`base`, `bnb-smart-chain`=`bsc`, `arbitrum`=`arbitrum`, `polygon`=`polygon_pos`, `solana-mainnet`=`solana`. One network per request. EVM and Solana networks cannot share a request (400). |
+| Normalised output | Amounts from `balance_raw` and `decimals`. `decimals` may be null for unidentified tokens: the raw amount is kept and marked `decimalsKnown: false`. USD price and value are kept in a separate `valuation` field. Trades keep pool, DEX, tokens, decimal amounts, USD prices, volume and `is_anomalous`. |
+| Validation | Returned address and network must match the request. A native balance is returned only from a native balance row. A missing row, a missing network or a malformed row is unavailable, never zero. |
+| Evidence | Provider, retrieval time and CoinGecko `last_updated_at` per network. The trade anomaly flag is external evidence and never sets a CUPA finding or risk score. |
+| Errors | 401 and 403: `auth_failed`. 429: `rate_limited`, honouring `Retry-After`. 408 and timeouts: `timeout`. 5xx and network failures: one retry, then `outage`. 400 for an unknown network: `unsupported_network`. Other 400s, including an expired cursor, and unreadable bodies: `invalid_response`. |
+| Rate limits | Owner's plan per `/key`: 500 requests per minute, 500,000 monthly credits. About one credit per call was observed. Failed calls count toward the per-minute limit. |
+| Caching | None yet. See the operational requirements below. |
 | Unavailability | Valuation is shown as unavailable, not zero. Security checks never depend on CoinGecko alone. |
-| Authentication | Owner's Analyst plan key, server-side only. Header or parameter name: requires verification. |
-| Networks | Not verified (D-3). Plan coverage per endpoint and chain must be confirmed. |
+
+Limitations:
+
+- Token transfers do not include native coin transfers. Activity results are always partial (`native_transfers_not_covered`). CUPA does not claim full wallet activity coverage.
+- Token balances are read up to five pages of 100. Above 500 holdings on a network the result is partial, with `holdingsStatus`, `holdingsReported` and `holdingsReturned` returned so it is never shown as a complete portfolio.
+- PnL is deferred.
+- Each history request covers one window of at most 30 days, 7 days by default. Longer history needs separate windows. Data older than a year was returned in testing.
+- Data freshness depends on CoinGecko's `last_updated_at`. A successful empty history window means no activity was found in that window only.
+
+Outstanding operational requirements before scale:
+
+- Shared rate limiting across serverless instances. The `Retry-After` cooldown applies only within one instance.
+- Provider response caching.
+- Credit-budget monitoring. One balance request on a six-network wallet costs 12 to 36 calls.
+- Native transfer coverage through Alchemy (not started).
 
 ### 5.2 EVM RPC providers
 
@@ -652,7 +670,7 @@ This register lists what this document depends on. It does not replace the PRD d
 |---|---|---|---|---|---|
 | D-1 | Wallet providers | Open | PRD 18 | Supported EVM and Solana wallets | WalletConnect and Solana Wallet Adapter scope |
 | D-2 | RPC and indexing providers | Open | PRD 18 | Provider per network, monitoring method | All blockchain adapters |
-| D-3 | CoinGecko coverage | Open | PRD 18, A-2 | Endpoints and chains in the Analyst plan | CoinGecko adapter, valuation coverage |
+| D-3 | CoinGecko coverage | Resolved for wallet data (7 December 2026). Approved: native and token balances, USD valuation, balance timestamps, token transfers, DEX trades on all six networks. Deferred: PnL, native transfers. Market data endpoints not evaluated. | PRD 18, A-2 | Endpoints and chains in the Analyst plan | CoinGecko adapter, valuation coverage |
 | D-4, D-5 | Model provider and capabilities | Open | PRD 18 | Provider, model, tool calling | Investigator integration |
 | D-6 | Internal vs external checks | Open | PRD 18 | Which checks use GoPlus, Slither or internal rules | Security adapters, Slither hosting |
 | D-7 | Email provider | Open | PRD 18 | Provider choice | Email adapter not built before resolution |
@@ -666,7 +684,7 @@ This register lists what this document depends on. It does not replace the PRD d
 | D-18, D-22 | Monitoring | Open | PRD 18 | Latency, advanced monitoring | Polling vs subscriptions, indexing need |
 | D-23 | Alert rules | Open | PRD 18 | Relevance thresholds | Notification triggers |
 | D-24 | Networks without simulation | Open | PRD 18 | Release impact | Simulation shown as unavailable check meanwhile |
-| V-1 | CoinGecko endpoint contract | Requires verification | 5.1, D-3 | Endpoints, fields, auth header, limits on actual plan | Adapter contract |
+| V-1 | CoinGecko endpoint contract | Verified for wallet endpoints (7 December 2026): balances, transfers and trades on six networks, header `x-cg-pro-api-key`, 500 requests per minute, 500,000 monthly credits. PnL and market data endpoints not verified. | 5.1, D-3 | Endpoints, fields, auth header, limits on actual plan | Adapter contract |
 | V-2 | RPC method support | Requires verification | 5.2, 5.3, D-2 | Methods, limits, chain coverage per provider | Adapter contracts |
 | V-3 | GoPlus contract | Requires verification | 5.5, D-6 | Endpoints, signals, networks, auth, limits | Signal mapping |
 | V-4 | Slither execution | Requires verification | 5.6, D-6 | Source retrieval, compiler support, isolation | Worker job design |

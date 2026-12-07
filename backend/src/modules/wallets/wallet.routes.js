@@ -53,8 +53,17 @@ export function createWalletRouter({ prisma, walletService, providerAdapters = [
     sendSuccess(res, { walletId: id, native, tokens });
   });
 
-  router.get('/:walletId/activity', async (req, res) =>
-    sendSuccess(res, await service.walletData(req.auth, v.walletId(req.params.walletId), 'activity')));
+  // Token transfers only. Native coin transfers are not covered, so results are always partial.
+  router.get('/:walletId/activity', async (req, res) => {
+    const id = v.walletId(req.params.walletId);
+    sendSuccess(res, await service.walletData(req.auth, id, 'activity', v.historyQuery(req.query, { walletId: id, capability: 'activity' })));
+  });
+
+  // DEX trades, kept apart from transfers. Anomaly flags are provider evidence, not CUPA findings.
+  router.get('/:walletId/trades', async (req, res) => {
+    const id = v.walletId(req.params.walletId);
+    sendSuccess(res, await service.walletData(req.auth, id, 'dex_trades', v.historyQuery(req.query, { walletId: id, capability: 'dex_trades' })));
+  });
 
   return router;
 }

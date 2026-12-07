@@ -7,6 +7,7 @@
 import { AuthenticationRequiredError, ConflictError, DecisionPendingError, NotFoundError, ValidationError } from '../../utils/errors.js';
 import { AddressError, detectEcosystem, normaliseAddress } from './address.js';
 import { toWalletDto } from './wallet.dto.js';
+import { encodeHistoryCursor } from './wallet.validation.js';
 
 const NO_PROVIDER_REASON = 'No data provider is configured for this network yet.';
 const INCLUDE = {
@@ -211,16 +212,32 @@ export function createWalletService({ prisma, retrieval, now = () => new Date() 
       });
     },
 
-    // FR-004 and activity. Each selected network is reported separately.
-    async walletData(auth, walletId, capability, params) {
+    // FR-004, activity and trades. Each selected network is reported separately.
+    // History params ({ networkId, window, cursor }) narrow to one network when
+    // paging, and provider cursors are returned wrapped so they stay tied to
+    // this wallet, capability, network and window.
+    async walletData(auth, walletId, capability, params = {}) {
       const wallet = await ownedWallet(requireUser(auth), walletId);
-      const targets = wallet.walletNetworks
-        .filter((wn) => wn.monitoringSelected)
+      const { networkId: onlyNetwork = null, ...providerParams } = params;
+      const selected = wallet.walletNetworks.filter((wn) => wn.monitoringSelected);
+      if (onlyNetwork && !selected.some((wn) => wn.networkId === onlyNetwork)) {
+        throw new NotFoundError('This wallet is not monitoring that network.');
+      }
+      const targets = selected
+        .filter((wn) => !onlyNetwork || wn.networkId === onlyNetwork)
         .map((wn) => ({
           network: { id: wn.network.id, ecosystem: wn.network.ecosystem, chainId: wn.network.chainId === null ? null : Number(wn.network.chainId) },
           address: wallet.address,
         }));
-      return { walletId, ...(await retrieval.retrieve(targets, capability, params)) };
+      const result = await retrieval.retrieve(targets, capability, providerParams);
+      if (providerParams.window) {
+        for (const n of result.networks) {
+          if (n.data?.nextCursor) {
+            n.data = { ...n.data, nextCursor: encodeHistoryCursor({ walletId, capability, networkId: n.networkId, window: providerParams.window, providerCursor: n.data.nextCursor }) };
+          }
+        }
+      }
+      return { walletId, ...result };
     },
   };
 }

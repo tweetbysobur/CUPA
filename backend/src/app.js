@@ -11,10 +11,11 @@ import { createSessionStore } from './modules/auth/sessions.js';
 import { notFound } from './middleware/not-found.js';
 import { requestId } from './middleware/request-id.js';
 import { requestLogger } from './middleware/request-logger.js';
+import { createCoinGeckoAdapter } from './modules/wallets/providers/coingecko.js';
 import { createApiRouter } from './routes/index.js';
 
 // Builds the Express application without opening a port, so tests can use it directly.
-// emailProvider and googleFetch can be replaced in tests; production uses the configured ones.
+// emailProvider, googleFetch and providerAdapters can be replaced in tests; production uses the configured ones.
 export function createApp({ config, logger, prisma, emailProvider, googleFetch, providerAdapters }) {
   const app = express();
   const sessions = createSessionStore({ prisma, config });
@@ -22,6 +23,7 @@ export function createApp({ config, logger, prisma, emailProvider, googleFetch, 
   const email = emailProvider ?? createEmailProvider(config);
   const google = createGoogleClient({ config, ...(googleFetch ? { fetchImpl: googleFetch } : {}) });
   const auth = createAuthService({ prisma, config, sessions, email, google, logger });
+  const adapters = providerAdapters ?? (config.coingecko ? [createCoinGeckoAdapter(config.coingecko)] : []);
 
   app.disable('x-powered-by');
   app.set('trust proxy', false);
@@ -39,7 +41,7 @@ export function createApp({ config, logger, prisma, emailProvider, googleFetch, 
   app.use(resolveIdentity({ sessions, config }));
   app.use('/api', csrfProtection(config));
 
-  app.use('/api', createApiRouter({ config, logger, prisma, sessions, limiter, google, auth, providerAdapters }));
+  app.use('/api', createApiRouter({ config, logger, prisma, sessions, limiter, google, auth, providerAdapters: adapters }));
 
   app.use(notFound());
   app.use(errorHandler(logger, config));

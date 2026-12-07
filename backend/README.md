@@ -60,6 +60,8 @@ cp .env.example .env    # then edit .env; never commit it
 | `EMAIL_PROVIDER` | no | `none` | Only `none` exists until D-7 is decided |
 | `EMAIL_FROM` | no | none | Sender address for when a provider exists |
 | `CLIENT_IP_HEADER` | no | none | Header that carries the client IP for rate limits, for example `x-real-ip` on Vercel. Only set it behind a proxy that overwrites it. |
+| `COINGECKO_API_KEY` | no | none | CoinGecko Pro API key, sent only in the `x-cg-pro-api-key` header. Without it, balance, transfer and trade checks are unavailable. Server-side only. |
+| `COINGECKO_BASE_URL` | no | `https://pro-api.coingecko.com/api/v3` | Must be exactly this value. Any other host is refused at startup. |
 
 Startup fails with a list of the invalid variables. The message names variables and never prints their values. The backend has no frontend-visible variables: every variable here is server-side.
 
