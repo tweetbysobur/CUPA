@@ -2,7 +2,7 @@
 // The rest render disabled and labelled "Soon" so nothing unbuilt looks functional.
 export const NAVIGATION = [
   { label: "Overview", href: "/", icon: "overview", available: true },
-  { label: "Wallet Intelligence", icon: "wallet", available: false },
+  { label: "Wallet Intelligence", href: "/wallets", icon: "wallet", available: true },
   { label: "Portfolio Intelligence", icon: "portfolio", available: false },
   { label: "Token and Contract Intelligence", icon: "contract", available: false },
   { label: "Approval Guardian", icon: "approval", available: false },

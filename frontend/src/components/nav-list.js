@@ -23,7 +23,7 @@ export function NavList({ onNavigate }) {
             </li>
           );
         }
-        const active = pathname === item.href;
+        const active = item.href === "/" ? pathname === "/" : pathname === item.href || pathname.startsWith(`${item.href}/`);
         return (
           <li key={item.label}>
             <Link

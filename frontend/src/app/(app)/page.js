@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { SystemHealth } from "@/components/system-health";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
@@ -17,7 +18,13 @@ export default function OverviewPage() {
           </EmptyState>
         </Panel>
         <Panel id="wallet-monitoring" title="Wallet Monitoring">
-          <EmptyState title="No wallets added yet.">Adding wallets arrives with Wallet Intelligence.</EmptyState>
+          <EmptyState title="Continuous monitoring is not running yet.">
+            Add a watch-only wallet in{" "}
+            <Link href="/wallets" className="rounded text-fg underline decoration-border underline-offset-4 hover:decoration-fg">
+              Wallet Intelligence
+            </Link>{" "}
+            to view its balances and activity on demand.
+          </EmptyState>
         </Panel>
         <Panel id="portfolio-overview" title="Portfolio Overview">
           <EmptyState title="No portfolio data yet.">Balances appear here once a wallet is monitored.</EmptyState>
