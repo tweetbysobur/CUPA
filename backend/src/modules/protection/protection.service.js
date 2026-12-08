@@ -1,6 +1,7 @@
 // Approval Guardian and protective actions (Phase 8; SECURITY_MODEL.md 9; DATABASE_SCHEMA.md 11).
 //
-// CUPA prepares an unsigned approve(spender, 0) and shows what it does. The owner
+// CUPA prepares an unsigned approve(spender, 0) on EVM, or an unsigned SPL Token
+// Revoke on Solana (solana.js), and shows what it does. The owner
 // approves it by signing and sending it in their own wallet. CUPA never signs,
 // never submits and never holds a key. The browser reports the transaction hash,
 // and only the worker records the verification outcome.
@@ -13,6 +14,7 @@ import { AuthenticationRequiredError, ConflictError, NotFoundError, ServiceUnava
 import { canonicalIntent, revokeCalldata } from './intent.js';
 import { challengeMessage, CHALLENGE_TTL_MS, recoverSigner } from './ownership.js';
 import { enqueueVerification } from './jobs.js';
+import { buildRevokeTransaction, revokeIntent, SOL_SIG_RE, solanaCanonicalIntent, verifySolanaSignature } from './solana.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ADDR_RE = /^0x[0-9a-f]{40}$/;
@@ -20,6 +22,7 @@ const TX_HASH_RE = /^0x[0-9a-fA-F]{64}$/;
 const IDEMPOTENCY_RE = /^[A-Za-z0-9_-]{16,100}$/;
 // At or above 2^255 is treated as an unlimited approval (the common max-uint pattern).
 const UNLIMITED = 2n ** 255n;
+const SOLANA_ACTION = 'solana_delegate_revocation';
 const OPEN = ['prepared', 'presented', 'submitted_by_owner', 'verification_pending'];
 const iso = (d) => d?.toISOString() ?? null;
 
@@ -82,7 +85,8 @@ function approvalDto(a, openAction = null) {
   return {
     id: a.id,
     networkId: a.networkId,
-    token: { address: a.tokenAddress, symbol: a.tokenSymbol },
+    kind: a.kind,
+    token: { address: a.tokenAddress, symbol: a.tokenSymbol, mint: a.tokenMint ?? null },
     spender: { address: a.spender, name: a.spenderName },
     amountRaw: a.amountRaw === null ? null : a.amountRaw.toFixed(0),
     isUnlimited: a.isUnlimited,
@@ -114,7 +118,7 @@ export function createProtectionService({ prisma, retrieval, queue = null, appUr
   });
 
   function assertConnected(wallet) {
-    if (wallet.ecosystem !== 'evm') throw new ConflictError('Protective actions are available for EVM wallets only.', 'UNSUPPORTED_ECOSYSTEM');
+    if (!['evm', 'solana'].includes(wallet.ecosystem)) throw new ConflictError('Protective actions are not available for this wallet.', 'UNSUPPORTED_ECOSYSTEM');
     if (wallet.accessType !== 'connected' || wallet.connections.length === 0) {
       throw new ConflictError('Connect this wallet and prove you control it before preparing a protective action.', 'WALLET_NOT_CONNECTED');
     }
@@ -162,10 +166,114 @@ export function createProtectionService({ prisma, retrieval, queue = null, appUr
     return { status: r.status, reason: r.reason, stored };
   }
 
+  // Solana: token account delegates read on-chain at one finalized slot. Every
+  // delegate seen is stored as active. A stored delegate missing from a complete
+  // read is stored as revoked (amount 0): the read is the whole account list.
+  async function readAndStoreDelegates(wallet, wn) {
+    const r = (await retrieval.retrieve([target(wallet, wn)], 'token_accounts')).networks[0];
+    const known = await prisma.approval.findMany({ where: { walletNetworkId: wn.id, kind: 'delegate' } });
+    if (r.status === 'unavailable') {
+      return { status: 'unavailable', reason: r.reason, providerId: r.providerId, retrievedAt: r.retrievedAt, stored: known.map((k) => ({ ...k, state: 'unknown' })), slot: null, accounts: [] };
+    }
+    const at = new Date(r.retrievedAt);
+    const seen = new Set();
+    const stored = [];
+    for (const a of r.data.items) {
+      if (!a.delegate || BigInt(a.delegatedAmount ?? '0') === 0n) continue;
+      seen.add(`${a.tokenAccount}|${a.delegate}`);
+      const data = { amountRaw: a.delegatedAmount, isUnlimited: BigInt(a.delegatedAmount) >= BigInt(a.rawAmount), state: 'active', coverage: 'complete', source: r.providerId, blockRef: String(r.data.slot), retrievedAt: at, updatedAt: now() };
+      stored.push(
+        await prisma.approval.upsert({
+          where: { walletNetworkId_tokenAddress_spender_kind: { walletNetworkId: wn.id, tokenAddress: a.tokenAccount, spender: a.delegate, kind: 'delegate' } },
+          create: { walletNetworkId: wn.id, networkId: wn.networkId, ecosystem: 'solana', tokenAddress: a.tokenAccount, tokenMint: a.mint, spender: a.delegate, kind: 'delegate', ...data },
+          update: data,
+        }),
+      );
+    }
+    for (const k of known) {
+      if (seen.has(`${k.tokenAddress}|${k.spender}`)) continue;
+      const data = r.data.complete
+        ? { amountRaw: '0', isUnlimited: false, state: 'revoked', coverage: 'complete', source: r.providerId, blockRef: String(r.data.slot), retrievedAt: at, updatedAt: now() }
+        : { amountRaw: null, state: 'unknown', coverage: 'unavailable', updatedAt: now() };
+      stored.push(await prisma.approval.update({ where: { id: k.id }, data }));
+    }
+    return { status: r.status, reason: r.reason, providerId: r.providerId, retrievedAt: r.retrievedAt, stored, slot: r.data.slot, accounts: r.data.items };
+  }
+
   async function openActionsFor(approvalIds) {
     if (!approvalIds.length) return new Map();
     const rows = await prisma.protectiveAction.findMany({ where: { approvalId: { in: approvalIds }, status: { in: OPEN } } });
     return new Map(rows.map((r) => [r.approvalId, r]));
+  }
+
+  async function createAction(data, approvalId, idempotencyKey) {
+    return withActor(prisma, 'user', { step: 'prepared' }, (tx) => tx.protectiveAction.create({ data })).catch(async (err) => {
+      // A concurrent request with the same key or for the same approval won the race.
+      if (err?.code === 'P2002') {
+        const winner = (await prisma.protectiveAction.findUnique({ where: { idempotencyKey } })) ?? (await prisma.protectiveAction.findFirst({ where: { approvalId, status: { in: OPEN } } }));
+        if (winner) return winner;
+      }
+      throw err;
+    });
+  }
+
+  // SPL Token / Token-2022 Revoke on one token account, from a fresh on-chain read.
+  async function prepareSolanaRevocation({ approval, wn, wallet, idempotencyKey }) {
+    const open = await prisma.protectiveAction.findFirst({ where: { approvalId: approval.id, status: { in: OPEN } } });
+    if (open) return actionDto(open, { repeated: true });
+    const read = await readAndStoreDelegates(wallet, { ...wn, network: wn.network });
+    if (read.status === 'unavailable') throw new ServiceUnavailableError('The token accounts could not be read on-chain just now, so no revocation was prepared. Try again shortly.', { reason: read.reason });
+    const account = read.accounts.find((a) => a.tokenAccount === approval.tokenAddress);
+    if (!account || account.delegate !== approval.spender || BigInt(account.delegatedAmount ?? '0') === 0n) {
+      throw new ConflictError('This delegate is no longer set on the token account. Nothing to revoke.', 'ALREADY_REVOKED');
+    }
+    if (account.owner !== wallet.address) throw new ConflictError('This token account is not owned by the wallet.', 'NOT_OWNER');
+    if (account.state === 'frozen') throw new ConflictError('This token account is frozen, so Revoke would fail. Nothing was prepared.', 'ACCOUNT_FROZEN');
+    const intent = revokeIntent({ tokenAccount: account.tokenAccount, owner: wallet.address, programId: account.programId });
+    const preparedIntent = solanaCanonicalIntent(intent);
+    const payload = { cluster: 'mainnet-beta', ...intent };
+    const preview = {
+      network: { id: wn.networkId, name: wn.network.name, cluster: 'mainnet-beta' },
+      target: { address: account.tokenAccount, label: 'Token account' },
+      program: { id: account.programId, name: account.program === 'token-2022' ? 'Token-2022 program' : 'SPL Token program' },
+      function: 'Revoke',
+      parameters: { tokenAccount: account.tokenAccount, owner: wallet.address, delegate: account.delegate },
+      token: { mint: account.mint, symbol: null },
+      currentDelegatedRaw: account.delegatedAmount,
+      balanceRaw: account.rawAmount,
+      decimals: account.decimals,
+      readAtSlot: String(read.slot),
+      readAt: read.retrievedAt,
+      value: '0',
+      estimatedFee: null,
+      expectedEffect: `Removes ${account.delegate} as delegate of token account ${account.tokenAccount}. The delegate can no longer move tokens from this account.`,
+      warnings: [
+        'You pay the network fee: 5000 lamports per signature, plus any priority fee your wallet adds. Your wallet shows the fee before you send.',
+        'Check in your wallet that it shows one Revoke instruction on this token account before you approve.',
+      ],
+      limitations: [
+        'This revokes one token account delegate. A Token-2022 permanent delegate is set on the mint and you cannot revoke it.',
+        'Tokens already moved by the delegate are not returned.',
+        'The transaction expires about a minute after it is opened in your wallet. If it expires, open it again.',
+        'CUPA verifies the result on-chain after you send it. Until then, the revocation is not confirmed.',
+      ],
+    };
+    const action = await createAction(
+      { walletNetworkId: wn.id, approvalId: approval.id, actionType: SOLANA_ACTION, status: 'prepared', payload, payloadHash: sha256(stableJson(payload)), preview, idempotencyKey, preparedIntent },
+      approval.id,
+      idempotencyKey,
+    );
+    return actionDto(action);
+  }
+
+  // A fresh unsigned transaction for the owner's wallet, built when it is opened so the
+  // blockhash is current. It is not stored: its blockhash and expiry height go in the event detail.
+  async function solanaTransaction(action, wn) {
+    const r = (await retrieval.retrieve([{ network: { id: wn.network.id, ecosystem: 'solana', chainId: null }, address: wn.wallet.address }], 'latest_blockhash')).networks[0];
+    if (r.status === 'unavailable') throw new ServiceUnavailableError('A recent blockhash could not be read, so the transaction could not be built. Try again shortly.', { reason: r.reason });
+    const p = action.payload;
+    const { transaction } = buildRevokeTransaction({ owner: p.feePayer, tokenAccount: p.accounts[0], programId: p.programId, blockhash: r.data.blockhash });
+    return { kind: 'solana', chain: 'solana:mainnet', transactionBase64: Buffer.from(transaction).toString('base64'), blockhash: r.data.blockhash, lastValidBlockHeight: r.data.lastValidBlockHeight };
   }
 
   return {
@@ -174,7 +282,7 @@ export function createProtectionService({ prisma, retrieval, queue = null, appUr
     async ownershipChallenge(auth, walletId) {
       const userId = requireUser(auth);
       const wallet = await ownedWallet(userId, id(walletId, 'walletId'));
-      if (wallet.ecosystem !== 'evm') throw new ConflictError('Only EVM wallets can be connected for now.', 'UNSUPPORTED_ECOSYSTEM');
+      if (!['evm', 'solana'].includes(wallet.ecosystem)) throw new ConflictError('This wallet cannot be connected.', 'UNSUPPORTED_ECOSYSTEM');
       const issued = now();
       const expires = new Date(issued.getTime() + CHALLENGE_TTL_MS);
       const message = challengeMessage({ appUrl, address: wallet.address, nonce: randomBytes(16).toString('hex'), issuedAt: issued.toISOString(), expiresAt: expires.toISOString() });
@@ -186,14 +294,22 @@ export function createProtectionService({ prisma, retrieval, queue = null, appUr
     async verifyOwnership(auth, walletId, { challengeId, signature, connector }) {
       const userId = requireUser(auth);
       const wallet = await ownedWallet(userId, id(walletId, 'walletId'));
-      if (!['injected', 'walletconnect'].includes(connector)) throw new ValidationError('connector must be injected or walletconnect.', [{ field: 'connector', code: 'INVALID_CONNECTOR' }]);
+      const connectors = wallet.ecosystem === 'solana' ? ['wallet_standard'] : ['injected', 'walletconnect'];
+      if (!connectors.includes(connector)) throw new ValidationError(`connector must be ${connectors.join(' or ')}.`, [{ field: 'connector', code: 'INVALID_CONNECTOR' }]);
       const c = await prisma.walletOwnershipChallenge.findUnique({ where: { id: id(challengeId, 'challengeId') } });
       if (!c || c.walletId !== wallet.id || c.userId !== userId) throw new NotFoundError('Challenge not found.');
       if (c.usedAt) throw new ConflictError('This challenge was already used. Ask for a new one.', 'CHALLENGE_USED');
       if (c.expiresAt <= now()) throw new ConflictError('This challenge expired. Ask for a new one.', 'CHALLENGE_EXPIRED');
-      const signer = recoverSigner(c.message, signature);
-      if (!signer) throw new ValidationError('The signature could not be read.', [{ field: 'signature', code: 'INVALID_SIGNATURE' }]);
-      if (signer !== wallet.address) throw new ValidationError('The signature was made by a different wallet.', [{ field: 'signature', code: 'SIGNER_MISMATCH' }]);
+      if (wallet.ecosystem === 'solana') {
+        // ed25519: a valid signature by this wallet's own key over this exact message.
+        if (!verifySolanaSignature(c.message, signature, wallet.address)) {
+          throw new ValidationError('The signature is not a valid signature of this message by this wallet.', [{ field: 'signature', code: 'INVALID_SIGNATURE' }]);
+        }
+      } else {
+        const signer = recoverSigner(c.message, signature);
+        if (!signer) throw new ValidationError('The signature could not be read.', [{ field: 'signature', code: 'INVALID_SIGNATURE' }]);
+        if (signer !== wallet.address) throw new ValidationError('The signature was made by a different wallet.', [{ field: 'signature', code: 'SIGNER_MISMATCH' }]);
+      }
       const at = now();
       await prisma.$transaction(async (tx) => {
         const used = await tx.walletOwnershipChallenge.updateMany({ where: { id: c.id, usedAt: null }, data: { usedAt: at } });
@@ -211,6 +327,23 @@ export function createProtectionService({ prisma, retrieval, queue = null, appUr
     /** Fresh approvals per selected EVM network: GoPlus lists them, Alchemy reads each allowance on-chain. */
     async approvals(auth, walletId) {
       const wallet = await ownedWallet(requireUser(auth), id(walletId, 'walletId'));
+      const connected = wallet.accessType === 'connected' && wallet.connections.length > 0;
+      if (wallet.ecosystem === 'solana') {
+        const networks = [];
+        for (const wn of wallet.walletNetworks) {
+          const read = await readAndStoreDelegates(wallet, wn);
+          const open = await openActionsFor(read.stored.map((a) => a.id));
+          networks.push({
+            networkId: wn.networkId,
+            name: wn.network.name,
+            ecosystem: 'solana',
+            list: { status: read.status, reason: read.reason, providerId: read.providerId, retrievedAt: read.retrievedAt, slot: read.slot, tokenAccounts: read.accounts.length },
+            allowanceRead: { status: read.status, reason: read.reason },
+            items: read.stored.map((a) => approvalDto(a, open.get(a.id))).sort((a, b) => (a.state === b.state ? 0 : a.state === 'active' ? -1 : 1)),
+          });
+        }
+        return { walletId: wallet.id, ecosystem: 'solana', connected, networks };
+      }
       if (wallet.ecosystem !== 'evm') return { walletId: wallet.id, connected: false, networks: [] };
       const networks = [];
       for (const wn of wallet.walletNetworks) {
@@ -233,7 +366,7 @@ export function createProtectionService({ prisma, retrieval, queue = null, appUr
           items: read.stored.map((a) => approvalDto(a, open.get(a.id))).sort((a, b) => (a.state === b.state ? 0 : a.state === 'active' ? -1 : 1)),
         });
       }
-      return { walletId: wallet.id, connected: wallet.accessType === 'connected' && wallet.connections.length > 0, networks };
+      return { walletId: wallet.id, ecosystem: 'evm', connected, networks };
     },
 
     /** Step 5: prepare an unsigned revocation from a fresh on-chain read. Idempotent by key. */
@@ -251,7 +384,8 @@ export function createProtectionService({ prisma, retrieval, queue = null, appUr
       const wallet = wn && (await prisma.wallet.findFirst({ where: { id: wn.walletId, userId, removedAt: null }, include: { connections: { where: { status: 'connected' } } } }));
       if (!wallet) throw new NotFoundError('Approval not found.');
       assertConnected(wallet);
-      if (approval.kind !== 'allowance') throw new ConflictError('Only ERC-20 allowance revocation is supported.', 'UNSUPPORTED_ACTION');
+      if (approval.kind === 'delegate' && wallet.ecosystem === 'solana') return prepareSolanaRevocation({ approval, wn, wallet, idempotencyKey });
+      if (approval.kind !== 'allowance' || wallet.ecosystem !== 'evm') throw new ConflictError('Only ERC-20 allowance and Solana delegate revocation are supported.', 'UNSUPPORTED_ACTION');
       if (wn.network.chainId === null) throw new ConflictError('This network has no chain id, so a transaction cannot be prepared.', 'UNSUPPORTED_NETWORK');
       const open = await prisma.protectiveAction.findFirst({ where: { approvalId: approval.id, status: { in: OPEN } } });
       if (open) return actionDto(open, { repeated: true });
@@ -289,18 +423,11 @@ export function createProtectionService({ prisma, retrieval, queue = null, appUr
           'CUPA verifies the result on-chain after you send it. Until then, the revocation is not confirmed.',
         ],
       };
-      const action = await withActor(prisma, 'user', { step: 'prepared' }, (tx) =>
-        tx.protectiveAction.create({
-          data: { walletNetworkId: wn.id, approvalId: approval.id, actionType: 'evm_approval_revocation', status: 'prepared', payload, payloadHash: sha256(stableJson(payload)), preview, idempotencyKey, preparedIntent },
-        }),
-      ).catch(async (err) => {
-        // A concurrent request with the same key or for the same approval won the race.
-        if (err?.code === 'P2002') {
-          const winner = (await prisma.protectiveAction.findUnique({ where: { idempotencyKey } })) ?? (await prisma.protectiveAction.findFirst({ where: { approvalId: approval.id, status: { in: OPEN } } }));
-          if (winner) return winner;
-        }
-        throw err;
-      });
+      const action = await createAction(
+        { walletNetworkId: wn.id, approvalId: approval.id, actionType: 'evm_approval_revocation', status: 'prepared', payload, payloadHash: sha256(stableJson(payload)), preview, idempotencyKey, preparedIntent },
+        approval.id,
+        idempotencyKey,
+      );
       return actionDto(action);
     },
 
@@ -308,19 +435,27 @@ export function createProtectionService({ prisma, retrieval, queue = null, appUr
     async present(auth, actionId) {
       const userId = requireUser(auth);
       const { action, wn } = await ownedAction(userId, actionId);
-      if (action.status === 'presented') return { ...actionDto(action), transaction: action.payload };
+      const solana = action.actionType === SOLANA_ACTION;
+      // Opened again while presented: EVM returns the same request, Solana a fresh blockhash.
+      if (action.status === 'presented') return { ...actionDto(action), transaction: solana ? await solanaTransaction(action, wn) : action.payload };
       if (action.status !== 'prepared') throw new ConflictError(`This action is ${action.status.replaceAll('_', ' ')} and cannot be opened in the wallet.`, 'INVALID_STATUS');
       if (wn.wallet.accessType !== 'connected') throw new ConflictError('Connect this wallet first.', 'WALLET_NOT_CONNECTED');
-      const updated = await withActor(prisma, 'user', null, (tx) => tx.protectiveAction.update({ where: { id: action.id }, data: { status: 'presented', updatedAt: now() } }));
-      return { ...actionDto(updated), transaction: updated.payload };
+      const transaction = solana ? await solanaTransaction(action, wn) : action.payload;
+      const detail = solana ? { blockhash: transaction.blockhash, lastValidBlockHeight: transaction.lastValidBlockHeight } : null;
+      const updated = await withActor(prisma, 'user', detail, (tx) => tx.protectiveAction.update({ where: { id: action.id }, data: { status: 'presented', updatedAt: now() } }));
+      return { ...actionDto(updated), transaction };
     },
 
     /** Step 7 done in the wallet: record the hash the wallet returned, then hand over to verification. */
     async recordSubmission(auth, actionId, { txHash }) {
       const userId = requireUser(auth);
-      if (!TX_HASH_RE.test(txHash ?? '')) throw new ValidationError('txHash must be a 32-byte hex transaction hash.', [{ field: 'txHash', code: 'INVALID_TX_HASH' }]);
       const { action } = await ownedAction(userId, actionId);
-      const hash = txHash.toLowerCase();
+      const solana = action.actionType === SOLANA_ACTION;
+      if (solana ? !SOL_SIG_RE.test(txHash ?? '') : !TX_HASH_RE.test(txHash ?? '')) {
+        throw new ValidationError(solana ? 'txHash must be the base58 transaction signature your wallet returned.' : 'txHash must be a 32-byte hex transaction hash.', [{ field: 'txHash', code: 'INVALID_TX_HASH' }]);
+      }
+      // Solana signatures are base58 and case-sensitive. EVM hashes are stored lowercase.
+      const hash = solana ? txHash : txHash.toLowerCase();
       if (action.txHash === hash) return actionDto(action);
       if (action.status !== 'presented') throw new ConflictError(`This action is ${action.status.replaceAll('_', ' ')}; a transaction can no longer be recorded.`, 'INVALID_STATUS');
       const updated = await withActor(prisma, 'user', { txHash: hash }, async (tx) => {

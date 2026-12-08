@@ -352,8 +352,12 @@ export function createAlchemyAdapter({
     async solanaTx({ network, signature, signal }) {
       if (target(network) !== SOLANA) throw fail('unsupported_network', 'Not a Solana network.');
       if (!SIG_RE.test(signature ?? '')) throw fail('invalid_response', 'Not a Solana transaction signature.');
-      const tx = await rpc(SOLANA, 'getTransaction', [signature, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 1, commitment: 'finalized' }], signal);
-      return { kind: 'solana_tx', signature, found: tx !== null, tx, complete: true };
+      const [tx, blockHeight] = await rpcBatch(SOLANA, [
+        ['getTransaction', [signature, { encoding: 'json', maxSupportedTransactionVersion: 1, commitment: 'finalized' }]],
+        ['getBlockHeight', [{ commitment: 'finalized' }]],
+      ], signal);
+      if (!Number.isInteger(blockHeight)) throw fail('invalid_response', 'Alchemy returned an unreadable block height.');
+      return { kind: 'solana_tx', signature, found: tx !== null, tx, blockHeight, complete: true };
     },
 
     // Address lookup tables for a v0 transaction, read at finalized commitment.

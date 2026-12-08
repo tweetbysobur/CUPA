@@ -241,31 +241,31 @@ model WalletConnection {
 }
 
 model WalletNetwork {
-  id                    String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  walletId              String           @map("wallet_id") @db.Uuid
-  networkId             String           @map("network_id")
+  id                    String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  walletId              String            @map("wallet_id") @db.Uuid
+  networkId             String            @map("network_id")
   ecosystem             Ecosystem
-  monitoringSelected    Boolean          @map("monitoring_selected")
-  monitoringStatus      MonitoringStatus @map("monitoring_status")
+  monitoringSelected    Boolean           @map("monitoring_selected")
+  monitoringStatus      MonitoringStatus  @map("monitoring_status")
   coverage              CoverageStatus
-  coverageReason        String?          @map("coverage_reason")
-  expectedDelaySeconds  Int?             @map("expected_delay_seconds")
-  lastSuccessfulCheckAt DateTime?        @map("last_successful_check_at") @db.Timestamptz(6)
-  lastAttemptedCheckAt  DateTime?        @map("last_attempted_check_at") @db.Timestamptz(6)
-  nextScheduledCheckAt  DateTime?        @map("next_scheduled_check_at") @db.Timestamptz(6)
+  coverageReason        String?           @map("coverage_reason")
+  expectedDelaySeconds  Int?              @map("expected_delay_seconds")
+  lastSuccessfulCheckAt DateTime?         @map("last_successful_check_at") @db.Timestamptz(6)
+  lastAttemptedCheckAt  DateTime?         @map("last_attempted_check_at") @db.Timestamptz(6)
+  nextScheduledCheckAt  DateTime?         @map("next_scheduled_check_at") @db.Timestamptz(6)
   checkpoint            Json?
-  lastErrorType         String?          @map("last_error_type")
-  lastErrorAt           DateTime?        @map("last_error_at") @db.Timestamptz(6)
-  lastErrorMessage      String?          @map("last_error_message")
-  statusReason          String?          @map("status_reason")
-  monitoringEnabled     Boolean          @default(false) @map("monitoring_enabled")
-  consecutiveFailures   Int              @default(0) @map("consecutive_failures")
-  createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt             DateTime         @default(now()) @map("updated_at") @db.Timestamptz(6)
+  lastErrorType         String?           @map("last_error_type")
+  lastErrorAt           DateTime?         @map("last_error_at") @db.Timestamptz(6)
+  lastErrorMessage      String?           @map("last_error_message")
+  statusReason          String?           @map("status_reason")
+  monitoringEnabled     Boolean           @default(false) @map("monitoring_enabled")
+  consecutiveFailures   Int               @default(0) @map("consecutive_failures")
+  createdAt             DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime          @default(now()) @map("updated_at") @db.Timestamptz(6)
   runs                  MonitoringRun[]
   events                MonitoringEvent[]
-  wallet                Wallet           @relation(fields: [walletId, ecosystem], references: [id, ecosystem], onDelete: Restrict, onUpdate: NoAction, map: "wallet_network_wallet_fkey")
-  network               Network          @relation(fields: [networkId, ecosystem], references: [id, ecosystem], onDelete: Restrict, onUpdate: NoAction, map: "wallet_network_network_fkey")
+  wallet                Wallet            @relation(fields: [walletId, ecosystem], references: [id, ecosystem], onDelete: Restrict, onUpdate: NoAction, map: "wallet_network_wallet_fkey")
+  network               Network           @relation(fields: [networkId, ecosystem], references: [id, ecosystem], onDelete: Restrict, onUpdate: NoAction, map: "wallet_network_network_fkey")
 
   @@unique([walletId, networkId], map: "wallet_network_wallet_network_key")
   @@unique([id, networkId], map: "wallet_network_id_network_key")
@@ -629,6 +629,7 @@ enum ApprovalState {
 
 enum ProtectiveActionType {
   evm_approval_revocation
+  solana_delegate_revocation
 
   @@map("protective_action_type")
 }
@@ -683,6 +684,7 @@ model Approval {
   ecosystem       Ecosystem
   tokenAddress    String         @map("token_address")
   tokenSymbol     String?        @map("token_symbol")
+  tokenMint       String?        @map("token_mint")
   spender         String
   spenderName     String?        @map("spender_name")
   kind            ApprovalKind

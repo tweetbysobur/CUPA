@@ -2,6 +2,7 @@
 // The database computes both hashes and the mismatch flag from the stored canonical
 // strings, and its checks allow exactly one outcome for each comparison and result.
 import { canonicalIntent, IntentError } from './intent.js';
+import { intentFromTransaction } from './solana.js';
 import { withActor } from './protection.service.js';
 
 export class RetryLater extends Error {
@@ -32,12 +33,52 @@ export function createVerifier({ prisma, retrieval, onVerified = null, now = () 
     return updated;
   }
 
+  // Solana: the finalized transaction by its signature. Its one non-ComputeBudget
+  // instruction, accounts and fee payer are rebuilt as the canonical intent and compared.
+  async function verifySolana(action, target, finalAttempt) {
+    const r = (await retrieval.retrieve([target], 'solana_tx', { signature: action.txHash })).networks[0];
+    const base = { txHash: action.txHash, provider: r.providerId, retrievedAt: r.retrievedAt };
+    if (r.status === 'unavailable') {
+      if (!finalAttempt) throw new RetryLater(`transaction lookup unavailable: ${r.reason}`);
+      return finish(action, { status: 'unverified', details: { ...base, reason: `The transaction could not be looked up (${r.reason}).` } });
+    }
+    const { found, tx, blockHeight } = r.data;
+    if (!found) {
+      // Past the blockhash's last valid height the transaction can never land.
+      const presented = await prisma.protectiveActionEvent.findFirst({ where: { protectiveActionId: action.id, toStatus: 'presented' }, orderBy: { occurredAt: 'desc' } });
+      const lastValid = Number(presented?.detail?.lastValidBlockHeight);
+      if (Number.isInteger(lastValid) && blockHeight > lastValid) {
+        return finish(action, { status: 'unverified', details: { ...base, blockHeight, lastValidBlockHeight: lastValid, reason: 'The transaction expired without landing on-chain. Nothing changed. You can prepare the revocation again.' } });
+      }
+      if (!finalAttempt) throw new RetryLater('transaction not finalized yet');
+      return finish(action, { status: 'unverified', details: { ...base, reason: 'The transaction was not found on Solana mainnet.' } });
+    }
+    const evidence = { ...base, slot: tx.slot ?? null, blockTime: tx.blockTime ?? null, fee: tx.meta?.fee ?? null, commitment: 'finalized' };
+    let read;
+    try {
+      read = intentFromTransaction(tx);
+    } catch (err) {
+      if (!(err instanceof IntentError)) throw err;
+      return finish(action, { status: 'unverified', details: { ...evidence, reason: `The transaction could not be compared: ${err.message}`, canonicalisationError: err.field } });
+    }
+    const detail = { ...evidence, computeBudgetInstructions: read.computeBudgetInstructions, extraInstructions: read.extraInstructions };
+    if (read.intent !== action.preparedIntent) {
+      return finish(action, { status: 'verified_failed', submittedPayload: read.intent, details: { ...detail, reason: 'The transaction sent does not match the prepared revocation.' } });
+    }
+    if (read.failed) {
+      return finish(action, { status: 'verified_failed', submittedPayload: read.intent, onchainStatus: 'reverted', details: { ...detail, reason: 'The transaction matches but failed on-chain.' } });
+    }
+    log?.info({ actionId: action.id }, 'solana protective action verified');
+    return finish(action, { status: 'verified_successful', submittedPayload: read.intent, onchainStatus: 'succeeded', details: { ...detail, reason: null } });
+  }
+
   return {
     async verify({ actionId, finalAttempt = false }) {
       const action = await prisma.protectiveAction.findUnique({ where: { id: actionId } });
       if (!action || action.status !== 'verification_pending') return { skipped: action?.status ?? 'missing' };
       const wn = await prisma.walletNetwork.findUnique({ where: { id: action.walletNetworkId }, include: { wallet: true, network: true } });
       const target = { network: { id: wn.network.id, ecosystem: wn.network.ecosystem, chainId: wn.network.chainId === null ? null : Number(wn.network.chainId) }, address: wn.wallet.address };
+      if (action.actionType === 'solana_delegate_revocation') return verifySolana(action, target, finalAttempt);
       const r = (await retrieval.retrieve([target], 'tx_receipt', { hash: action.txHash })).networks[0];
       const base = { txHash: action.txHash, provider: r.providerId, retrievedAt: r.retrievedAt };
 

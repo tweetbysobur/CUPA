@@ -4,12 +4,14 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
 import { PrismaClient } from '@prisma/client';
+import { ed25519 } from '@noble/curves/ed25519.js';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { clearDependents } from './cleanup.js';
 import { createJobQueue } from '../../src/infrastructure/queue/job-queue.js';
 import { createJobRegistry } from '../../src/infrastructure/queue/job-registry.js';
 import { registerProtectionJobTypesForApi } from '../../src/modules/protection/jobs.js';
 import { canonicalIntent, revokeCalldata } from '../../src/modules/protection/intent.js';
+import { base58Encode, solanaCanonicalIntent } from '../../src/modules/protection/solana.js';
 import { createProtectionService } from '../../src/modules/protection/protection.service.js';
 import { createVerifier } from '../../src/modules/protection/verifier.js';
 import { createProviderRegistry } from '../../src/modules/wallets/providers/registry.js';
@@ -243,4 +245,158 @@ test('database guards: no skipped steps, no API verification, no event writes, n
     }),
     /protective_action_successful/,
   );
+});
+
+// ---- Solana: ed25519 ownership proof and SPL Token Revoke ----
+// Keys here are throwaway test keys generated for this run. The fake chain answers in the
+// shapes of the live fixtures (tests/fixtures/solana). CUPA never sees a user's key.
+
+const SOL_SK = ed25519.utils.randomSecretKey();
+const SOL_OWNER = base58Encode(ed25519.getPublicKey(SOL_SK));
+const SOL_ACCOUNT = base58Encode(ed25519.getPublicKey(ed25519.utils.randomSecretKey()));
+const SOL_DELEGATE = base58Encode(ed25519.getPublicKey(ed25519.utils.randomSecretKey()));
+const SOL_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
+const BLOCKHASH = 'EkSnNWid2cvwEVnVx9aBqawnmiCNiDgp3gUdkDPTKN1N';
+const SOL_SIG = base58Encode(Buffer.alloc(64, 7));
+const solSign = (message) => Buffer.from(ed25519.sign(new TextEncoder().encode(message), SOL_SK)).toString('base64');
+
+function solWorld() {
+  const state = { delegate: SOL_DELEGATE, tokenDown: false, tx: null, blockHeight: 100 };
+  const adapter = {
+    id: 'fake',
+    coverage: { 'solana-mainnet': ['token_accounts', 'latest_blockhash', 'solana_tx'] },
+    tokenAccounts: async () => {
+      if (state.tokenDown) throw new Error('down');
+      return {
+        slot: 500,
+        items: [{ tokenAccount: SOL_ACCOUNT, program: 'spl-token', programId: TOKEN_PROGRAM, mint: SOL_MINT, owner: SOL_OWNER, rawAmount: '1000', decimals: 6, state: 'initialized', isNative: false, delegate: state.delegate, delegatedAmount: state.delegate ? '1000' : null, closeAuthority: null, extensions: [] }],
+        mints: {},
+        malformedRows: 0,
+        complete: true,
+      };
+    },
+    latestBlockhash: async () => ({ blockhash: BLOCKHASH, lastValidBlockHeight: 150, slot: 501, complete: true }),
+    solanaTx: async () => ({ found: state.tx !== null, tx: state.tx, blockHeight: state.blockHeight, complete: true }),
+  };
+  const retrieval = createWalletDataRetrieval({ registry: createProviderRegistry([adapter]), timeoutMs: 2000 });
+  const registry = createJobRegistry();
+  registerProtectionJobTypesForApi(registry);
+  const queue = createJobQueue({ prisma: api, registry });
+  return { state, service: createProtectionService({ prisma: api, retrieval, queue, appUrl: 'http://localhost:3000' }), verifier: createVerifier({ prisma: wk, retrieval }) };
+}
+
+// The landed transaction as getTransaction (json) returns it.
+const landedRevoke = ({ programIndex = 2, extra = [], err = null } = {}) => ({
+  slot: 600,
+  blockTime: 1765180000,
+  meta: { err, fee: 5000, loadedAddresses: { writable: [], readonly: [] } },
+  transaction: { message: { accountKeys: [SOL_OWNER, SOL_ACCOUNT, TOKEN_PROGRAM, '11111111111111111111111111111111'], instructions: [{ programIdIndex: programIndex, accounts: [1, 0], data: '6' }, ...extra] } },
+});
+
+async function solConnected(w) {
+  const wallet = await wallets.registerWatchOnly(alice, { address: SOL_OWNER, networks: ['solana-mainnet'] });
+  const c = await w.service.ownershipChallenge(alice, wallet.id);
+  await w.service.verifyOwnership(alice, wallet.id, { challengeId: c.challengeId, signature: solSign(c.message), connector: 'wallet_standard' });
+  return wallet;
+}
+
+test('solana ownership: an ed25519 signature by the wallet key connects it; another key or connector is refused', { skip }, async () => {
+  const w = solWorld();
+  const wallet = await wallets.registerWatchOnly(alice, { address: SOL_OWNER, networks: ['solana-mainnet'] });
+  const c = await w.service.ownershipChallenge(alice, wallet.id);
+  const other = ed25519.utils.randomSecretKey();
+  const forged = Buffer.from(ed25519.sign(new TextEncoder().encode(c.message), other)).toString('base64');
+  await assert.rejects(w.service.verifyOwnership(alice, wallet.id, { challengeId: c.challengeId, signature: forged, connector: 'wallet_standard' }), (e) => e.details?.[0]?.code === 'INVALID_SIGNATURE');
+  await assert.rejects(w.service.verifyOwnership(alice, wallet.id, { challengeId: c.challengeId, signature: solSign(c.message), connector: 'injected' }), (e) => e.details?.[0]?.code === 'INVALID_CONNECTOR');
+  const r = await w.service.verifyOwnership(alice, wallet.id, { challengeId: c.challengeId, signature: solSign(c.message), connector: 'wallet_standard' });
+  assert.equal(r.accessType, 'connected');
+  await assert.rejects(w.service.verifyOwnership(alice, wallet.id, { challengeId: c.challengeId, signature: solSign(c.message), connector: 'wallet_standard' }), (e) => e.code === 'CHALLENGE_USED');
+});
+
+test('solana revoke: delegate listed, prepared from a fresh read, opened with a fresh blockhash, verified on-chain', { skip }, async () => {
+  const w = solWorld();
+  const wallet = await solConnected(w);
+  const g = await w.service.approvals(alice, wallet.id);
+  assert.equal(g.ecosystem, 'solana');
+  const item = g.networks[0].items[0];
+  assert.equal(item.kind, 'delegate');
+  assert.equal(item.spender.address, SOL_DELEGATE);
+  assert.equal(item.token.mint, SOL_MINT);
+
+  const a = await w.service.prepareRevocation(alice, { approvalId: item.id, idempotencyKey: 'sol-revoke-key-0001' });
+  assert.equal(a.actionType, 'solana_delegate_revocation');
+  assert.equal(a.preparedIntent, solanaCanonicalIntent({ programId: TOKEN_PROGRAM, accounts: [SOL_ACCOUNT, SOL_OWNER], data: '05', feePayer: SOL_OWNER }));
+  assert.equal(a.preview.function, 'Revoke');
+
+  const p = await w.service.present(alice, a.id);
+  assert.equal(p.transaction.kind, 'solana');
+  const bytes = Buffer.from(p.transaction.transactionBase64, 'base64');
+  assert.ok(bytes.subarray(1, 65).every((b) => b === 0), 'unsigned');
+  assert.equal(p.transaction.lastValidBlockHeight, 150);
+
+  await assert.rejects(w.service.recordSubmission(alice, a.id, { txHash: `0x${'ab'.repeat(32)}` }), (e) => e.details?.[0]?.code === 'INVALID_TX_HASH');
+  const s = await w.service.recordSubmission(alice, a.id, { txHash: SOL_SIG });
+  assert.equal(s.status, 'verification_pending');
+  assert.equal(s.txHash, SOL_SIG, 'base58 signature kept exactly');
+
+  w.state.tx = landedRevoke();
+  const v = await w.verifier.verify({ actionId: a.id });
+  assert.equal(v.status, 'verified_successful');
+  assert.equal(v.payloadMismatch, false);
+  const row = await owner.protectiveAction.findUnique({ where: { id: a.id } });
+  assert.equal(row.submittedPayloadHash, row.preparedIntentHash);
+  const ev = await owner.protectiveActionEvent.findMany({ where: { protectiveActionId: a.id }, orderBy: { occurredAt: 'asc' } });
+  assert.equal(ev.find((e) => e.toStatus === 'presented').detail.lastValidBlockHeight, 150);
+});
+
+test('solana revoke: an extra instruction is verified_failed; an expired blockhash ends unverified; a failed tx is verified_failed', { skip }, async () => {
+  const w = solWorld();
+  const wallet = await solConnected(w);
+  const run = async (key, tx, blockHeight = 100) => {
+    w.state.delegate = SOL_DELEGATE;
+    const item = (await w.service.approvals(alice, wallet.id)).networks[0].items.find((i) => i.state === 'active');
+    const a = await w.service.prepareRevocation(alice, { approvalId: item.id, idempotencyKey: key });
+    await w.service.present(alice, a.id);
+    await w.service.recordSubmission(alice, a.id, { txHash: SOL_SIG });
+    w.state.tx = tx;
+    w.state.blockHeight = blockHeight;
+    return w.verifier.verify({ actionId: a.id });
+  };
+  const drain = await run('sol-revoke-key-0002', landedRevoke({ extra: [{ programIdIndex: 3, accounts: [0, 1], data: '3Bxs4Bc3VYuGVB19' }] }));
+  assert.equal(drain.status, 'verified_failed');
+  assert.equal(drain.payloadMismatch, true);
+  const expired = await run('sol-revoke-key-0003', null, 151);
+  assert.equal(expired.status, 'unverified');
+  assert.match(expired.submittedTxDetails.reason, /expired/);
+  const failed = await run('sol-revoke-key-0004', landedRevoke({ err: { InstructionError: [0, { Custom: 4 }] } }));
+  assert.equal(failed.status, 'verified_failed');
+  assert.equal(failed.onchainStatus, 'reverted');
+});
+
+test('solana revoke: refused without a delegate, for a watch-only wallet, and when the read is down', { skip }, async () => {
+  const w = solWorld();
+  const watch = await wallets.registerWatchOnly(alice, { address: SOL_OWNER, networks: ['solana-mainnet'] });
+  const item = (await w.service.approvals(alice, watch.id)).networks[0].items[0];
+  await assert.rejects(w.service.prepareRevocation(alice, { approvalId: item.id, idempotencyKey: 'sol-revoke-key-0005' }), (e) => e.code === 'WALLET_NOT_CONNECTED');
+  const c = await w.service.ownershipChallenge(alice, watch.id);
+  await w.service.verifyOwnership(alice, watch.id, { challengeId: c.challengeId, signature: solSign(c.message), connector: 'wallet_standard' });
+  w.state.tokenDown = true;
+  await assert.rejects(w.service.prepareRevocation(alice, { approvalId: item.id, idempotencyKey: 'sol-revoke-key-0006' }), (e) => e.status === 503 || e.code === 'SERVICE_UNAVAILABLE');
+  w.state.tokenDown = false;
+  w.state.delegate = null;
+  await assert.rejects(w.service.prepareRevocation(alice, { approvalId: item.id, idempotencyKey: 'sol-revoke-key-0007' }), (e) => e.code === 'ALREADY_REVOKED');
+  const after1 = (await w.service.approvals(alice, watch.id)).networks[0].items[0];
+  assert.equal(after1.state, 'revoked', 'a complete read without the delegate records it as revoked');
+});
+
+test('solana database rules: a delegate row needs base58 addresses and a mint; EVM rows cannot carry a mint', { skip }, async () => {
+  const wallet = await wallets.registerWatchOnly(alice, { address: SOL_OWNER, networks: ['solana-mainnet'] });
+  const wn = await owner.walletNetwork.findFirst({ where: { walletId: wallet.id } });
+  const row = (over) => owner.approval.create({ data: { walletNetworkId: wn.id, networkId: wn.networkId, ecosystem: 'solana', tokenAddress: SOL_ACCOUNT, tokenMint: SOL_MINT, spender: SOL_DELEGATE, kind: 'delegate', amountRaw: '1', state: 'active', coverage: 'complete', source: 'alchemy', retrievedAt: new Date(), ...over } });
+  await assert.rejects(row({ spender: '0x68b3465833fb72a70ecdf485e0e4c7bd8665fc45' }), /approval_solana_addresses/);
+  await assert.rejects(row({ tokenMint: null }), /approval_solana_addresses/);
+  await assert.rejects(row({ kind: 'allowance' }), /approval_kind_matches_ecosystem/);
+  const ok = await row({});
+  await assert.rejects(owner.approval.update({ where: { id: ok.id }, data: { tokenMint: 'So11111111111111111111111111111111111111112' } }), /immutable/);
 });
