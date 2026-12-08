@@ -1,0 +1,160 @@
+# CUPA Release Readiness
+
+Status as of 8 December 2026, branch `phase5-11-implementation`. ROADMAP.md stays the single source of truth for phases and the release checklist. This file holds the blocker evidence, the test plans and the completion gate that ROADMAP.md section 4 refers to.
+
+Nothing in this file was run against production. No migration, grant script, deployment or transaction was executed outside the local machine.
+
+## 1. Production worker
+
+How it runs:
+
+- `vercel.json` declares a daemon `worker`: root `backend/`, entrypoint `Dockerfile`, 1 instance in `iad1`, 60 second termination grace. `main` (`c96bf44`) declares the same daemon.
+- `backend/Dockerfile`: `node:22-bookworm-slim`, `npm ci`, `prisma generate`, runs as user `node`, `CMD ["node", "src/worker.js"]`.
+- `src/worker.js` reads `WORKER_DATABASE_URL` (role `cupa_worker`) and provider keys, then polls the `job` table and runs the registered job types. On `main` that is monitoring only. The security assessment and protective action verification jobs exist only on this branch.
+
+Evidence collected (read-only, Vercel API):
+
+- Production deployment `dpl_AX9kXP8v2abFUmW4SKJ2GXzd5uiG` (`c96bf44`) is READY and aliased to usecupa.vercel.app.
+- Its build log shows the daemon image built from `backend/Dockerfile` (`STEP 10/10: CMD ["node", "src/worker.js"]`) and pushed as `vcr.vercel.com/omnichatdev/cupa/daemon.worker:c96bf44d3a86`.
+- Runtime logs for the last 55 minutes, all sources, returned no entries. The Hobby plan keeps only one hour of runtime logs.
+- Listing environment variables returned 403, so the presence of `WORKER_DATABASE_URL` on the worker could not be checked.
+
+Conclusion: the worker image is built and shipped with each production deployment. There is no evidence that the process is running. Status: not confirmed.
+
+How to confirm (you, read-only):
+
+1. Vercel dashboard, project `cupa`, production deployment, the `worker` daemon: state is running, instance count 1, no restart loop.
+2. Daemon logs: a start line from the worker logger and, if monitoring is enabled on any wallet, `module: monitoring` lines. A crash on start with a missing `WORKER_DATABASE_URL` means the variable is not set for the daemon.
+3. Database, read-only on Neon `main`: `SELECT type, status, count(*), max(updated_at) FROM job GROUP BY 1, 2;` and `SELECT max(finished_at) FROM monitoring_run;`. Recent `completed` rows prove jobs are processed. No rows with monitoring off proves nothing.
+4. After the release: enable monitoring on one disposable watch-only wallet, wait one interval, check that a `monitoring_run` row appears, then turn it off.
+
+Pass: steps 1 and 2, plus a recent row in step 3 or 4.
+
+## 2. Migrations 000002 to 000006
+
+Contents:
+
+| Migration | Adds | Data risk |
+|---|---|---|
+| 000002_security_assessment | Enums, evidence, check definitions, checks, findings, risk assessments, append-only triggers | Additive |
+| 000003_notifications | Notification and preference tables, owner trigger, enum with `in_app` only | Additive |
+| 000004_protective_actions | Ownership challenges, approvals, protective actions and events, guards and immutability triggers, event writer functions | Additive |
+| 000005_solana_security | Enum values `token_account`, `delegate_observed`, `delegate_removed` | Additive |
+| 000006_solana_protective_actions | Enum value `solana_delegate_revocation`, `approval.token_mint`, replaced constraints and guard functions to accept Solana | Replaces constraints on tables that are empty in production (created in 000004) |
+
+Local rehearsal on 8 December 2026, PostgreSQL 16, real roles:
+
+- Fresh database: all 9 migrations applied, all 7 grant scripts applied in order, `prisma migrate status` up to date.
+- Upgrade path: applied only the 4 migrations that are on `main`, with their grants, then `prisma migrate deploy` from this branch applied 000002 to 000006 and the three new grant scripts ran clean. `cupa_api` has no INSERT on `protective_action_event` and no UPDATE on `protective_action.verified_at`.
+- Not rehearsed: PostgreSQL 15 (V-3) and Neon itself (V-10).
+
+Production checklist (needs your approval at each step):
+
+1. Take a Neon branch of `main` as a restore point. Record its name.
+2. As administrator: `GRANT cupa_event_writer TO cupa_migrate;`
+3. Optional dry run: point the steps below at a second Neon branch first.
+4. As `cupa_migrate`, direct connection, from a checkout of the release commit: `npx prisma migrate deploy`. Expect exactly 5 migrations applied.
+5. As `cupa_migrate`: `grants_security.sql`, `grants_notifications.sql`, `grants_protective_actions.sql`, in that order.
+6. Verify: `prisma migrate status`, the event functions are owned by `cupa_event_writer`, `cupa_event_writer` has no CREATE on the schema, and the two `cupa_api` privileges above are false.
+7. Only then merge to `main`.
+
+Rollback:
+
+- Application: promote the previous deployment (`dpl_AX9kXP8v2abFUmW4SKJ2GXzd5uiG` is the current one to return to). The old code ignores the new objects.
+- Database: leave the additive objects. Do not edit append-only rows. A full restore from the step 1 branch loses all writes since and needs your approval.
+- If step 4 fails partway, Prisma marks the failed migration. Do not merge. Restore from the step 1 branch or resolve the failed migration, then repeat.
+
+## 3. Live test: EVM approve to zero
+
+Not run. Needs your approval, a disposable wallet funded with a few cents of gas, and a real browser extension.
+
+Setup: a new disposable EVM wallet on a cheap network CUPA supports (for example Base). Give one test ERC-20 approval to any spender from that wallet. Never the primary wallet.
+
+| Step | Action | Pass evidence |
+|---|---|---|
+| Ownership | Add the wallet, sign the ownership challenge in the extension | Challenge row `consumed`, connection proven |
+| Preview | Open Approval Guardian | The test approval listed with token, spender, amount, network, source and read time |
+| Approval | Choose revoke | Preview shows `approve(spender, 0)`, the token contract, chain ID, sender |
+| Signing | Extension shows the same contract, function and spender | Screenshot of the extension prompt |
+| Broadcast | Confirm in the extension | Transaction hash stored on the action |
+| Confirmation | Worker verify job runs | Action `verified_succeeded`, receipt status success, canonical intent matched |
+| Verification | Re-read allowance on-chain | Allowance 0 via explorer or RPC, approval no longer listed as active |
+
+Fail: any mismatch between the preview, the extension prompt and the on-chain transaction, or a verification status other than `verified_succeeded`.
+
+## 4. Live test: Solana delegate revocation
+
+Not run. Needs the same approvals plus Phantom, Solflare or Backpack. The throwaway key used for the test wallet was destroyed, so this needs a new disposable wallet.
+
+Setup: a new disposable Solana wallet with about 0.01 SOL. From it, run an SPL `Approve` to any delegate on one token account.
+
+| Step | Action | Pass evidence |
+|---|---|---|
+| Ownership | Add the wallet, sign the challenge with the extension | Proof accepted with connector `wallet_standard` |
+| Finding | Run security | Delegate finding on the token account |
+| Construction | Choose revoke | Unsigned `Revoke` built with a fresh blockhash, owner as sole signer |
+| Signing | Extension shows one Revoke instruction on the right account | Screenshot of the prompt |
+| Broadcast | Approve in the extension | Signature stored |
+| Confirmation | Verify job | `verified_succeeded`, intent matched via `getTransaction` |
+| Re-read | Same job | `stateAfter.read = completed`, `delegate` null, `delegatedAmount` 0 |
+
+Database tests and recorded fixtures prove the code path. They are not proof of a live transaction. A wallet passes D-1 only after this test runs with that wallet.
+
+## 5. Post-deploy smoke test
+
+Run after merge, against usecupa.vercel.app. Read-only except steps 6 and 7, which use a disposable account and wallet.
+
+1. Production deployment READY, the alias points to it, the worker daemon running.
+2. `GET /api/health` (or the network list) answers 200.
+3. Google sign-in works. Password sign-up states that email delivery is not set up.
+4. Add a watch-only EVM wallet: balances, valuation, transfers load or show unavailable with a reason.
+5. Add a watch-only Solana wallet: token accounts, delegates and authorities load.
+6. Run security on both: findings or unavailable checks appear, a risk assessment or "no assessment".
+7. Enable monitoring on one wallet, see one run, disable it.
+8. Threat Centre and notifications show the new findings.
+9. Safe Trade on one known transaction per ecosystem.
+10. Another account cannot read the wallet (404). A request without CSRF returns 403.
+11. Runtime errors in Vercel: none new.
+
+## 6. Scope audit of nine features
+
+Classes: A required before release, B before branding and UI/UX, C later release, D blocked by provider or technical limit, E needs your decision.
+
+| Feature | PRD | Implemented | Missing | Safe now | Proof of done | Class |
+|---|---|---|---|---|---|---|
+| Portfolio Intelligence (7.2) | FR-005 Must, FR-019 Should | Per-wallet balances, valuation, pricing gaps marked | Combined view across wallets, grouping by network, allocation and concentration, change highlights, links to token checks. Nav item marked Soon. | Yes, read-only from existing data | Unit tests on aggregation, browser test with 2 wallets on 2 networks, unpriced assets shown as unpriced | E (A per PRD) |
+| Token and Contract Intelligence (7.3) | FR-006 Must | GoPlus token security for held EVM tokens, Solana mint authorities | Address lookup page for any token or contract, metadata, liquidity, holder concentration, proxy detection, source status | Yes, deterministic provider checks | Tests per check incl. unavailable, live lookups on known tokens per network | E (A per PRD) |
+| AI Security Investigator (7.7) | FR-012 Must | Nothing | Everything | Not without D-4, D-5 | Not applicable this release | C (D-4) |
+| Email notifications | FR-015 Should | Email interface with unavailable provider | Provider, templates, preferences | Yes once a provider is set | Delivery test to a test inbox | D (no provider, D-7) |
+| Telegram notifications | FR-015 Should | Nothing | Bot, linking, delivery | Yes, later | Linking and delivery tests | C (D-8) |
+| Transaction simulation | FR-018 Must, allows unavailable | Always reported unavailable | Provider | Yes, current honest state | Provider integration tests | D (D-11) |
+| Slither | Section 9 | Nothing | Verified source retrieval, Python runtime, job | Not in current runtime | Analysis of known contracts | C (D-6) |
+| WalletConnect | FR-001 via D-1 | Injected wallets only, UI says WalletConnect is not available | Project ID, connector | Yes once ID exists | Connect and sign with a mobile wallet | D (no project ID) |
+| Solana address reputation | 7.3, 7.6 | Reported unavailable | Provider | Yes, current honest state | Provider tests | D (no provider) |
+
+Notes:
+
+- Portfolio and Token and Contract Intelligence are Must in the PRD and are not built as modules. They are not dropped. Either they are built before release, or you record a PRD change moving them out. Until then they block release.
+- The AI Investigator conflicts with FR-012 Must. The PRD now records FR-012 as out of the initial release under D-4.
+
+## 7. Completion gate
+
+Legend: Y done, P partial, N not done, NA not applicable.
+
+| Module | Backend | Frontend | DB | Providers | API contract | Unit | Browser | Real E2E | Failure states | Security | Docs |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| User access | Y | Y | Y | Google Y, email N | Y | Y | Y | Google Y in prod | Y | Y | Y |
+| Wallet intelligence | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y |
+| Portfolio | N | N | NA | Y | N | N | N | N | N | N | P |
+| Token and contract | P | N | Y | P | N | P | N | N | P | P | P |
+| Monitoring | Y | Y | Y | Y | Y | Y | Y | Y local | Y | Y | Y |
+| Threat detection and risk | Y | Y | Y | P | Y | Y | Y | Y local | Y | Y | Y |
+| Approval Guardian EVM | Y | Y | Y | Y | Y | Y | Y | N | Y | Y | Y |
+| Solana delegate revoke | Y | Y | Y | Y | Y | Y | Y | N | Y | Y | Y |
+| Safe Trade | Y | Y | Y | P | Y | Y | Y | Y decode | Y | Y | Y |
+| Threat Centre, in-app notifications | Y | Y | Y | NA | Y | Y | Y | Y local | Y | Y | Y |
+| Production readiness | P | NA | P | NA | NA | NA | NA | N | NA | Y | Y |
+
+"Y local" means verified with real providers against a local API and worker, not production.
+
+Release-critical checks still failing: production worker not confirmed, migrations not applied, no live EVM or Solana revocation, Portfolio and Token and Contract Intelligence not built (or not moved out of scope), no upfront password sign-up disclosure. Release is not ready.

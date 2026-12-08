@@ -17,11 +17,11 @@ Code existing is never enough for Verified.
 |---|---|---|---|---|
 | 1 | User Access | Partial | Email and password (Argon2id), Google OpenID Connect, server sessions, CSRF, rate limits, verified email required for wallet features. In production since run #3. | No email provider (D-7), so a password account cannot verify its email in production. Only Google accounts are usable there. |
 | 2 | Wallet Intelligence | Verified (EVM and Solana) | Watch-only wallets on 5 EVM networks and Solana. Balances, valuation, token transfers, DEX trades (CoinGecko), native transfers (Alchemy), pagination. Solana token accounts and mint authorities read on-chain (S1). | Portfolio Intelligence and Token and Contract Intelligence pages (marked Soon). |
-| 3 | Provider Integrations | Verified | CoinGecko, Alchemy (EVM and Solana RPC), GoPlus. Every failure is an unavailable result with a reason. | Simulation provider (D-11). Slither (D-6). WalletConnect (D-1). Retry values per provider (V-7). |
+| 3 | Provider Integrations | Verified | CoinGecko, Alchemy (EVM and Solana RPC), GoPlus. Every failure is an unavailable result with a reason. | Simulation provider (D-11). Slither (D-6). WalletConnect (needs a project ID). Retry values per provider (V-7). |
 | 4 | Continuous Monitoring | Verified | Polling worker, checkpoints, append-only events, honest statuses. Solana token account delegates monitored (S2). Off by default. | Push or webhook monitoring (D-18, D-22). Production worker hosting not confirmed. |
 | 5 | Threat Detection | Verified | Deterministic checks: address reputation, approval spender risk, held token security (EVM). Solana: token account delegates and mint authorities as confirmed findings (S1). | Solana address reputation (no provider). Contract analysis (Slither). |
 | 6 | Risk Assessment | Verified | Deterministic scoring `v1-provisional`, no assessment when nothing completed, unavailable checks shown. | Scoring thresholds are provisional (D-23). |
-| 7 | AI Security Investigator | Deferred | Nothing. No model is called anywhere. | Everything. Waits on D-4 and D-5. |
+| 7 | AI Security Investigator | Deferred | Nothing. No model is called anywhere. | Everything. Deferred by D-4 (confirmed 8 December). |
 | 8 | Autonomous Response Engine (Approval Guardian, Wallet Guardian, Safe Trade) | Partial, not live-verified for sent transactions | User-approved protective actions only, never autonomous. EVM `approve(spender, 0)`: built, browser-tested with a test key signing the ownership message, verifier tested with recorded receipts, not sent on-chain. Solana SPL Revoke (S3): built, verification and UI tested, live transaction not sent. Safe Trade: EVM calldata and Solana legacy and v0 transactions decoded (S4), with on-chain lookup table resolution. | Simulation. Solana Revoke sent from a real wallet. Any automatic response (out of scope by the security model). |
 | 9 | Threat Centre | Verified | Open and resolved findings across wallets, worst first, with target type (fixed 8 December). | None for this release. |
 | 10 | Notifications | Partial | In-app notifications on finding open, escalate and resolve, with preferences. | Email (D-7) and Telegram (D-8). |
@@ -41,15 +41,17 @@ Solana work by phase:
 
 ## 2. Decisions
 
-| ID | Subject | Evidence | Proposal | Needs your approval |
-|---|---|---|---|---|
-| D-1 | Supported Solana wallets | Wallet Standard discovery built with no dependency. Tested in a browser with a Wallet Standard test wallet signing with a real ed25519 key. Not tested with Phantom, Solflare or Backpack. | Any Wallet Standard wallet that supports `solana:mainnet`, `solana:signMessage` and `solana:signAndSendTransaction`. | Yes |
-| D-2 | Solana RPC provider | Alchemy Solana mainnet used for token accounts, mints, transactions, blocks, lookup tables, blockhash. All verified live. | Alchemy, the same key as EVM. | Yes |
-| D-4 | AI Security Investigator model | No model integrated. | Keep Phase 7 deferred. | Yes, to keep it deferred or to choose a model |
-| D-16 | Solana protective actions | SPL Revoke built. A CUPA-built Revoke passed mainnet simulation. Verifier tested. | SPL Token and Token-2022 delegate revocation only. No authority change, no account close. | Yes |
-| D-7 | Email provider | None. | Choose one. Blocks password accounts in production. | Yes |
+Recorded in PRD.md section 18 (version 1.3) on 8 December 2026.
 
-No decision was changed in the PRD. API_INTEGRATION.md 14 records D-1 and D-16 as proposed.
+| ID | Decision | Limitation | Status |
+|---|---|---|---|
+| D-1 (Solana) | Approved: any Wallet Standard wallet with `solana:mainnet`, `solana:signMessage`, `solana:signAndSendTransaction`. | Phantom, Solflare and Backpack stay unverified until each is tested with its real extension. | Built, tested with a Wallet Standard test wallet only |
+| D-2 | Approved: Alchemy for EVM and Solana RPC, CoinGecko for indexed wallet data, polling for monitoring. | Polling delay, no push monitoring. | Built, verified live |
+| D-16 | Approved: SPL Token and Token-2022 delegate revocation only. | No issuer authority or permanent delegate changes. These stay findings with no action. | Built, not sent on-chain |
+| D-4 | Confirmed: AI Security Investigator deferred, outside this release. FR-012 out. | None in this release. | Not built |
+| D-7 | Accepted: Google-only sign-in for release. | Password accounts cannot verify email in production. Must be disclosed upfront on sign-up. | Google live. Disclosure shown only after sign-up today. |
+
+Still open: Portfolio and Token and Contract Intelligence scope for this release (RELEASE_READINESS.md section 6), D-6, D-10, D-11, D-23.
 
 ## 3. Verification record (8 December 2026)
 
@@ -75,14 +77,17 @@ Not verified:
 
 ## 4. Release checklist
 
+Evidence, plans and the completion gate: RELEASE_READINESS.md.
+
 Blockers:
 
-1. Decide D-1, D-2, D-16 and D-4 (section 2).
-2. Choose an email provider (D-7), or accept Google-only sign-in for release.
-3. Confirm the worker daemon runs in production. Assessments, monitoring, notifications and action verification all depend on it.
-4. Apply migrations `000002` to `000006` and the three grant scripts to production, in the order in DEPLOYMENT.md, with your approval.
-5. Run one EVM revocation and one Solana Revoke end to end from real wallet extensions, with funded disposable wallets.
-6. Merge `phase5-11-implementation` to `main`, then check production.
+1. Decisions D-1, D-2, D-16, D-4, D-7: done (section 2).
+2. Confirm the worker daemon runs in production. The image is built and pushed with each deployment. No runtime evidence yet. Procedure in RELEASE_READINESS.md section 1.
+3. Apply migrations `000002` to `000006` and the three grant scripts to production with your approval. Rehearsed locally on 8 December, fresh and upgrade path. Checklist in section 2 there.
+4. Run one EVM revocation and one Solana Revoke from real wallet extensions with funded disposable wallets. Plans in sections 3 and 4 there.
+5. Portfolio Intelligence and Token and Contract Intelligence: build them, or record a PRD change moving them out (FR-005, FR-006 are Must).
+6. Show the Google-only limitation on the sign-up page before a password account is created.
+7. Merge `phase5-11-implementation` to `main`, then run the smoke test (section 5 there).
 
 Should do before release:
 

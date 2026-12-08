@@ -106,8 +106,8 @@ A migration must also suit the data already in production. For example, the auth
 
 Still open:
 
-- Email verification and password reset cannot deliver until an email provider is chosen and implemented (D-7). Until then only Google accounts can sign in.
-- The worker daemon is declared in `vercel.json`. Whether it runs in production has not been checked.
+- Email verification and password reset cannot deliver until an email provider is chosen and implemented (D-7). Google-only sign-in is accepted for the initial release (8 December 2026).
+- The worker daemon is declared in `vercel.json`. The production build of 8 December 2026 built and pushed its image. Whether it runs has not been confirmed. Procedure: RELEASE_READINESS.md section 1.
 - V-10 has not been run against Neon.
 
 ## 7. Manual dashboard steps

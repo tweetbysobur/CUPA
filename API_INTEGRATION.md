@@ -82,18 +82,18 @@ Status values: **Proposed** (named in the PRD, not evaluated), **Under evaluatio
 | # | Category | Provider | Purpose | Dependent modules | Status | Decision |
 |---|---|---|---|---|---|---|
 | A1 | Market and on-chain intelligence | CoinGecko Analyst API | Token metadata, prices, valuation, market data, supported on-chain data | Portfolio Intelligence, Token and Contract Intelligence, Safe Trade Engine, AI Security Investigator | Approved for wallet balances, USD valuation, token transfers and DEX trades on all six networks. Validated live on 7 December 2026 (5.1). Other capabilities not evaluated. | D-3 |
-| B1 | Blockchain connectivity | EVM RPC provider(s) | Chain state, balances, allowances, transactions, status | Wallet Intelligence, Approval Guardian, Wallet Guardian, Autonomous Response Engine | Proposed. Not named. | D-2 |
-| B2 | Blockchain connectivity | Solana RPC provider(s) | Account state, token accounts, authorities, delegates, transactions | Wallet Intelligence, Approval Guardian (read-only), Wallet Guardian | Proposed. Not named. | D-2 |
+| B1 | Blockchain connectivity | EVM RPC provider(s) | Chain state, balances, allowances, transactions, status | Wallet Intelligence, Approval Guardian, Wallet Guardian, Autonomous Response Engine | Alchemy. Approved (D-2, 8 December 2026). | D-2 |
+| B2 | Blockchain connectivity | Solana RPC provider(s) | Account state, token accounts, authorities, delegates, transactions | Wallet Intelligence, Approval Guardian, Wallet Guardian | Alchemy Solana mainnet. Approved (D-2, 8 December 2026). | D-2 |
 | B3 | Blockchain connectivity | Indexing and blockchain data providers | Transaction history and activity where RPC alone is insufficient | Wallet Intelligence, Wallet Guardian | Alchemy integrated for native transfers on Ethereum, Base, Arbitrum and Polygon. Verified live on 7 December 2026 (5.4). | D-2, D-18 |
 | C1 | Token and contract security | GoPlus Security | Token, address and ERC-20 approval signals | Token and Contract Intelligence, Approval Guardian, Safe Trade Engine | Integrated. Verified live on 7 December 2026 (5.5). Mapping signals to findings stays open (D-6). | D-6 |
 | C2 | Token and contract security | Slither | Static analysis of supported Solidity source code | Token and Contract Intelligence | Proposed | D-6 |
 | D1 | Transaction simulation | Tenderly or another provider | Supported transaction simulation | Safe Trade Engine | Proposed | D-11, D-24 |
 | E1 | Wallet connectivity | WalletConnect | Connecting supported EVM wallets, requesting user signatures in the user's wallet | Wallet Intelligence, Autonomous Response Engine | Proposed | D-1 |
-| E2 | Wallet connectivity | Solana Wallet Adapter | Connecting supported Solana wallets | Wallet Intelligence | Proposed | D-1, D-16 |
+| E2 | Wallet connectivity | Wallet Standard (no library) | Connecting Solana wallets, ownership proof, signing a Revoke in the user's wallet | Wallet Intelligence, Approval Guardian | Approved (D-1, 8 December 2026). Phantom, Solflare and Backpack unverified. | D-1, D-16 |
 | F1 | Notifications | In-app notifications | Delivering incidents and alerts inside CUPA | Threat Centre and Notifications | Internal service, part of the initial release scope (PRD 14). No external provider. | D-23 |
 | F2 | Notifications | Email provider | Email alerts | Threat Centre and Notifications | Proposed. Not named. | D-7 |
 | F3 | Notifications | Telegram Bot API | Telegram alerts | Threat Centre and Notifications | Proposed. Inclusion is open. | D-8 |
-| G1 | AI model | Model provider | Powers the AI Security Investigator | AI Security Investigator | Proposed. Not named. Contract belongs in AGENT_SPECIFICATION.md. | D-4, D-5 |
+| G1 | AI model | Model provider | Powers the AI Security Investigator | AI Security Investigator | Deferred, outside the initial release (D-4, 8 December 2026). | D-4, D-5 |
 
 No other static-analysis or contract-security tool is proposed. One is added only through D-6 and the evaluation in PRD 9.3.
 
@@ -716,19 +716,19 @@ This register lists what this document depends on. It does not replace the PRD d
 
 | ID | Subject | Status | Reference | What must be confirmed | Implementation impact |
 |---|---|---|---|---|---|
-| D-1 | Wallet providers | Partly resolved (8 December 2026): Solana wallets through the Wallet Standard. EVM: injected wallets only, WalletConnect open. | PRD 18 | Supported EVM and Solana wallets | WalletConnect scope |
-| D-2 | RPC and indexing providers | Proposed (8 December 2026), awaiting owner approval: Alchemy for EVM and Solana RPC, CoinGecko for indexed wallet data, polling for monitoring. | PRD 18 | Provider per network, monitoring method | All blockchain adapters |
+| D-1 | Wallet providers | Resolved (8 December 2026): Solana wallets through the Wallet Standard, Phantom, Solflare and Backpack unverified. EVM: injected wallets, WalletConnect waits for a project ID. | PRD 18 | Supported EVM and Solana wallets | WalletConnect scope |
+| D-2 | RPC and indexing providers | Resolved (8 December 2026): Alchemy for EVM and Solana RPC, CoinGecko for indexed wallet data, polling for monitoring. | PRD 18 | Provider per network, monitoring method | All blockchain adapters |
 | D-3 | CoinGecko coverage | Resolved for wallet data (7 December 2026). Approved: native and token balances, USD valuation, balance timestamps, token transfers, DEX trades on all six networks. Deferred: PnL, native transfers. Market data endpoints not evaluated. | PRD 18, A-2 | Endpoints and chains in the Analyst plan | CoinGecko adapter, valuation coverage |
-| D-4, D-5 | Model provider and capabilities | Open. Proposal: keep Phase 7 deferred. | PRD 18 | Provider, model, tool calling | Investigator integration |
+| D-4, D-5 | Model provider and capabilities | Resolved (8 December 2026): Phase 7 deferred, outside the initial release. | PRD 18 | Provider, model, tool calling | Investigator integration |
 | D-6 | Internal vs external checks | Open | PRD 18 | Which checks use GoPlus, Slither or internal rules | Security adapters, Slither hosting |
-| D-7 | Email provider | Open | PRD 18 | Provider choice | Email adapter not built before resolution |
-| D-8 | Telegram | Open | PRD 18 | Inclusion | Telegram adapter not built before resolution |
+| D-7 | Email provider | Open. Google-only sign-in accepted for release (8 December 2026). | PRD 18 | Provider choice | Email adapter not built before resolution |
+| D-8 | Telegram | Resolved (8 December 2026): not in this release. | PRD 18 | Inclusion | Telegram adapter not built before resolution |
 | D-9 | Authentication | Resolved | PRD 18 | Email and password, and Google OpenID Connect | Google OAuth integration (section 5.14) |
 | D-10 | Retention | Open | PRD 18 | Retention and deletion | Raw response and evidence storage |
 | D-11 | Simulation provider | Open | PRD 18 | Provider | Simulation adapter |
 | D-12 | Release blockers | Open | PRD 18 | Which integrations block release | Integration priority |
 | D-14, D-21 | Safe Trade input | Open | PRD 18 | Trade construction, how transactions reach CUPA | Simulation request source. Analysis-only until resolved. |
-| D-16 | Solana actions | Proposed and implemented (8 December 2026), awaiting owner approval: SPL Token and Token-2022 `Revoke` of a token account delegate, signed and sent by the owner's wallet. No authority change or close action. | PRD 18 | Solana protective action scope | `protection/solana.js` |
+| D-16 | Solana actions | Resolved (8 December 2026): SPL Token and Token-2022 delegate revocation only. No issuer authority or permanent delegate actions. | PRD 18 | Solana protective action scope | `protection/solana.js` |
 | D-18, D-22 | Monitoring | Open | PRD 18 | Latency, advanced monitoring | Polling vs subscriptions, indexing need |
 | D-23 | Alert rules | Open | PRD 18 | Relevance thresholds | Notification triggers |
 | D-24 | Networks without simulation | Open | PRD 18 | Release impact | Simulation shown as unavailable check meanwhile |

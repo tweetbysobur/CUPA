@@ -805,7 +805,7 @@ These assumptions were made while consolidating the draft. Each one needs confir
 - **A-3.** The module name "AI Security Investigator" and the navigation label "AI Investigator" are retained from the approved draft. The term "AI" is used only for this module, because it is the only module that uses language-model reasoning.
 - **A-4.** The nine navigation items are provisional and map to modules as follows: Wallets (7.1), Portfolio (7.2), Security Scanner (7.3), Transactions (7.5), Approvals (7.4), AI Investigator (7.7), Threat Centre (7.9). Overview and Settings are cross-cutting. Wallet Guardian (7.6) and the Autonomous Response Engine (7.8) surface through the Overview, Threat Centre, and Approvals.
 - **A-5.** `AGENTS.md` exists in the repository root and governs how coding agents work. It must stay consistent with this PRD. Its technology preferences (Next.js, Node.js with Express.js, JavaScript, PostgreSQL with Prisma) are engineering conventions, not product requirements, and are recorded in `AGENTS.md`.
-- **A-6.** Solana revocation or authority-change actions are limited to what the chosen wallet adapter and program support. Scope is undefined until D-16 is resolved.
+- **A-6.** Solana protective actions are limited to SPL Token and Token-2022 delegate revocation (D-16, resolved 8 December 2026). CUPA cannot revoke or change mint, freeze or other issuer authorities, or permanent delegates, and must not imply that it can.
 - **A-7.** Basic monitoring covers every supported network, subject to the per-network coverage documented under section 6. A network with no monitoring method yet is shown as unmonitored, not as quiet.
 - **A-8.** Transaction and trade risk analysis applies to transactions the user brings to CUPA or that reach CUPA through a mechanism to be decided (D-21). It does not imply that CUPA constructs the transaction.
 
@@ -829,13 +829,16 @@ None of these may become an implementation assumption until resolved and recorde
 | D-7, D-8 | Notifications are in-app only for now. No email provider and no Telegram in this release. | Product owner, 8 December 2026 |
 | D-11, D-14, D-21 | Safe Trade analyses transaction data the user pastes. CUPA does not construct trades and runs no simulation, so simulation is always reported as unavailable. | Product owner, 8 December 2026 |
 | D-1, D-15 | EVM wallets connect through an injected browser wallet first. WalletConnect follows once a project ID exists. The only protective action is approval revocation (approve to zero). | Product owner, 8 December 2026 |
+| D-1 (Solana) | Solana wallets connect through the Wallet Standard: any wallet that registers `solana:mainnet`, `solana:signMessage` and `solana:signAndSendTransaction`. Rationale: no added dependency, and it covers the common wallets. Limitation: Phantom, Solflare and Backpack stay marked unverified until each is tested with its real extension. Status: built, tested in a browser with a Wallet Standard test wallet only. | Product owner, 8 December 2026 |
+| D-2 | Alchemy provides EVM and Solana RPC. CoinGecko provides indexed wallet data (balances, prices, token transfers, DEX trades). Monitoring uses polling. Rationale: one RPC key for both ecosystems, all paths verified live. Limitation: polling adds delay up to the polling interval, and there is no webhook or push monitoring. Status: built and verified against live providers. | Product owner, 8 December 2026 |
+| D-16 | The only Solana protective action is SPL Token and Token-2022 delegate revocation (`Revoke`). Rationale: it is the one action the token owner can always sign alone, and its result can be re-read on-chain. Limitation: CUPA cannot revoke issuer authorities (mint, freeze) or permanent delegates; those are reported as findings with no action. Status: built and tested, not yet sent on-chain from a real wallet. | Product owner, 8 December 2026 |
+| D-4 (confirmed) | The AI Security Investigator stays deferred and outside the initial release. FR-012 and the investigation part of FR-016 and FR-022 are therefore not in this release. Status: not built, no model is called. | Product owner, 8 December 2026 |
+| D-7 (release) | Google-only sign-in is accepted for the initial release. Limitation, disclosed to users: email and password accounts cannot be used in production until an email provider is configured, because they cannot verify their email. Status: Google sign-in live in production. | Product owner, 8 December 2026 |
 
 **Carried over from the draft**
 
 | ID | Decision |
 |---|---|
-| D-1 | Which EVM and Solana wallet providers are supported first? |
-| D-2 | Which RPC and indexing providers are used for each network? |
 | D-3 | Which CoinGecko endpoints are available under the current Analyst plan, and for which chains? |
 | D-4 | Which model provider and model power the investigator initially? |
 | D-5 | Which model tasks require tool calling, structured output, or background execution? |
@@ -852,7 +855,6 @@ None of these may become an implementation assumption until resolved and recorde
 |---|---|
 | D-14 | Does CUPA construct swap or trade transactions for the user to sign, or does it only analyse transactions supplied to it? |
 | D-15 | Does the initial release prepare any protected action other than approval and permission revocation, such as an asset transfer or another contract interaction? |
-| D-16 | What is the minimum Solana action scope (revocation, authority change, none)? |
 | D-18 | What monitoring latency and coverage disclosure is acceptable for the initial release? |
 | D-19 | Who owns calibration of the risk thresholds, and what labelled scenario set is used? |
 | D-20 | What are the target values for the success metrics in section 15? |
@@ -919,3 +921,4 @@ Supporting documents. `AGENTS.md`, `ARCHITECTURE.md`, `SECURITY_MODEL.md`, `AGEN
 | 1.2.1 | 5 December 2026 | Editorial. Recorded that `AGENTS.md` now exists (A-5, section 20). No product requirement or decision changed. |
 | 1.2.2 (version unchanged) | 6 December 2026 | Resolved D-9 (authentication method) and D-17 (account requirement) in section 18. No other decision or requirement changed. |
 | 1.2.2 | 6 December 2026 | Editorial. Corrected the decision reference in assumption A-6 from D-6 to D-16. Clarified in section 9.5 that in-app notifications are an internal service already in the initial release, and that email and Telegram remain potential external integrations (D-7, D-8). D-16, D-7 and D-8 remain open. No product requirement or decision changed. |
+| 1.3 | 8 December 2026 | Resolved D-1 (Solana), D-2 and D-16. Confirmed D-4 (deferred) and accepted Google-only sign-in for release under D-7. Updated A-6. FR-012 is out of the initial release. |
