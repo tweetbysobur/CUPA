@@ -92,7 +92,14 @@ How a change reaches production today:
 5. Changing any environment variable also needs a redeploy.
 6. After each deploy, check `/api/health/ready` (`ready`), `/api/v1/networks` (200) and `/api/v1/auth/me` (401 when signed out).
 
-For a release with a migration, keep the outage short: push the migration first, run the workflow, redeploy, then push the code that depends on it. A migration must also suit the data already in production. For example, the authentication migration adds required columns to `app_user` and only applies while that table is empty.
+For a release with a migration, apply the database changes before the code reaches `main`, in this order (details in section 9, "Release order"):
+
+1. Apply the Prisma migrations as `cupa_migrate` over a direct database connection.
+2. Apply the release's grants script, for example `grants_monitoring.sql`.
+3. Verify the migration status and the runtime roles' database permissions.
+4. Only then push to `main` and let Vercel deploy.
+
+A migration must also suit the data already in production. For example, the authentication migration adds required columns to `app_user` and only applies while that table is empty.
 
 Still open:
 
