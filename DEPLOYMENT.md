@@ -79,15 +79,15 @@ Pooled API URL for Prisma 6 with a transaction-mode pooler: add `pgbouncer=true&
 
 - Run `prisma migrate deploy` as `cupa_migrate` over a direct connection.
 - Run it from a controlled step, never in the Vercel build and never from a developer machine against production.
-- Run `prisma/sql/roles.sql`, then `grants_job.sql`, `grants_wallet.sql` and `grants_auth.sql` in that order (README in `backend/prisma/sql`).
+- Run `prisma/sql/roles.sql`, then `grants_job.sql`, `grants_wallet.sql`, `grants_auth.sql` and `grants_monitoring.sql` in that order (README in `backend/prisma/sql`).
 
 ## 6. Production deployment workflow
 
 How a change reaches production today:
 
 1. Push to `main`. Vercel builds and deploys the `frontend` and `api` services to production. Other branches get preview deployments. There is no manual approval step, so every commit on `main` is a release.
-2. Migrations do not run in the Vercel build. A commit that adds a migration deploys before its migration is applied, so code that needs the new tables fails until step 3 is done.
-3. Apply migrations with the "Provision production database roles" workflow (section 9). It checks out `main`, so the migration must already be pushed.
+2. Migrations do not run in the Vercel build. A commit that adds a migration deploys before its migration is applied, so code that needs the new tables fails until it is. Apply the migration and its grants before you push (section 9, "Release order").
+3. The "Provision production database roles" workflow (section 9) checks out `main`, so it can only run after the push. Use it for role setup. For a release that adds a migration, use the release order in section 9.
 4. The workflow sets new database passwords and rewrites `API_DATABASE_URL` and `WORKER_DATABASE_URL`. The running deployment keeps the old passwords and loses the database (readiness returns 503) until you redeploy: Vercel, Deployments, latest, Redeploy.
 5. Changing any environment variable also needs a redeploy.
 6. After each deploy, check `/api/health/ready` (`ready`), `/api/v1/networks` (200) and `/api/v1/auth/me` (401 when signed out).
@@ -139,9 +139,16 @@ Decisions (6 December 2026): PO-4 adopts the trigger fallback for V-12. PO-5 acc
 1. Runs `roles.sql`. Existing roles are kept.
 2. Sets new passwords for `cupa_migrate`, `cupa_api` and `cupa_worker`.
 3. Migrates as `cupa_migrate`.
-4. Applies `grants_job.sql`, `grants_wallet.sql` and `grants_auth.sql`, in that order.
+4. Applies `grants_job.sql`, `grants_wallet.sql`, `grants_auth.sql` and `backend/prisma/sql/grants_monitoring.sql`, in that order.
 5. Smoke-tests the runtime roles.
 6. Writes `API_DATABASE_URL` (`cupa_api`, pooled) and `WORKER_DATABASE_URL` (`cupa_worker`, direct) to Vercel Production as sensitive variables.
+
+Release order for a commit that adds a migration (Phase 4 adds `20261208000001_continuous_monitoring`):
+
+1. Apply the Prisma migrations as `cupa_migrate` over a direct connection, from a checkout of the release commit: `prisma migrate deploy`.
+2. Apply `backend/prisma/sql/grants_monitoring.sql` as `cupa_migrate`, the table owner. It must run after the migration, and after `grants_wallet.sql`, which resets `wallet_network`.
+3. Verify. `prisma migrate status` reports the database is up to date. Check the runtime roles' grants on `monitoring_run`, `monitoring_event` and the `wallet_network` columns, for example in `information_schema.table_privileges` and `information_schema.column_privileges`.
+4. Only then push to `main`.
 
 The `cupa_migrate` password is never stored. Each run sets a new one. Re-running also rotates the runtime passwords.
 
