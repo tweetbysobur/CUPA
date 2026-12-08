@@ -84,7 +84,7 @@ export function WalletHeader({ wallet, onChange }) {
             </Button>
           </span>
         </Row>
-        <Row label="Type">{wallet.ecosystem === "evm" ? "EVM" : "Solana"} · Watch-only</Row>
+        <Row label="Type">{wallet.ecosystem === "evm" ? "EVM" : "Solana"} · {wallet.accessType === "connected" && wallet.connection?.status === "connected" ? "Connected" : "Watch-only"}</Row>
         <Row label="Networks">{wallet.networks.map((n) => n.name).join(", ")}</Row>
         <Row label="Monitoring">
           <a href="#monitoring" className="rounded hover:underline">

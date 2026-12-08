@@ -1,0 +1,104 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useSession } from "@/components/session-provider";
+import { Button } from "@/components/ui/button";
+import { FormMessage } from "@/components/ui/field";
+import { Panel } from "@/components/ui/panel";
+import { Status } from "@/components/ui/status";
+import { apiRequest } from "@/lib/api";
+import { isUserRejection, provider, requestAccounts, signMessage } from "@/lib/evm-wallet";
+import { formatDateTime, walletFailure } from "@/lib/wallets";
+
+// Connects a watch-only EVM wallet by proving control: the user signs a one-time
+// message in their own wallet. Needed before CUPA can prepare a protective action.
+export function ConnectPanel({ wallet, onChange }) {
+  const session = useSession();
+  const [hasWallet, setHasWallet] = useState(null);
+  const [step, setStep] = useState(null);
+  const [message, setMessage] = useState(null);
+  const connected = wallet.accessType === "connected" && wallet.connection?.status === "connected";
+
+  useEffect(() => {
+    const t = setTimeout(() => setHasWallet(Boolean(provider())), 0);
+    return () => clearTimeout(t);
+  }, []);
+
+  if (wallet.ecosystem !== "evm") return null;
+
+  async function connect() {
+    setMessage(null);
+    try {
+      setStep("Open your wallet and choose this address");
+      const accounts = await requestAccounts();
+      if (!accounts.includes(wallet.address.toLowerCase())) {
+        setMessage({ tone: "danger", text: `Your wallet did not share ${wallet.address}. Switch to that account in your wallet and try again.` });
+        return;
+      }
+      setStep("Preparing the message");
+      const c = await apiRequest("POST", `/v1/wallets/${wallet.id}/ownership/challenge`, { body: {}, csrfToken: session.csrfToken });
+      if (c.kind !== "ok") return setMessage({ tone: "danger", text: walletFailure(c, session, "The message could not be prepared.") });
+      setStep("Sign the message in your wallet");
+      const signature = await signMessage(c.data.message, wallet.address.toLowerCase());
+      setStep("Checking the signature");
+      const v = await apiRequest("POST", `/v1/wallets/${wallet.id}/ownership/verify`, {
+        body: { challengeId: c.data.challengeId, signature, connector: "injected" },
+        csrfToken: session.csrfToken,
+      });
+      if (v.kind !== "ok") return setMessage({ tone: "danger", text: walletFailure(v, session, "The signature could not be checked.") });
+      const w = await apiRequest("GET", `/v1/wallets/${wallet.id}`);
+      if (w.kind === "ok") onChange(w.data);
+      setMessage({ tone: "success", text: "Wallet connected. You can now prepare revocations in Approval Guardian." });
+    } catch (err) {
+      setMessage({ tone: "danger", text: isUserRejection(err) ? "You declined in your wallet. Nothing changed." : "Your wallet did not complete the request. Nothing changed." });
+    } finally {
+      setStep(null);
+    }
+  }
+
+  async function disconnect() {
+    setMessage(null);
+    const r = await apiRequest("POST", `/v1/wallets/${wallet.id}/disconnect`, { body: {}, csrfToken: session.csrfToken });
+    if (r.kind === "ok") onChange(r.data);
+    else setMessage({ tone: "danger", text: walletFailure(r, session, "The wallet could not be disconnected.") });
+  }
+
+  return (
+    <Panel
+      id="connection"
+      title="Wallet connection"
+      description="Connecting proves you control this address. You sign a message; it sends no transaction and costs no fee."
+    >
+      <div className="space-y-3 text-sm">
+        {connected ? (
+          <>
+            <Status tone="success">Connected with a browser wallet since {formatDateTime(wallet.connection.connectedAt)}</Status>
+            <div>
+              <Button onClick={disconnect}>Disconnect</Button>
+            </div>
+          </>
+        ) : (
+          <>
+            <Status tone="unavailable">Watch-only. CUPA can read this wallet but cannot prepare protective actions for it.</Status>
+            {hasWallet === false && (
+              <p className="text-fg-2">No browser wallet was found in this browser. WalletConnect is not available yet, so connecting needs a browser wallet extension.</p>
+            )}
+            {hasWallet && (
+              <div className="flex flex-wrap items-center gap-3">
+                <Button variant="primary" onClick={connect} disabled={Boolean(step)}>
+                  Connect with browser wallet
+                </Button>
+                {step && (
+                  <span role="status" className="text-fg-2">
+                    {step}
+                  </span>
+                )}
+              </div>
+            )}
+          </>
+        )}
+        {message && <FormMessage tone={message.tone}>{message.text}</FormMessage>}
+      </div>
+    </Panel>
+  );
+}

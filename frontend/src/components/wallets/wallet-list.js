@@ -66,7 +66,7 @@ export function WalletList() {
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
-      <Panel id="wallets" title="Your wallets" description="Watch-only wallets. CUPA reads public onchain data when you open one.">
+      <Panel id="wallets" title="Your wallets" description="CUPA reads public onchain data when you open a wallet. Connect one to prepare protective actions.">
         {error && <FormMessage>{error}</FormMessage>}
         {added && (
           <div className="mb-3">

@@ -605,3 +605,135 @@ model NotificationPreference {
   @@unique([userId, channel], map: "notification_preference_user_channel")
   @@map("notification_preference")
 }
+
+// Phase 8: ownership proof, approvals and protective actions. Lifecycle, hashes and
+// events are enforced by triggers in the protective_actions migration.
+enum ApprovalKind {
+  allowance
+  delegate
+  authority
+
+  @@map("approval_kind")
+}
+
+enum ApprovalState {
+  active
+  revoked
+  unknown
+
+  @@map("approval_state")
+}
+
+enum ProtectiveActionType {
+  evm_approval_revocation
+
+  @@map("protective_action_type")
+}
+
+enum ProtectiveActionStatus {
+  prepared
+  presented
+  submitted_by_owner
+  verification_pending
+  verified_successful
+  verified_failed
+  unverified
+  rejected
+  cancelled
+  expired
+
+  @@map("protective_action_status")
+}
+
+enum ProtectiveActionOnchainStatus {
+  succeeded
+  reverted
+
+  @@map("protective_action_onchain_status")
+}
+
+enum ProtectiveActionActor {
+  user
+  system
+
+  @@map("protective_action_actor")
+}
+
+model WalletOwnershipChallenge {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  walletId  String    @map("wallet_id") @db.Uuid
+  address   String
+  message   String
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("wallet_ownership_challenge")
+}
+
+model Approval {
+  id              String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  walletNetworkId String         @map("wallet_network_id") @db.Uuid
+  networkId       String         @map("network_id")
+  ecosystem       Ecosystem
+  tokenAddress    String         @map("token_address")
+  tokenSymbol     String?        @map("token_symbol")
+  spender         String
+  spenderName     String?        @map("spender_name")
+  kind            ApprovalKind
+  amountRaw       Decimal?       @map("amount_raw") @db.Decimal(78, 0)
+  isUnlimited     Boolean        @default(false) @map("is_unlimited")
+  coverage        CoverageStatus
+  source          String
+  blockRef        String?        @map("block_ref")
+  retrievedAt     DateTime       @map("retrieved_at") @db.Timestamptz(6)
+  state           ApprovalState
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime       @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([walletNetworkId, tokenAddress, spender, kind], map: "approval_identity")
+  @@unique([id, walletNetworkId], map: "approval_id_wallet_network_key")
+  @@map("approval")
+}
+
+model ProtectiveAction {
+  id                   String                         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  walletNetworkId      String                         @map("wallet_network_id") @db.Uuid
+  approvalId           String                         @map("approval_id") @db.Uuid
+  actionType           ProtectiveActionType           @map("action_type")
+  status               ProtectiveActionStatus
+  payload              Json
+  payloadHash          String                         @map("payload_hash")
+  preview              Json
+  idempotencyKey       String                         @unique @map("idempotency_key")
+  preparedAt           DateTime                       @default(now()) @map("prepared_at") @db.Timestamptz(6)
+  expiresAt            DateTime?                      @map("expires_at") @db.Timestamptz(6)
+  txHash               String?                        @map("tx_hash")
+  statusChangedAt      DateTime                       @default(now()) @map("status_changed_at") @db.Timestamptz(6)
+  verifiedAt           DateTime?                      @map("verified_at") @db.Timestamptz(6)
+  preparedIntent       String                         @map("prepared_intent")
+  preparedIntentHash   String?                        @map("prepared_intent_hash")
+  submittedPayload     String?                        @map("submitted_payload")
+  submittedPayloadHash String?                        @map("submitted_payload_hash")
+  payloadComparedAt    DateTime?                      @map("payload_compared_at") @db.Timestamptz(6)
+  payloadMismatch      Boolean?                       @map("payload_mismatch")
+  onchainStatus        ProtectiveActionOnchainStatus? @map("onchain_status")
+  submittedTxDetails   Json?                          @map("submitted_tx_details")
+  createdAt            DateTime                       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime                       @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@map("protective_action")
+}
+
+model ProtectiveActionEvent {
+  id                 String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  protectiveActionId String                  @map("protective_action_id") @db.Uuid
+  fromStatus         ProtectiveActionStatus? @map("from_status")
+  toStatus           ProtectiveActionStatus  @map("to_status")
+  actor              ProtectiveActionActor
+  occurredAt         DateTime                @map("occurred_at") @db.Timestamptz(6)
+  detail             Json?
+
+  @@map("protective_action_event")
+}

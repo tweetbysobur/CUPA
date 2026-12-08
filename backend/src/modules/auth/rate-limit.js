@@ -11,6 +11,10 @@ export const LIMITS = {
   email_send_email: { limit: 3, windowSec: 3600 },
   token_ip: { limit: 20, windowSec: 900 },
   google_ip: { limit: 30, windowSec: 900 },
+  // Phase 8: per signed-in user. Each call spends provider quota or issues a challenge.
+  safe_trade_user: { limit: 30, windowSec: 3600 },
+  guardian_user: { limit: 60, windowSec: 3600 },
+  ownership_challenge_user: { limit: 20, windowSec: 3600 },
 };
 
 export function createRateLimiter({ prisma, now = () => new Date() }) {

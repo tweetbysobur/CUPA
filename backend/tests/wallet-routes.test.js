@@ -23,6 +23,10 @@ const ROUTES = [
   ['get', `/api/v1/wallets/${ID}/security`], ['post', `/api/v1/wallets/${ID}/security/assess`], ['get', '/api/v1/threats'], ['get', `/api/v1/findings/${ID}`],
   ['get', '/api/v1/notifications'], ['get', '/api/v1/notifications/unread-count'], ['post', '/api/v1/notifications/read-all'],
   ['get', '/api/v1/notifications/preferences'], ['patch', '/api/v1/notifications/preferences'], ['post', `/api/v1/notifications/${ID}/read`],
+  ['post', `/api/v1/wallets/${ID}/ownership/challenge`], ['post', `/api/v1/wallets/${ID}/ownership/verify`], ['get', `/api/v1/wallets/${ID}/guardian`],
+  ['get', '/api/v1/actions'], ['post', '/api/v1/actions/revocations'], ['get', `/api/v1/actions/${ID}`], ['post', `/api/v1/actions/${ID}/present`],
+  ['post', `/api/v1/actions/${ID}/submission`], ['post', `/api/v1/actions/${ID}/reject`], ['post', `/api/v1/actions/${ID}/cancel`],
+  ['post', '/api/v1/safe-trade/check'],
 ];
 
 test('every wallet route answers 401 without a session cookie, and ignores user-id headers', async () => {

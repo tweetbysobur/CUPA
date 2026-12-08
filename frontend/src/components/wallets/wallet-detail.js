@@ -9,6 +9,7 @@ import { apiGet } from "@/lib/api";
 import { walletFailure, WALLET_DATA_TIMEOUT_MS } from "@/lib/wallets";
 import { ActivityPanel } from "./activity-panel";
 import { BalancesPanel } from "./balances-panel";
+import { ConnectPanel } from "./connect-panel";
 import { MonitoringPanel } from "./monitoring-panel";
 import { SecurityPanel } from "./security-panel";
 import { VerifyEmailNotice } from "./verify-email-notice";
@@ -66,6 +67,7 @@ export function WalletDetail() {
             <WalletHeader wallet={wallet} onChange={setWallet} />
             <div className="min-w-0 space-y-4">
               <SecurityPanel wallet={wallet} />
+              <ConnectPanel wallet={wallet} onChange={setWallet} />
               <MonitoringPanel
                 wallet={wallet}
                 onEnabledChange={(list) =>

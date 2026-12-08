@@ -4,6 +4,8 @@ import { createHealthRouter } from '../modules/health/health.routes.js';
 import { createNetworkRouter, createTokenRouter, createWalletRouter } from '../modules/wallets/wallet.routes.js';
 import { createFindingRouter, createThreatRouter } from '../modules/security/security.routes.js';
 import { createNotificationsRouter } from '../modules/notifications/notifications.routes.js';
+import { createActionRouter } from '../modules/protection/protection.routes.js';
+import { createSafeTradeRouter } from '../modules/safe-trade/safe-trade.routes.js';
 
 // Central route registration. Product modules are added here once built.
 export function createApiRouter(deps) {
@@ -16,5 +18,7 @@ export function createApiRouter(deps) {
   router.use('/v1/threats', createThreatRouter(deps));
   router.use('/v1/findings', createFindingRouter(deps));
   router.use('/v1/notifications', createNotificationsRouter(deps));
+  router.use('/v1/actions', createActionRouter(deps));
+  router.use('/v1/safe-trade', createSafeTradeRouter(deps));
   return router;
 }

@@ -139,8 +139,10 @@ export function createWalletService({ prisma, retrieval, now = () => new Date() 
     // providers (D-1) and the authentication method (D-9). Until then nothing
     // is written.
     async registerConnected() {
-      throw new DecisionPendingError('Connected wallets cannot be registered yet. Add the address as watch-only.', {
-        decisions: ['D-1', 'D-9'],
+      // A wallet becomes connected only through the ownership proof (POST /wallets/:id/ownership/*),
+      // never by a claim in the registration body.
+      throw new DecisionPendingError('Add the address as watch-only, then connect it by signing a message in your wallet.', {
+        decisions: ['D-1'],
       });
     },
 

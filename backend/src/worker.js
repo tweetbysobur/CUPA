@@ -13,6 +13,8 @@ import { createProviderRegistry } from './modules/wallets/providers/registry.js'
 import { createWalletDataRetrieval } from './modules/wallets/providers/retrieval.js';
 import { createAssessor } from './modules/security/assessor.js';
 import { enqueueAssessment, registerSecurityJobs } from './modules/security/jobs.js';
+import { registerProtectionJobs } from './modules/protection/jobs.js';
+import { createVerifier } from './modules/protection/verifier.js';
 import { notifyFindingChanges } from './modules/notifications/notifier.js';
 
 async function main() {
@@ -44,6 +46,15 @@ async function main() {
   const retrieval = createWalletDataRetrieval({ registry: providers, timeoutMs: 120000 });
   const assessor = createAssessor({ prisma, retrieval, options: config.security, log: logger.child({ module: 'security' }), notify: notifyFindingChanges });
   registerSecurityJobs(registry, { assessor });
+  // Protective action verification. A successful revocation triggers a fresh assessment,
+  // so a finding on that approval is resolved only by a new on-chain read.
+  const verifier = createVerifier({
+    prisma,
+    retrieval: createWalletDataRetrieval({ registry: providers }),
+    log: logger.child({ module: 'protection' }),
+    onVerified: (a) => (a.status === 'verified_successful' ? enqueueAssessment(queue, a.walletNetworkId, { force: true }) : null),
+  });
+  registerProtectionJobs(registry, { verifier });
   // A monitoring check asks for an assessment; the assessor skips it if one ran within the minimum interval.
   registerMonitoringJobs(registry, { monitor, queue, scheduleIntervalMs, afterCheck: (id) => enqueueAssessment(queue, id) });
   const worker = createWorker({ queue, registry, logger, config });
