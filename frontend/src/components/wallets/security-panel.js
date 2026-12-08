@@ -129,7 +129,11 @@ export function SecurityPanel({ wallet }) {
     <Panel
       id="security"
       title="Security"
-      description="Deterministic checks of this wallet's address, approvals and held tokens. Provider reports are shown as potential risks until CUPA can confirm them."
+      description={
+        wallet.ecosystem === "solana"
+          ? "Deterministic checks of this wallet's token accounts, read on-chain: delegates, and each mint's authorities and extensions, plus GoPlus reports on held tokens. On-chain facts are confirmed findings. GoPlus has no Solana address check, so address reputation is not part of this score."
+          : "Deterministic checks of this wallet's address, ERC-20 approvals and held tokens. Allowances are read on-chain. Provider reports are shown as potential risks until CUPA can confirm them."
+      }
       action={
         <Button variant="ghost" onClick={checkNow} disabled={busy || pending} className="shrink-0 text-xs">
           {pending ? "Checking" : "Check now"}

@@ -341,8 +341,11 @@ test('solana revoke: delegate listed, prepared from a fresh read, opened with a 
   assert.equal(s.txHash, SOL_SIG, 'base58 signature kept exactly');
 
   w.state.tx = landedRevoke();
+  w.state.delegate = null; // the chain after the revoke
   const v = await w.verifier.verify({ actionId: a.id });
   assert.equal(v.status, 'verified_successful');
+  const after = (await owner.protectiveAction.findUnique({ where: { id: a.id } })).submittedTxDetails.stateAfter;
+  assert.deepEqual([after.read, after.delegate, after.slot], ['completed', null, 500], 'token account re-read after the revoke');
   assert.equal(v.payloadMismatch, false);
   const row = await owner.protectiveAction.findUnique({ where: { id: a.id } });
   assert.equal(row.submittedPayloadHash, row.preparedIntentHash);

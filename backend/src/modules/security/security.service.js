@@ -31,6 +31,7 @@ export function findingDto(f, network = null, wallet = null) {
     uncertaintyNote: f.uncertaintyNote,
     status: f.status,
     checkId: f.findingKey.split(':')[0],
+    targetType: f.findingKey.split(':')[1] ?? null,
     targetRef: f.findingKey.split(':').slice(2).join(':'),
     firstSeenAt: iso(f.firstSeenAt),
     lastSeenAt: iso(f.lastSeenAt),

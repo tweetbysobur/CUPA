@@ -174,3 +174,11 @@ test('a forced assessment request is never absorbed by a queued background run',
   assert.notEqual(keys[0], keys[1]);
   assert.equal(keys[1], securityAssessKey(id, true));
 });
+
+test('finding DTO carries the target type from the finding key, for Threat Centre labels', async () => {
+  const { findingDto } = await import('../src/modules/security/security.service.js');
+  const d = findingDto({ id: 'f', networkId: 'solana-mainnet', classification: 'confirmed_finding', severity: 'medium', title: 't', uncertaintyNote: null, status: 'open', findingKey: 'solana_token_delegate:token_account:J4j6EyR4huKcWoVisjMn5zQh57p1DaLQ6XwyvWdSRLw4', firstSeenAt: null, lastSeenAt: null, resolvedAt: null });
+  assert.equal(d.targetType, 'token_account');
+  assert.equal(d.targetRef, 'J4j6EyR4huKcWoVisjMn5zQh57p1DaLQ6XwyvWdSRLw4');
+  assert.equal(d.checkId, 'solana_token_delegate');
+});

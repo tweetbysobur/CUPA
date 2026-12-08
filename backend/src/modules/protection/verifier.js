@@ -68,8 +68,18 @@ export function createVerifier({ prisma, retrieval, onVerified = null, now = () 
     if (read.failed) {
       return finish(action, { status: 'verified_failed', submittedPayload: read.intent, onchainStatus: 'reverted', details: { ...detail, reason: 'The transaction matches but failed on-chain.' } });
     }
+    // Read the token account after the revoke, as evidence of the resulting state. A delegate
+    // set again by a later transaction is reported, not hidden; an unreadable state is said so.
+    const tokenAccount = JSON.parse(action.preparedIntent).accounts[0];
+    const after = (await retrieval.retrieve([target], 'token_accounts')).networks[0];
+    let stateAfter;
+    if (after.status === 'unavailable' || after.data?.complete !== true) stateAfter = { read: 'unavailable', reason: after.reason ?? 'missing_data' };
+    else {
+      const acc = after.data.items.find((i) => i.tokenAccount === tokenAccount);
+      stateAfter = { read: 'completed', slot: after.data.slot ?? null, retrievedAt: after.retrievedAt, tokenAccountFound: Boolean(acc), delegate: acc?.delegate ?? null, delegatedAmount: acc?.delegatedAmount ?? null };
+    }
     log?.info({ actionId: action.id }, 'solana protective action verified');
-    return finish(action, { status: 'verified_successful', submittedPayload: read.intent, onchainStatus: 'succeeded', details: { ...detail, reason: null } });
+    return finish(action, { status: 'verified_successful', submittedPayload: read.intent, onchainStatus: 'succeeded', details: { ...detail, stateAfter, reason: null } });
   }
 
   return {

@@ -337,7 +337,7 @@ export function ApprovalGuardian() {
         </FormMessage>
       )}
       {state.error && <FormMessage>{state.error}</FormMessage>}
-      {state.loading && !d && <p role="status" className="text-sm text-fg-2">Reading approvals and on-chain allowances</p>}
+      {state.loading && !d && <p role="status" className="text-sm text-fg-2">{current?.ecosystem === "solana" ? "Reading token accounts and delegates on-chain" : "Reading approvals and on-chain allowances"}</p>}
       {d?.networks.length === 0 && <EmptyState title="No networks selected">Select a network for this wallet to check its approvals.</EmptyState>}
       {d?.networks.map((n) => (
         <Panel

@@ -7,7 +7,7 @@ export const metadata = { title: "Safe Trade · CUPA" };
 export default function SafeTradePage() {
   return (
     <>
-      <PageHeader title="Safe Trade Engine" description="Check a transaction before you sign it. CUPA decodes it and checks the addresses involved." />
+      <PageHeader title="Safe Trade Engine" description="Check a transaction before you sign it. CUPA decodes an EVM call or a Solana transaction and checks what it can. Nothing is simulated." />
       <Suspense>
         <SafeTrade />
       </Suspense>
