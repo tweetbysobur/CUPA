@@ -11,10 +11,12 @@ function validatePayload(payload) {
   if (payload.force !== undefined && typeof payload.force !== 'boolean') throw new PermanentJobError('force must be a boolean');
 }
 
-export const securityAssessKey = (walletNetworkId) => `security.assess:${walletNetworkId}`;
+// A forced request has its own key, so a queued background run (which may skip as recent)
+// never absorbs an explicit owner request.
+export const securityAssessKey = (walletNetworkId, force = false) => `security.assess:${walletNetworkId}${force ? ':force' : ''}`;
 
 export function enqueueAssessment(queue, walletNetworkId, { force = false } = {}) {
-  return queue.enqueue('security.assess', { walletNetworkId, force }, { dedupKey: securityAssessKey(walletNetworkId) });
+  return queue.enqueue('security.assess', { walletNetworkId, force }, { dedupKey: securityAssessKey(walletNetworkId, force) });
 }
 
 /**

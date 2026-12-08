@@ -1,0 +1,49 @@
+// Turns finding changes into in-app notifications (Phase 10). Runs in the worker.
+//
+// One notification per material change of a finding: opened, escalated to a
+// higher severity, or resolved. The (user, dedup_key) unique key means a
+// repeated run never notifies twice for the same change (PRD 7.9).
+// Text is built from stored finding fields only: no provider payload, no
+// address beyond what the finding title already shows, no secrets.
+
+const RANK = { informational: 0, low: 1, medium: 2, high: 3, critical: 4 };
+const LABEL = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low', informational: 'Informational' };
+const CLASS = { confirmed_finding: 'Confirmed finding', potential_risk: 'Potential risk' };
+
+export const DEFAULT_MIN_SEVERITY = 'low';
+
+export function buildNotifications({ userId, walletId, networkName, opened = [], escalated = [], resolved = [] }) {
+  const link = `/wallets/${walletId}`;
+  const where = networkName ? ` on ${networkName}` : '';
+  const out = [];
+  for (const f of opened) {
+    out.push({ userId, findingId: f.id, kind: 'finding_opened', severity: f.severity, link, dedupKey: `finding:${f.id}:opened`,
+      title: `${LABEL[f.severity]} ${CLASS[f.classification].toLowerCase()}${where}`, body: `${f.title}${f.uncertaintyNote ? ` ${f.uncertaintyNote}` : ''}` });
+  }
+  for (const f of escalated) {
+    out.push({ userId, findingId: f.id, kind: 'finding_escalated', severity: f.severity, link, dedupKey: `finding:${f.id}:severity:${f.severity}`,
+      title: `Now ${LABEL[f.severity].toLowerCase()}${where}`, body: f.title });
+  }
+  for (const f of resolved) {
+    out.push({ userId, findingId: f.id, kind: 'finding_resolved', severity: f.severity, link, dedupKey: `finding:${f.id}:resolved`,
+      title: `Resolved${where}`, body: `A later completed check no longer shows this: ${f.title}` });
+  }
+  return out.map((n) => ({ ...n, title: n.title.slice(0, 300), body: n.body.slice(0, 2000) }));
+}
+
+/**
+ * Writes notifications for finding changes, inside the caller's transaction.
+ * Respects the user's in-app preference and minimum severity.
+ */
+export async function notifyFindingChanges(tx, { userId, walletNetwork, opened = [], escalated = [], resolved = [] }) {
+  const pref = await tx.notificationPreference.findUnique({ where: { userId_channel: { userId, channel: 'in_app' } } });
+  if (pref && !pref.enabled) return 0;
+  const min = RANK[pref?.settings?.minSeverity] ?? RANK[DEFAULT_MIN_SEVERITY];
+  const keep = (list) => list.filter((f) => RANK[f.severity] >= min);
+  const rows = buildNotifications({
+    userId, walletId: walletNetwork.walletId, networkName: walletNetwork.network?.name ?? null,
+    opened: keep(opened), escalated: keep(escalated), resolved: keep(resolved),
+  });
+  if (!rows.length) return 0;
+  return (await tx.notification.createMany({ data: rows, skipDuplicates: true })).count;
+}

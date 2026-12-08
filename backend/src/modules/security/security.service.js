@@ -6,7 +6,7 @@
 //   unavailableChecks the unavailable checks linked to the latest assessment
 //   score             from risk_assessment, never computed here
 import { AuthenticationRequiredError, NotFoundError, ValidationError } from '../../utils/errors.js';
-import { enqueueAssessment } from './jobs.js';
+import { enqueueAssessment, securityAssessKey } from './jobs.js';
 
 const iso = (d) => d?.toISOString() ?? null;
 
@@ -72,9 +72,18 @@ export function createSecurityService({ prisma, queue }) {
       const byId = new Map(links.map((l) => [l.securityCheckId, l.role]));
       const rows = await prisma.securityCheck.findMany({ where: { id: { in: [...byId.keys()] } }, orderBy: { createdAt: 'asc' } });
       checks = rows.map((c) => ({ ...checkDto(c), role: byId.get(c.id) }));
+    } else {
+      // No assessment means no check completed. Show the latest run's checks so the
+      // network reads as unavailable with reasons, not as never checked.
+      const last = await prisma.securityCheck.findFirst({ where: { walletNetworkId: wn.id }, orderBy: { createdAt: 'desc' }, select: { runKey: true } });
+      if (last) {
+        const runId = last.runKey.split(':')[0];
+        const rows = await prisma.securityCheck.findMany({ where: { walletNetworkId: wn.id, runKey: { startsWith: `${runId}:` } }, orderBy: { createdAt: 'asc' } });
+        checks = rows.filter((c) => c.status === 'unavailable').map((c) => ({ ...checkDto(c), role: 'unavailable' }));
+      }
     }
     const findings = await prisma.securityFinding.findMany({ where: { walletNetworkId: wn.id, status: 'open' }, orderBy: [{ lastSeenAt: 'desc' }] });
-    const pending = await prisma.job.findFirst({ where: { dedupKey: `security.assess:${wn.id}`, status: { in: ['pending', 'running'] } }, select: { status: true } });
+    const pending = await prisma.job.findFirst({ where: { dedupKey: { in: [securityAssessKey(wn.id), securityAssessKey(wn.id, true)] }, status: { in: ['pending', 'running'] } }, select: { status: true } });
     return {
       networkId: wn.networkId,
       name: wn.network.name,

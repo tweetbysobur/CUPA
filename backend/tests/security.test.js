@@ -163,3 +163,14 @@ test('scoring: low-confidence potential risk counts 5 less; deterministic for th
   const input = [finding('wallet', ADDR, 'medium'), finding('token', '0xb', 'low')];
   assert.deepEqual(scoreChecks(input), scoreChecks(input));
 });
+
+test('a forced assessment request is never absorbed by a queued background run', async () => {
+  const { enqueueAssessment, securityAssessKey } = await import('../src/modules/security/jobs.js');
+  const keys = [];
+  const queue = { enqueue: async (_t, _p, { dedupKey }) => keys.push(dedupKey) };
+  const id = '240e8e25-9148-4444-acbf-bbd9dd90c427';
+  await enqueueAssessment(queue, id);
+  await enqueueAssessment(queue, id, { force: true });
+  assert.notEqual(keys[0], keys[1]);
+  assert.equal(keys[1], securityAssessKey(id, true));
+});

@@ -560,3 +560,48 @@ model RiskAssessmentCheck {
   @@id([riskAssessmentId, securityCheckId])
   @@map("risk_assessment_check")
 }
+
+// Phase 10: in-app notifications (migration 20261208000003_notifications).
+enum NotificationKind {
+  finding_opened
+  finding_escalated
+  finding_resolved
+
+  @@map("notification_kind")
+}
+
+enum NotificationChannel {
+  in_app
+
+  @@map("notification_channel")
+}
+
+model Notification {
+  id        String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  findingId String?          @map("finding_id") @db.Uuid
+  kind      NotificationKind
+  severity  RiskCategory?
+  title     String
+  body      String
+  link      String?
+  dedupKey  String           @map("dedup_key")
+  readAt    DateTime?        @map("read_at") @db.Timestamptz(6)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([userId, dedupKey], map: "notification_dedup")
+  @@index([userId, createdAt(sort: Desc), id(sort: Desc)], map: "notification_feed_idx")
+  @@map("notification")
+}
+
+model NotificationPreference {
+  id        String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String              @map("user_id") @db.Uuid
+  channel   NotificationChannel
+  enabled   Boolean             @default(true)
+  settings  Json                @default("{}")
+  updatedAt DateTime            @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([userId, channel], map: "notification_preference_user_channel")
+  @@map("notification_preference")
+}

@@ -13,6 +13,7 @@ import { createProviderRegistry } from './modules/wallets/providers/registry.js'
 import { createWalletDataRetrieval } from './modules/wallets/providers/retrieval.js';
 import { createAssessor } from './modules/security/assessor.js';
 import { enqueueAssessment, registerSecurityJobs } from './modules/security/jobs.js';
+import { notifyFindingChanges } from './modules/notifications/notifier.js';
 
 async function main() {
   let config;
@@ -39,8 +40,9 @@ async function main() {
     log: logger.child({ module: 'monitoring' }),
   });
   const { scheduleIntervalMs } = config.monitoring;
-  const retrieval = createWalletDataRetrieval({ registry: providers });
-  const assessor = createAssessor({ prisma, retrieval, options: config.security, log: logger.child({ module: 'security' }) });
+  // Background assessments wait in the GoPlus request queue, so they get a longer timeout than live API calls.
+  const retrieval = createWalletDataRetrieval({ registry: providers, timeoutMs: 120000 });
+  const assessor = createAssessor({ prisma, retrieval, options: config.security, log: logger.child({ module: 'security' }), notify: notifyFindingChanges });
   registerSecurityJobs(registry, { assessor });
   // A monitoring check asks for an assessment; the assessor skips it if one ran within the minimum interval.
   registerMonitoringJobs(registry, { monitor, queue, scheduleIntervalMs, afterCheck: (id) => enqueueAssessment(queue, id) });

@@ -9,7 +9,7 @@ export const NAVIGATION = [
   { label: "Safe Trade Engine", icon: "trade", available: false },
   { label: "Wallet Guardian", icon: "guardian", available: false },
   { label: "AI Security Investigator", icon: "investigator", available: false },
-  { label: "Threat Centre", icon: "threat", available: false },
-  { label: "Notifications", icon: "bell", available: false },
+  { label: "Threat Centre", href: "/threats", icon: "threat", available: true },
+  { label: "Notifications", href: "/notifications", icon: "bell", available: true },
   { label: "Settings", href: "/settings", icon: "settings", available: true },
 ];

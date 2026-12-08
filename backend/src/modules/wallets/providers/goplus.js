@@ -209,8 +209,25 @@ export function createGoPlusAdapter({
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   appKey = null,
   appSecret = null,
+  // Spacing between requests from this process. Keyless GoPlus rate-limits bursts,
+  // so requests are queued and sent one at a time at most this often.
+  minIntervalMs = appKey && appSecret ? 200 : 2000,
 } = {}) {
   const root = baseUrl.replace(/\/+$/, '');
+  let slot = Promise.resolve();
+  let lastSentAt = 0;
+  // Waits for this request's turn. Aborting while queued gives a timeout, never a call.
+  function pace(signal) {
+    const turn = slot.then(async () => {
+      const wait = lastSentAt + minIntervalMs - now();
+      if (wait > 0) await sleep(wait);
+      lastSentAt = now();
+    });
+    slot = turn.catch(() => {});
+    return turn.then(() => {
+      if (signal?.aborted) throw fail('timeout', 'GoPlus did not answer in time.');
+    });
+  }
   let cooldownUntil = 0;
   let token = null; // { value, expiresAt }
   let tokenRetryAt = 0;
@@ -252,6 +269,7 @@ export function createGoPlusAdapter({
     for (const [k, v] of Object.entries(params)) url.searchParams.set(k, String(v));
     for (let attempt = 0; ; attempt += 1) {
       let res;
+      await pace(signal);
       try {
         const bearer = await accessToken(signal);
         const headers = bearer ? { accept: 'application/json', authorization: `Bearer ${bearer}` } : { accept: 'application/json' };

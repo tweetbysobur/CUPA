@@ -12,6 +12,8 @@ import { createJobRegistry } from '../../src/infrastructure/queue/job-registry.j
 import { createAssessor } from '../../src/modules/security/assessor.js';
 import { registerSecurityJobTypesForApi } from '../../src/modules/security/jobs.js';
 import { createSecurityService } from '../../src/modules/security/security.service.js';
+import { notifyFindingChanges } from '../../src/modules/notifications/notifier.js';
+import { createNotificationsService } from '../../src/modules/notifications/notifications.service.js';
 import { ProviderError } from '../../src/modules/wallets/providers/provider-error.js';
 import { createProviderRegistry } from '../../src/modules/wallets/providers/registry.js';
 import { createWalletDataRetrieval } from '../../src/modules/wallets/providers/retrieval.js';
@@ -72,7 +74,7 @@ const healthy = (over = {}) => ({
 });
 
 const assessorWith = (script) =>
-  createAssessor({ prisma: wk, retrieval: createWalletDataRetrieval({ registry: createProviderRegistry([adapter(script)]), timeoutMs: 2000 }) });
+  createAssessor({ prisma: wk, retrieval: createWalletDataRetrieval({ registry: createProviderRegistry([adapter(script)]), timeoutMs: 2000 }), notify: notifyFindingChanges });
 
 before(async () => {
   if (skip) return;
@@ -243,4 +245,60 @@ test('grants: the API cannot write checks, findings or scores; the worker cannot
   await assert.rejects(api.$executeRaw`DELETE FROM risk_assessment`, /permission denied/);
   await assert.rejects(wk.$executeRaw`DELETE FROM security_check`, /permission denied/);
   await assert.rejects(wk.$executeRaw`UPDATE security_finding SET finding_key = 'other'`, /permission denied/);
+});
+
+test('notifications: one per opened, escalated and resolved finding, never repeated for the same change', { skip }, async () => {
+  const { w, wn } = await setup();
+  const notes = createNotificationsService({ prisma: api });
+  await assessorWith(healthy()).assess({ walletNetworkId: wn.id, force: true });
+  await assessorWith(healthy()).assess({ walletNetworkId: wn.id, force: true });
+  let list = await notes.list(alice, { limit: 20 });
+  assert.equal(list.items.length, 2, 'two opened findings, the repeat run adds nothing');
+  assert.ok(list.items.every((n) => n.kind === 'finding_opened' && n.link === `/wallets/${w.id}`));
+  assert.equal((await notes.unreadCount(alice)).unread, 2);
+
+  // The address is reported as a mixer (medium), then as sanctioned (critical): one escalation.
+  const addr = (flags) => healthy({ address_security: () => ({ signals: sigs(flags), dataSources: ['X'], complete: true }) });
+  await assessorWith(addr({ mixer: true })).assess({ walletNetworkId: wn.id, force: true });
+  await assessorWith(addr({ mixer: true, sanctioned: true })).assess({ walletNetworkId: wn.id, force: true });
+  await assessorWith(addr({ mixer: true, sanctioned: true })).assess({ walletNetworkId: wn.id, force: true });
+  // Approval revoked on-chain and the address no longer flagged: two resolutions.
+  const revoked = healthy({ allowance: ({ pairs }) => ({ blockRef: '9', items: pairs.map((p) => ({ token: p.token, spender: p.spender, rawAllowance: '0' })), complete: true }) });
+  await assessorWith(revoked).assess({ walletNetworkId: wn.id, force: true });
+  list = await notes.list(alice, { limit: 20 });
+  const kinds = list.items.map((n) => n.kind).sort();
+  assert.deepEqual(kinds, ['finding_escalated', 'finding_opened', 'finding_opened', 'finding_opened', 'finding_resolved', 'finding_resolved']);
+  assert.equal(list.items.find((n) => n.kind === 'finding_escalated').severity, 'critical');
+  assert.equal((await notes.list(bob, { limit: 20 })).items.length, 0);
+});
+
+test('notifications: preferences filter by severity and can turn in-app off', { skip }, async () => {
+  const { wn } = await setup();
+  const notes = createNotificationsService({ prisma: api });
+  assert.deepEqual(await notes.preferences(alice), { channel: 'in_app', enabled: true, minSeverity: 'low', externalChannels: [] });
+  await notes.setPreferences(alice, { minSeverity: 'critical' });
+  await assessorWith(healthy()).assess({ walletNetworkId: wn.id, force: true });
+  assert.equal((await notes.list(alice, { limit: 20 })).items.length, 0, 'high findings are below the critical threshold');
+  await notes.setPreferences(alice, { enabled: false, minSeverity: 'low' });
+  await assessorWith(healthy({ address_security: () => ({ signals: sigs({ sanctioned: true }), dataSources: [], complete: true }) })).assess({ walletNetworkId: wn.id, force: true });
+  assert.equal((await notes.list(alice, { limit: 20 })).items.length, 0);
+  assert.equal(await owner.securityFinding.count({ where: { status: 'open' } }), 3, 'findings are stored even when notifications are off');
+});
+
+test('notifications: mark read is owner-only, read-all works, content cannot be edited, other users are refused', { skip }, async () => {
+  const { wn } = await setup();
+  const notes = createNotificationsService({ prisma: api });
+  await assessorWith(healthy()).assess({ walletNetworkId: wn.id, force: true });
+  const [n] = (await notes.list(alice, { limit: 1 })).items;
+  await assert.rejects(notes.markRead(bob, n.id), { status: 404 });
+  await notes.markRead(alice, n.id);
+  assert.equal((await notes.unreadCount(alice)).unread, 1);
+  assert.equal((await notes.list(alice, { unread: true, limit: 20 })).items.length, 1);
+  assert.equal((await notes.markAllRead(alice)).marked, 1);
+  await assert.rejects(api.$executeRaw`UPDATE notification SET title = 'x'`, /permission denied/);
+  await assert.rejects(owner.$executeRaw`UPDATE notification SET title = 'x'`, /only read_at/);
+  await assert.rejects(api.$executeRaw`DELETE FROM notification`, /permission denied/);
+  const f = await owner.securityFinding.findFirst();
+  await assert.rejects(wk.$executeRaw`INSERT INTO notification (user_id, finding_id, kind, title, body, dedup_key) VALUES (${bob.userId}::uuid, ${f.id}::uuid, 'finding_opened', 't', 'b', 'x')`, /recipient's own finding/);
+  await assert.rejects(wk.$executeRaw`INSERT INTO notification (user_id, kind, title, body, link, dedup_key) VALUES (${alice.userId}::uuid, 'finding_opened', 't', 'b', 'https://evil.example', 'y')`, /notification_link_internal/);
 });

@@ -14,6 +14,8 @@ import { randomUUID } from 'node:crypto';
 import { approvalRef, approvalSpenderRisk, CHECKS, findingKey, heldTokenSecurity, unavailableListCheck, walletAddressReputation } from './rules.js';
 import { SCORING_V1, scoreChecks } from './scoring.js';
 
+const SEVERITY_RANK = { informational: 0, low: 1, medium: 2, high: 3, critical: 4 };
+
 export const ASSESSMENT_DEFAULTS = {
   maxTokensPerRun: 15,
   tokenConcurrency: 3,
@@ -37,7 +39,9 @@ async function mapLimit(items, limit, fn) {
 
 const first = (r) => r.networks[0];
 
-export function createAssessor({ prisma, retrieval, options = {}, now = () => new Date(), log = null }) {
+// notify: optional (tx, { userId, walletNetwork, opened, escalated, resolved }) run inside the
+// assessment transaction, so a stored change and its notification commit together.
+export function createAssessor({ prisma, retrieval, options = {}, now = () => new Date(), log = null, notify = null }) {
   const o = { ...ASSESSMENT_DEFAULTS, ...options };
 
   // Provider data for one wallet network. Every failure stays an unavailable result.
@@ -125,6 +129,8 @@ export function createAssessor({ prisma, retrieval, options = {}, now = () => ne
     const evidenceByKey = new Map(evidence.map((e) => [e.key, e.id]));
     const rows = checks.map((c) => ({ ...c, id: randomUUID() }));
     const opened = [];
+    const escalated = [];
+    const resolved = [];
 
     await prisma.$transaction(async (tx) => {
       if (evidence.length) {
@@ -148,15 +154,16 @@ export function createAssessor({ prisma, retrieval, options = {}, now = () => ne
         const existing = await tx.securityFinding.findFirst({ where: { findingKey: key, walletNetworkId: wn.id, status: 'open' } });
         if (c.outcome === 'no_issue_detected') {
           if (existing) {
-            await tx.securityFinding.update({ where: { id: existing.id }, data: { status: 'resolved', resolvedAt: at, resolutionCheckId: c.id, updatedAt: at } });
+            resolved.push(await tx.securityFinding.update({ where: { id: existing.id }, data: { status: 'resolved', resolvedAt: at, resolutionCheckId: c.id, updatedAt: at } }));
           }
           continue;
         }
         if (existing) {
-          await tx.securityFinding.update({
+          const updated = await tx.securityFinding.update({
             where: { id: existing.id },
             data: { latestCheckId: c.id, classification: c.outcome, severity: c.finding.severity, title: c.finding.title, uncertaintyNote: c.finding.uncertaintyNote, lastSeenAt: at, updatedAt: at },
           });
+          if (SEVERITY_RANK[updated.severity] > SEVERITY_RANK[existing.severity]) escalated.push(updated);
         } else {
           const f = await tx.securityFinding.create({
             data: {
@@ -166,6 +173,10 @@ export function createAssessor({ prisma, retrieval, options = {}, now = () => ne
           });
           opened.push(f);
         }
+      }
+
+      if (notify && (opened.length || escalated.length || resolved.length)) {
+        await notify(tx, { userId: wn.wallet.userId, walletNetwork: wn, opened, escalated, resolved });
       }
 
       if (scored) {
@@ -179,7 +190,7 @@ export function createAssessor({ prisma, retrieval, options = {}, now = () => ne
         await tx.riskAssessmentCheck.createMany({ data: rows.map((c) => ({ riskAssessmentId: assessment.id, securityCheckId: c.id, networkId: wn.networkId, role: role(c) })) });
       }
     });
-    return { checks: rows.length, opened, assessed: Boolean(scored) };
+    return { checks: rows.length, opened, escalated, resolved, assessed: Boolean(scored) };
   }
 
   return {

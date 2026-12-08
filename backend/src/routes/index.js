@@ -3,6 +3,7 @@ import { createAuthRouter } from '../modules/auth/auth.routes.js';
 import { createHealthRouter } from '../modules/health/health.routes.js';
 import { createNetworkRouter, createTokenRouter, createWalletRouter } from '../modules/wallets/wallet.routes.js';
 import { createFindingRouter, createThreatRouter } from '../modules/security/security.routes.js';
+import { createNotificationsRouter } from '../modules/notifications/notifications.routes.js';
 
 // Central route registration. Product modules are added here once built.
 export function createApiRouter(deps) {
@@ -14,5 +15,6 @@ export function createApiRouter(deps) {
   router.use('/v1/tokens', createTokenRouter(deps));
   router.use('/v1/threats', createThreatRouter(deps));
   router.use('/v1/findings', createFindingRouter(deps));
+  router.use('/v1/notifications', createNotificationsRouter(deps));
   return router;
 }
