@@ -669,6 +669,7 @@ model WalletOwnershipChallenge {
   usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
+  @@index([walletId, createdAt(sort: Desc)], map: "wallet_ownership_challenge_wallet_idx")
   @@map("wallet_ownership_challenge")
 }
 
@@ -723,6 +724,7 @@ model ProtectiveAction {
   createdAt            DateTime                       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt            DateTime                       @default(now()) @map("updated_at") @db.Timestamptz(6)
 
+  @@index([walletNetworkId, createdAt(sort: Desc)], map: "protective_action_wallet_network_idx")
   @@map("protective_action")
 }
 
@@ -735,5 +737,6 @@ model ProtectiveActionEvent {
   occurredAt         DateTime                @map("occurred_at") @db.Timestamptz(6)
   detail             Json?
 
+  @@index([protectiveActionId, occurredAt], map: "protective_action_event_action_idx")
   @@map("protective_action_event")
 }

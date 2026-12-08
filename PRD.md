@@ -825,6 +825,10 @@ None of these may become an implementation assumption until resolved and recorde
 | D-9 | Email and password (Argon2id, verified email required) and Google sign-in (OpenID Connect, Authorization Code with PKCE). Server-side sessions in an HttpOnly cookie. Wallet signatures are not a sign-in method. Accounts are never merged automatically: Google is linked to an existing account only from account settings. | Product owner, 6 December 2026 |
 | D-17 | A signed-in account with a verified email is required to add or monitor wallets and to hold any user-owned record. The public network list stays open without an account. | Product owner, 6 December 2026 |
 | D-14 (original) | Transaction and trade risk analysis, with simulation where a supported provider makes it possible, is in the initial release. CUPA never signs or executes trades. The wallet owner retains approval and signing. | v1.2 |
+| D-4 | Phase 7 (AI Security Investigator) is deferred. No model provider is chosen and no model is called. | Product owner, 8 December 2026 |
+| D-7, D-8 | Notifications are in-app only for now. No email provider and no Telegram in this release. | Product owner, 8 December 2026 |
+| D-11, D-14, D-21 | Safe Trade analyses transaction data the user pastes. CUPA does not construct trades and runs no simulation, so simulation is always reported as unavailable. | Product owner, 8 December 2026 |
+| D-1, D-15 | EVM wallets connect through an injected browser wallet first. WalletConnect follows once a project ID exists. The only protective action is approval revocation (approve to zero). | Product owner, 8 December 2026 |
 
 **Carried over from the draft**
 

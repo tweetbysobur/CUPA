@@ -9,7 +9,8 @@
 //   1. Run prisma/sql/roles.sql (existing roles are kept).
 //   2. Set new random passwords for cupa_migrate, cupa_api and cupa_worker.
 //   3. prisma migrate deploy as cupa_migrate (direct connection).
-//   4. grants_job.sql, grants_wallet.sql, grants_auth.sql and grants_monitoring.sql as cupa_migrate (in this order).
+//   4. Every grants file in GRANT_FILES as cupa_migrate, in order (job, wallet, auth, monitoring,
+//      security, notifications, protective_actions).
 //   5. Smoke test the runtime roles and their limits.
 //   6. Write API_DATABASE_URL (cupa_api, pooled) and WORKER_DATABASE_URL (cupa_worker, direct)
 //      to the Vercel Production environment as sensitive variables.
@@ -60,6 +61,17 @@ async function connect(url) {
   return c;
 }
 
+// Applied in this order as cupa_migrate after the migrations. Each is idempotent.
+const GRANT_FILES = [
+  'prisma/sql/grants_job.sql',
+  'prisma/sql/grants_wallet.sql',
+  'prisma/sql/grants_auth.sql',
+  'prisma/sql/grants_monitoring.sql',
+  'prisma/sql/grants_security.sql',
+  'prisma/sql/grants_notifications.sql',
+  'prisma/sql/grants_protective_actions.sql',
+];
+
 const sqlStatements = (file) =>
   readFileSync(join(backendDir, file), 'utf8')
     .split('\n').filter((l) => !l.startsWith('--') && !l.startsWith('\\')).join('\n')
@@ -93,13 +105,13 @@ try {
   // 4. Grants
   const mig = await connect(migrateUrl);
   try {
-    for (const file of ['prisma/sql/grants_job.sql', 'prisma/sql/grants_wallet.sql', 'prisma/sql/grants_auth.sql', 'prisma/sql/grants_monitoring.sql']) {
+    for (const file of GRANT_FILES) {
       for (const stmt of sqlStatements(file)) await mig.query(stmt);
     }
   } finally {
     await mig.end();
   }
-  step('grants_job.sql, grants_wallet.sql, grants_auth.sql and grants_monitoring.sql applied');
+  step(`${GRANT_FILES.map((f) => f.split('/').pop()).join(', ')} applied`);
 
   // 5. Smoke test
   const apiUrl = urlFor('cupa_api', pass.api, { pooled: true });
@@ -113,11 +125,13 @@ try {
     if (!denied) fail('cupa_api must not have UPDATE on job');
     const noCreate = await api.query('CREATE TABLE cupa_smoke (id int)').then(() => false, () => true);
     if (!noCreate) fail('cupa_api must not have CREATE on the schema');
+    const noEvent = await api.query('INSERT INTO protective_action_event (protective_action_id, to_status, actor, occurred_at) VALUES (gen_random_uuid(), \'prepared\', \'user\', now())').then(() => false, (e) => e.code === '42501');
+    if (!noEvent) fail('cupa_api must not have INSERT on protective_action_event');
   } finally {
     await api.end();
     await worker.end();
   }
-  step('runtime roles connect; cupa_api has no UPDATE on job and no CREATE');
+  step('runtime roles connect; cupa_api has no UPDATE on job, no CREATE and no INSERT on protective_action_event');
 
   // 6. Vercel environment variables
   for (const [key, value] of [['API_DATABASE_URL', apiUrl], ['WORKER_DATABASE_URL', workerUrl]]) {

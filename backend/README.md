@@ -14,15 +14,20 @@ Built:
 - Authentication (D-9 resolved): email and password with Argon2id, required email verification, password reset with single-use expiring tokens, and Google sign-in (OAuth 2.0 Authorization Code with PKCE, ID token checked on the server). Server-side sessions in `user_session`, CSRF protection and Postgres-backed rate limits. Code in `src/modules/auth/`.
 - Wallet records (D-17 resolved): adding and monitoring wallets needs a signed-in account with a verified email. Code in `src/modules/wallets/`.
 - Continuous Monitoring (Phase 4), in `src/modules/monitoring/`. The user turns monitoring on per wallet network; it starts off. The worker runs two job types: `monitoring.schedule` (self-renewing, one per slot, re-enqueued at worker start) and `monitoring.check` (one per wallet network, deduplicated). Each check polls native transfers (Alchemy), token transfers and DEX trades (CoinGecko) over a time window that overlaps the last checkpoint, and compares GoPlus approvals with the last snapshot. Unfinished pages resume from a saved cursor in the next run. New activity is stored in `monitoring_event` (append-only, unique per wallet network and dedup key, with provider, retrieval time and the normalised item as evidence). Every check writes a `monitoring_run`. Status follows DATABASE_SCHEMA.md 6.2: never `active` before a success, `degraded` when part of a run failed or is unfinished, `unavailable` when every provider failed, with backoff after repeated failures. Events are observations, never findings. Polling only: no webhooks or WebSockets.
+- Threat Detection and Risk Assessment (Phases 5 and 6), in `src/modules/security/`. The worker job `security.assess` gathers address reputation, approvals, held tokens and on-chain allowances, runs three deterministic rule sets and stores each check as completed (with an outcome) or unavailable (with a reason). Findings rest only on completed checks and resolve only through a later completed check of the same target, never by absence. Scoring `v1-provisional` is deterministic, and no assessment is written when no check completed. Every provider-reported issue is a potential risk with an uncertainty note; no rule yet produces a confirmed finding.
+- Threat Centre (Phase 9): open and resolved findings across the user's wallets, worst first.
+- Notifications (Phase 10), in `src/modules/notifications/`. In-app only (email D-7 and Telegram D-8 are undecided). Written inside the assessment transaction, one per finding change (opened, escalated, resolved), with per-user preferences.
+- Approval Guardian and protective actions (Phase 8), in `src/modules/protection/`. A watch-only EVM wallet becomes connected when its owner signs a one-time message in their browser wallet; CUPA recovers the signer and stores no signature. CUPA prepares an unsigned `approve(spender, 0)` only after reading the allowance on-chain, shows a preview, and the owner sends it from their own wallet. The worker job `protective.verify` compares the canonical intent (PO-3) and reads the receipt. The database enforces the lifecycle, eligibility, immutability, intent hashes (PO-4) and lifecycle events.
+- Safe Trade (Phase 8), in `src/modules/safe-trade/`. Decodes a pasted transaction (approve, increaseAllowance, transfer, transferFrom, setApprovalForAll, plain transfers) and checks its addresses and token with GoPlus. Simulation is always reported as an unavailable check. Nothing is stored.
 
 Not built yet:
 
-- **Product tables.** `job`, the wallet tables and the authentication tables exist. All other entities in DATABASE_SCHEMA.md wait for verification items V-1 to V-12 (section 20.4). V-10 (Prisma-generated SQL) and V-12 (generated-column hashing) block their migrations.
+- **Remaining product tables.** Assets, transactions, incidents, investigations, transaction analysis and the audit log are not built. `approval` stores the token address instead of `asset_id` until the asset table exists (documented in the migration).
 - **Email delivery.** The provider is open (D-7). `EMAIL_PROVIDER=none` is the only value. Verification and reset emails are not sent, so email and password accounts cannot verify until a provider is chosen. The code reports `emailDelivery: unavailable` instead of pretending.
 - **Retention.** Pruning of expired sessions, tokens and rate-limit rows waits for D-10.
-- **Job types.** Only the monitoring jobs are registered. Retry and timeout values per provider are open (API_INTEGRATION.md V-7).
-- **Provider integrations.** CoinGecko serves wallet balances, USD valuation, token transfers and DEX trades on all six networks when `COINGECKO_API_KEY` is set (API_INTEGRATION.md 5.1). Token transfers exclude native coin transfers, so activity is always partial. Alchemy serves native coin transfers on Ethereum, Base, Arbitrum, Polygon and BNB Smart Chain, and SOL balance changes on Solana, when `ALCHEMY_API_KEY` is set (5.4). GoPlus serves token security signals on all six networks, and address security and ERC-20 approvals on the five EVM networks, through its public API. A key is optional (5.5). Provider signals are evidence only: no adapter scores or decides findings. No RPC, WalletConnect or Solana Wallet Adapter integration yet.
-- **Product modules.** None exist yet (the investigator, Wallet Guardian, Approval Guardian, Safe Trade, Portfolio, Intelligence, notifications).
+- **Job types.** Registered: `monitoring.schedule`, `monitoring.check`, `security.assess` and `protective.verify`. Retry and timeout values per provider are still open (API_INTEGRATION.md V-7).
+- **Provider integrations.** CoinGecko serves wallet balances, USD valuation, token transfers and DEX trades on all six networks when `COINGECKO_API_KEY` is set (API_INTEGRATION.md 5.1). Token transfers exclude native coin transfers, so activity is always partial. Alchemy serves native coin transfers on Ethereum, Base, Arbitrum, Polygon and BNB Smart Chain, and SOL balance changes on Solana, when `ALCHEMY_API_KEY` is set (5.4). GoPlus serves token security signals on all six networks, and address security and ERC-20 approvals on the five EVM networks, through its public API. A key is optional (5.5). Alchemy also reads ERC-20 allowances (`eth_call`) and transaction receipts on the five EVM networks. Provider signals are evidence only: no adapter scores or decides findings. No WalletConnect (needs a project ID) or Solana Wallet Adapter integration yet.
+- **Product modules.** The AI Security Investigator (Phase 7) is deferred: no model is called anywhere (D-4). Portfolio Intelligence and Token and Contract Intelligence pages are not built. Protective action expiry is unresolved, so `expires_at` is never set.
 
 CUPA never signs, submits or executes transactions, and never stores private keys or seed phrases. Nothing in this backend can sign or submit a transaction.
 
@@ -88,14 +93,19 @@ DATABASE_URL="postgresql://cupa_migrate:...@localhost:5432/cupa" npx prisma migr
 psql "postgresql://cupa_migrate:...@localhost:5432/cupa" -f prisma/sql/grants_job.sql
 psql "postgresql://cupa_migrate:...@localhost:5432/cupa" -f prisma/sql/grants_wallet.sql
 psql "postgresql://cupa_migrate:...@localhost:5432/cupa" -f prisma/sql/grants_auth.sql
+psql "postgresql://cupa_migrate:...@localhost:5432/cupa" -f prisma/sql/grants_monitoring.sql
+psql "postgresql://cupa_migrate:...@localhost:5432/cupa" -f prisma/sql/grants_security.sql
+psql "postgresql://cupa_migrate:...@localhost:5432/cupa" -f prisma/sql/grants_notifications.sql
+psql "postgresql://cupa_migrate:...@localhost:5432/cupa" -f prisma/sql/grants_protective_actions.sql
 ```
 
-See `prisma/sql/README.md` for what each script does. The `cupa_event_writer` ownership transfer and triggers (DATABASE_SCHEMA.md 20.2) are not scripted yet, because their tables do not exist.
+See `prisma/sql/README.md` for what each script does. `roles.sql` makes `cupa_migrate` a member of `cupa_event_writer`, which the protective_actions migration needs to hand the event-writing trigger functions to that role (DATABASE_SCHEMA.md 20.2).
 
 ## Migration workflow
 
 - Migrations are hand-written SQL in `prisma/migrations/<timestamp>_<name>/migration.sql`. They include the check constraints, partial indexes, triggers and grants that Prisma cannot express.
 - `prisma/schema.prisma` mirrors the SQL so Prisma Client has types. After editing it, compare `npx prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --shadow-database-url <url> --script` with the SQL (V-10). For the `job`, `wallet_intelligence` and `authentication` migrations it reports an empty migration: Prisma neither drops nor recreates the hand-written checks and partial indexes. Any other output must be explained before merging.
+- V-10 result on the Phase 5 to 11 branch (local PostgreSQL 16, 8 December 2026): the diff holds only `DROP CONSTRAINT` statements for 26 foreign keys, and nothing else. They are `monitoring_run_job_id_fkey` (already present at the Phase 4 release) and the foreign keys of the security, notification and protective action tables. The models for those tables are scalar-only on purpose: many keys are composite (wallet network, network and ecosystem) and the code joins by id. The keys exist in the database, which enforces them. Prisma would drop them only if someone generated a migration from the schema, which this workflow never does.
 - Apply with `npx prisma migrate deploy` as `cupa_migrate` only. Never run `prisma db push`, and never `prisma migrate dev` against a shared database.
 - Production: migrations are reviewed before merge and applied by the migration role, never from a developer machine (DATABASE_SCHEMA.md 21).
 
@@ -140,6 +150,29 @@ Monitoring, under `/api/v1/wallets/:walletId`:
 | PATCH | `/monitoring` | `{ enabled, networks? }`. Turns monitoring on or off for the listed networks, or all of the wallet's networks. |
 | GET | `/monitoring/events` | Observed activity, newest first. `network`, `limit` (1 to 50) and `cursor`. |
 
+Security, notifications and protective actions:
+
+| Method | Path | Meaning |
+|---|---|---|
+| GET | `/v1/wallets/:walletId/security` | Per network: latest assessment, open findings, unavailable checks, pending run |
+| POST | `/v1/wallets/:walletId/security/assess` | Queues a fresh assessment of each selected network (202) |
+| GET | `/v1/threats?status=open\|resolved` | Threat Centre feed across the user's wallets |
+| GET | `/v1/findings/:findingId` | One finding with its checks and evidence provenance |
+| GET | `/v1/notifications` | In-app notifications, newest first, with a cursor |
+| GET | `/v1/notifications/unread-count` | Unread count |
+| POST | `/v1/notifications/:id/read`, `/v1/notifications/read-all` | Mark read |
+| GET, PATCH | `/v1/notifications/preferences` | `{ enabled, minSeverity }` for in-app |
+| POST | `/v1/wallets/:walletId/ownership/challenge` | One-time message to sign (expires in 10 minutes) |
+| POST | `/v1/wallets/:walletId/ownership/verify` | `{ challengeId, signature, connector }`. Recovers the signer; marks the wallet connected |
+| GET | `/v1/wallets/:walletId/guardian` | Approvals per network, each allowance read on-chain now and stored |
+| GET | `/v1/actions` | Protective action history |
+| POST | `/v1/actions/revocations` | `{ approvalId, idempotencyKey }`. Prepares an unsigned revocation from a fresh read |
+| GET | `/v1/actions/:actionId` | One action with its lifecycle events |
+| POST | `/v1/actions/:actionId/present` | The owner opens it in the wallet. Returns the unsigned transaction |
+| POST | `/v1/actions/:actionId/submission` | `{ txHash }` returned by the owner's wallet. Queues verification |
+| POST | `/v1/actions/:actionId/reject`, `/cancel` | Owner declined in the wallet, or cancelled before sending |
+| POST | `/v1/safe-trade/check` | `{ networkId, to, value?, data? }`. Decodes and checks a transaction; stores nothing |
+
 Sessions: the cookie holds a random 256-bit token. The database stores only its SHA-256. Cookie flags: HttpOnly, SameSite=Lax, Path=/, and Secure with the `__Host-` prefix in production. Every unsafe request under `/api` must come from `APP_URL` or a `CORS_ORIGIN` origin, and a signed-in one must send `X-CSRF-Token`. Rate limits answer 429 with `Retry-After`.
 
 Every response has the shape `{ success, data | error, requestId }`. The `X-Request-Id` header is echoed when it is well-formed, otherwise a new one is generated.
@@ -151,7 +184,7 @@ npm test         # unit and HTTP tests; no database needed
 npm run test:db  # queue and role tests against a migrated test database
 ```
 
-`test:db` needs `TEST_DATABASE_URL` (as `cupa_migrate`, used for cleanup), `TEST_WORKER_DATABASE_URL` and `TEST_API_DATABASE_URL`. It deletes every row in `job`, the wallet, monitoring and authentication tables, so use a disposable database only. The tests are skipped if these variables are missing.
+`test:db` needs `TEST_DATABASE_URL` (as `cupa_migrate`, used for cleanup), `TEST_WORKER_DATABASE_URL` and `TEST_API_DATABASE_URL`. It deletes every row in `job`, the wallet, monitoring, security, notification, protective action and authentication tables, so use a disposable database only. The tests are skipped if these variables are missing.
 
 ## Outstanding blockers
 

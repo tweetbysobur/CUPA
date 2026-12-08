@@ -66,6 +66,8 @@ Set per Vercel environment. Values never go in the repository.
 | `COINGECKO_BASE_URL` | optional | never | default | default | Only `https://pro-api.coingecko.com/api/v3` is accepted. Leave unset to use it |
 | `EMAIL_PROVIDER`, `EMAIL_FROM` | optional | | | | Only `none` exists (D-7). No email is sent |
 | `CLIENT_IP_HEADER` | optional | | | | `x-real-ip` on Vercel so rate limits key on the client, not the edge |
+| `GOPLUS_APP_KEY`, `GOPLUS_APP_SECRET` | optional, both or neither | same values | none | owner's key | Without them GoPlus is called keyless and paced to one request every 2 seconds per process, so assessments of wallets with many tokens show more unavailable token checks |
+| `SECURITY_ASSESS_MIN_INTERVAL_MS`, `SECURITY_MAX_TOKENS_PER_RUN` | | optional | | | Assessment tuning. Defaults 3600000 and 15 |
 
 Role separation. Vercel environment variables are set per project and environment. No documented way to scope a variable to one service or daemon was found. So the API and the worker would both see `DATABASE_URL`. Implemented: `src/worker.js` reads `WORKER_DATABASE_URL` through `workerEnv()`, fails to start without it, and never falls back to `DATABASE_URL`. The API never reads `WORKER_DATABASE_URL`.
 
@@ -79,7 +81,8 @@ Pooled API URL for Prisma 6 with a transaction-mode pooler: add `pgbouncer=true&
 
 - Run `prisma migrate deploy` as `cupa_migrate` over a direct connection.
 - Run it from a controlled step, never in the Vercel build and never from a developer machine against production.
-- Run `prisma/sql/roles.sql`, then `grants_job.sql`, `grants_wallet.sql`, `grants_auth.sql` and `grants_monitoring.sql` in that order (README in `backend/prisma/sql`).
+- Run `prisma/sql/roles.sql`, then `grants_job.sql`, `grants_wallet.sql`, `grants_auth.sql`, `grants_monitoring.sql`, `grants_security.sql`, `grants_notifications.sql` and `grants_protective_actions.sql` in that order (README in `backend/prisma/sql`).
+- The protective_actions migration needs `cupa_migrate` to be a member of `cupa_event_writer`. `roles.sql` now grants it. On an existing environment, run `GRANT cupa_event_writer TO cupa_migrate;` as the administrator before migrating.
 
 ## 6. Production deployment workflow
 
@@ -146,8 +149,8 @@ Decisions (6 December 2026): PO-4 adopts the trigger fallback for V-12. PO-5 acc
 1. Runs `roles.sql`. Existing roles are kept.
 2. Sets new passwords for `cupa_migrate`, `cupa_api` and `cupa_worker`.
 3. Migrates as `cupa_migrate`.
-4. Applies `grants_job.sql`, `grants_wallet.sql`, `grants_auth.sql` and `backend/prisma/sql/grants_monitoring.sql`, in that order.
-5. Smoke-tests the runtime roles.
+4. Applies every grants script in order: job, wallet, auth, monitoring, security, notifications, protective_actions.
+5. Smoke-tests the runtime roles, including that `cupa_api` cannot insert lifecycle events.
 6. Writes `API_DATABASE_URL` (`cupa_api`, pooled) and `WORKER_DATABASE_URL` (`cupa_worker`, direct) to Vercel Production as sensitive variables.
 
 Release order for a commit that adds a migration (Phase 4 adds `20261208000001_continuous_monitoring`):
@@ -156,6 +159,16 @@ Release order for a commit that adds a migration (Phase 4 adds `20261208000001_c
 2. Apply `backend/prisma/sql/grants_monitoring.sql` as `cupa_migrate`, the table owner. It must run after the migration, and after `grants_wallet.sql`, which resets `wallet_network`.
 3. Verify. `prisma migrate status` reports the database is up to date. Check the runtime roles' grants on `monitoring_run`, `monitoring_event` and the `wallet_network` columns, for example in `information_schema.table_privileges` and `information_schema.column_privileges`.
 4. Only then push to `main`.
+
+Release order for Phases 5 to 11 (branch `phase5-11-implementation`, not yet released). Three migrations: `20261208000002_security_assessment`, `20261208000003_notifications`, `20261208000004_protective_actions`.
+
+1. As the administrator: `GRANT cupa_event_writer TO cupa_migrate;` (or re-run `roles.sql`).
+2. As `cupa_migrate`, direct connection, from a checkout of the release commit: `prisma migrate deploy`.
+3. As `cupa_migrate`: `grants_security.sql`, then `grants_notifications.sql`, then `grants_protective_actions.sql`.
+4. Verify: `prisma migrate status`; the three event functions are owned by `cupa_event_writer`; `cupa_event_writer` has no CREATE on the schema; `cupa_api` has no INSERT on `protective_action_event` and no UPDATE on `protective_action.verified_at`.
+5. Only then push to `main`.
+
+Not run against production. The release also needs the worker daemon running, because assessments, notifications and verification all happen there.
 
 The `cupa_migrate` password is never stored. Each run sets a new one. Re-running also rotates the runtime passwords.
 

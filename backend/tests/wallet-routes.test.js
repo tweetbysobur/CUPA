@@ -70,11 +70,11 @@ test('registration validates address, access type, networks and label', async ()
   await request(app).get('/w?limit=500').expect(400);
 });
 
-test('connected registration waits on D-1 and D-9 and writes nothing', async () => {
+test('connected registration is refused, points to ownership proof (D-1) and writes nothing', async () => {
   const service = createWalletService({ prisma: new Proxy({}, { get: () => { throw new Error('no database access expected'); } }), retrieval: null });
   const res = await request(withIdentity(service)).post('/w').send({ address: '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed', accessType: 'connected', networks: ['ethereum'] }).expect(501);
   assert.equal(res.body.error.code, 'DECISION_PENDING');
-  assert.deepEqual(res.body.error.details.decisions, ['D-1', 'D-9']);
+  assert.deepEqual(res.body.error.details.decisions, ['D-1']);
 });
 
 test('an invalid address is rejected with a reason and is not echoed back', async () => {

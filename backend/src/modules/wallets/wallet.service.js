@@ -135,9 +135,7 @@ export function createWalletService({ prisma, retrieval, now = () => new Date() 
     },
 
     // FR-001, FR-002. A connected address only becomes a connected wallet after
-    // the owner proves control. How that proof works depends on the wallet
-    // providers (D-1) and the authentication method (D-9). Until then nothing
-    // is written.
+    // the owner proves control through the ownership challenge. Nothing is written here.
     async registerConnected() {
       // A wallet becomes connected only through the ownership proof (POST /wallets/:id/ownership/*),
       // never by a claim in the registration body.
