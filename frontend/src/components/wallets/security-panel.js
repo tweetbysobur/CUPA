@@ -18,6 +18,8 @@ function targetText(f) {
     const [token, spender] = f.targetRef.split("|");
     return `Token ${shortAddress(token)}, spender ${shortAddress(spender)}`;
   }
+  if (f.targetType === "token_account") return `Token account ${shortAddress(f.targetRef)}`;
+  if (f.checkId === "solana_mint_authority") return `Mint ${shortAddress(f.targetRef)}`;
   return shortAddress(f.targetRef);
 }
 

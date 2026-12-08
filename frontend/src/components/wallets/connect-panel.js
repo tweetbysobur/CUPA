@@ -8,10 +8,12 @@ import { Panel } from "@/components/ui/panel";
 import { Status } from "@/components/ui/status";
 import { apiRequest } from "@/lib/api";
 import { isUserRejection, provider, requestAccounts, signMessage } from "@/lib/evm-wallet";
+import * as sol from "@/lib/solana-wallet";
 import { formatDateTime, walletFailure } from "@/lib/wallets";
 
-// Connects a watch-only EVM wallet by proving control: the user signs a one-time
+// Connects a watch-only wallet by proving control: the user signs a one-time
 // message in their own wallet. Needed before CUPA can prepare a protective action.
+// EVM uses the injected browser wallet. Solana uses the Wallet Standard.
 export function ConnectPanel({ wallet, onChange }) {
   const session = useSession();
   const [hasWallet, setHasWallet] = useState(null);
@@ -20,14 +22,47 @@ export function ConnectPanel({ wallet, onChange }) {
   const connected = wallet.accessType === "connected" && wallet.connection?.status === "connected";
 
   useEffect(() => {
-    const t = setTimeout(() => setHasWallet(Boolean(provider())), 0);
+    const t = setTimeout(() => setHasWallet(wallet.ecosystem === "solana" ? sol.discoverWallets().length > 0 : Boolean(provider())), 0);
     return () => clearTimeout(t);
-  }, []);
+  }, [wallet.ecosystem]);
 
-  if (wallet.ecosystem !== "evm") return null;
+  if (!["evm", "solana"].includes(wallet.ecosystem)) return null;
+  const solana = wallet.ecosystem === "solana";
+
+  async function connectSolana() {
+    const [w] = sol.discoverWallets();
+    if (!w) return setMessage({ tone: "danger", text: "No Solana wallet was found in this browser." });
+    setStep(`Open ${w.name} and choose this address`);
+    const account = (await sol.connect(w)).find((a) => a.address === wallet.address);
+    if (!account) return setMessage({ tone: "danger", text: `${w.name} did not share ${wallet.address}. Switch to that account in your wallet and try again.` });
+    setStep("Preparing the message");
+    const c = await apiRequest("POST", `/v1/wallets/${wallet.id}/ownership/challenge`, { body: {}, csrfToken: session.csrfToken });
+    if (c.kind !== "ok") return setMessage({ tone: "danger", text: walletFailure(c, session, "The message could not be prepared.") });
+    setStep("Sign the message in your wallet");
+    const signature = await sol.signMessage(w, account, c.data.message);
+    setStep("Checking the signature");
+    const v = await apiRequest("POST", `/v1/wallets/${wallet.id}/ownership/verify`, {
+      body: { challengeId: c.data.challengeId, signature, connector: "wallet_standard" },
+      csrfToken: session.csrfToken,
+    });
+    if (v.kind !== "ok") return setMessage({ tone: "danger", text: walletFailure(v, session, "The signature could not be checked.") });
+    const r = await apiRequest("GET", `/v1/wallets/${wallet.id}`);
+    if (r.kind === "ok") onChange(r.data);
+    setMessage({ tone: "success", text: "Wallet connected. You can now prepare delegate revocations in Approval Guardian." });
+  }
 
   async function connect() {
     setMessage(null);
+    if (solana) {
+      try {
+        await connectSolana();
+      } catch (err) {
+        setMessage({ tone: "danger", text: sol.isUserRejection(err) ? "You declined in your wallet. Nothing changed." : "Your wallet did not complete the request. Nothing changed." });
+      } finally {
+        setStep(null);
+      }
+      return;
+    }
     try {
       setStep("Open your wallet and choose this address");
       const accounts = await requestAccounts();
@@ -72,7 +107,7 @@ export function ConnectPanel({ wallet, onChange }) {
       <div className="space-y-3 text-sm">
         {connected ? (
           <>
-            <Status tone="success">Connected with a browser wallet since {formatDateTime(wallet.connection.connectedAt)}</Status>
+            <Status tone="success">Connected with {solana ? "a Solana wallet" : "a browser wallet"} since {formatDateTime(wallet.connection.connectedAt)}</Status>
             <div>
               <Button onClick={disconnect}>Disconnect</Button>
             </div>
@@ -81,12 +116,16 @@ export function ConnectPanel({ wallet, onChange }) {
           <>
             <Status tone="unavailable">Watch-only. CUPA can read this wallet but cannot prepare protective actions for it.</Status>
             {hasWallet === false && (
-              <p className="text-fg-2">No browser wallet was found in this browser. WalletConnect is not available yet, so connecting needs a browser wallet extension.</p>
+              <p className="text-fg-2">
+                {solana
+                  ? "No Solana wallet was found in this browser. Connecting needs a wallet extension that supports the Wallet Standard, such as Phantom, Solflare or Backpack."
+                  : "No browser wallet was found in this browser. WalletConnect is not available yet, so connecting needs a browser wallet extension."}
+              </p>
             )}
             {hasWallet && (
               <div className="flex flex-wrap items-center gap-3">
                 <Button variant="primary" onClick={connect} disabled={Boolean(step)}>
-                  Connect with browser wallet
+                  {solana ? "Connect with Solana wallet" : "Connect with browser wallet"}
                 </Button>
                 {step && (
                   <span role="status" className="text-fg-2">

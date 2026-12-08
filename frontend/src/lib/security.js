@@ -9,6 +9,8 @@ export const CHECK_LABEL = {
   wallet_address_reputation: "Address reputation",
   approval_spender_risk: "Token approvals",
   held_token_security: "Held token contracts",
+  solana_token_delegate: "Token account delegates",
+  solana_mint_authority: "Mint authorities and extensions",
 };
 
 export const checkLabel = (id) => CHECK_LABEL[id] ?? id;
@@ -18,9 +20,12 @@ export function unavailableMeaning(check) {
   const scope = check.detail?.scope;
   if (scope === "approval_list") return "Approvals were not checked. Risky approvals may exist that this score does not reflect.";
   if (scope === "token_inventory") return "Held tokens were not checked. Risky tokens may exist that this score does not reflect.";
+  if (scope === "token_accounts") return "Token accounts were not read on-chain. Delegates or risky mint authorities may exist that this score does not reflect.";
   if (check.checkId === "wallet_address_reputation") return "The address reputation was not checked, so it is not part of this score.";
   if (check.checkId === "approval_spender_risk") return "This approval could not be checked, so it is not part of this score.";
   if (check.checkId === "held_token_security") return "This token could not be checked, so it is not part of this score.";
+  if (check.checkId === "solana_token_delegate") return "This token account could not be checked, so it is not part of this score.";
+  if (check.checkId === "solana_mint_authority") return "This mint could not be checked, so it is not part of this score.";
   return "This check is not part of this score.";
 }
 

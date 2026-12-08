@@ -26,8 +26,19 @@ export const APPROVAL_STATE = {
 // Raw token units, because decimals are not stored with the approval.
 export function allowanceText(a) {
   if (a.state === "unknown" || a.amountRaw === null) return "Unknown";
+  if (a.kind === "delegate") return `Delegated ${BigInt(a.amountRaw).toLocaleString("en-US")} base units`;
   if (a.isUnlimited) return "Unlimited";
   return `${BigInt(a.amountRaw).toLocaleString("en-US")} base units`;
+}
+
+// A raw token amount with its decimals, for Solana where decimals are read on-chain.
+export function unitsText(raw, decimals) {
+  if (raw === null || raw === undefined) return "Unknown";
+  if (!Number.isInteger(decimals)) return `${BigInt(raw).toLocaleString("en-US")} base units`;
+  const v = BigInt(raw);
+  const base = 10n ** BigInt(decimals);
+  const frac = (v % base).toString().padStart(decimals, "0").replace(/0+$/, "");
+  return `${(v / base).toLocaleString("en-US")}${frac ? `.${frac}` : ""}`;
 }
 
 export function newIdempotencyKey() {

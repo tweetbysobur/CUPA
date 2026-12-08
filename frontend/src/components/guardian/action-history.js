@@ -74,7 +74,15 @@ export function ActionHistory() {
             <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0 text-sm">
                 <p className="text-fg">
-                  Revoke {a.preview.token.symbol ?? "token"} approval for <span className="font-mono text-xs">{shortAddress(a.preview.parameters.spender)}</span>
+                  {a.preview.parameters.delegate ? (
+                    <>
+                      Revoke delegate <span className="font-mono text-xs">{shortAddress(a.preview.parameters.delegate)}</span> on token account <span className="font-mono text-xs">{shortAddress(a.preview.parameters.tokenAccount)}</span>
+                    </>
+                  ) : (
+                    <>
+                      Revoke {a.preview.token.symbol ?? "token"} approval for <span className="font-mono text-xs">{shortAddress(a.preview.parameters.spender)}</span>
+                    </>
+                  )}
                 </p>
                 <p className="text-fg-2">
                   {a.walletLabel ?? shortAddress(a.walletAddress)} · {a.networkName} · prepared {formatDateTime(a.preparedAt)}

@@ -11,7 +11,8 @@ import { Status } from "@/components/ui/status";
 import { VerifyEmailNotice } from "@/components/wallets/verify-email-notice";
 import { apiGet, apiRequest } from "@/lib/api";
 import { ensureChain, isUserRejection, provider, sendTransaction } from "@/lib/evm-wallet";
-import { actionStatus, allowanceText, APPROVAL_STATE, newIdempotencyKey, TERMINAL } from "@/lib/guardian";
+import * as sol from "@/lib/solana-wallet";
+import { actionStatus, allowanceText, APPROVAL_STATE, newIdempotencyKey, TERMINAL, unitsText } from "@/lib/guardian";
 import { formatDateTime, reasonText, shortAddress, walletFailure } from "@/lib/wallets";
 
 const SLOW = 30000;
@@ -26,7 +27,7 @@ function Row({ label, children }) {
 }
 
 // Step 5 to 9 for one approval: preview, explicit confirmation, the user's wallet, verification.
-function RevokeFlow({ approval, onDone }) {
+function RevokeFlow({ approval, walletAddress, onDone }) {
   const session = useSession();
   const key = useRef(newIdempotencyKey());
   const [action, setAction] = useState(null);
@@ -63,8 +64,53 @@ function RevokeFlow({ approval, onDone }) {
     return () => clearInterval(t);
   }, [action, onDone]);
 
+  // Solana: a fresh unsigned Revoke from CUPA, signed and sent by the user's own wallet.
+  async function openInSolanaWallet() {
+    setMessage(null);
+    const [w] = sol.discoverWallets();
+    if (!w) return setMessage({ tone: "danger", text: "No Solana wallet was found. Open CUPA in a browser with your Solana wallet extension." });
+    let account;
+    try {
+      setBusy(`Open ${w.name} and choose this address`);
+      account = (await sol.connect(w)).find((a) => a.address === walletAddress);
+    } catch {
+      setBusy(null);
+      return setMessage({ tone: "danger", text: "Your wallet did not connect. Nothing was sent." });
+    }
+    if (!account) {
+      setBusy(null);
+      return setMessage({ tone: "danger", text: `${w.name} did not share ${walletAddress}. Switch to that account and try again.` });
+    }
+    setBusy("Preparing a fresh transaction");
+    const p = await post(`/v1/actions/${action.id}/present`);
+    if (p.kind !== "ok") {
+      setBusy(null);
+      return setMessage({ tone: "danger", text: walletFailure(p, session, "The action could not be opened.") });
+    }
+    setAction(p.data);
+    let signature;
+    try {
+      setBusy("Approve or reject the transaction in your wallet");
+      signature = await sol.signAndSendTransaction(w, account, p.data.transaction.transactionBase64);
+    } catch (err) {
+      setBusy(null);
+      if (sol.isUserRejection(err)) {
+        const r = await post(`/v1/actions/${action.id}/reject`);
+        if (r.kind === "ok") setAction(r.data);
+        return setMessage({ tone: "info", text: "You rejected it in your wallet. Nothing was sent." });
+      }
+      return setMessage({ tone: "danger", text: "Your wallet did not send the transaction. Nothing was recorded as sent. You can try again or cancel." });
+    }
+    setBusy("Recording the transaction");
+    const s = await post(`/v1/actions/${action.id}/submission`, { txHash: signature });
+    setBusy(null);
+    if (s.kind === "ok") setAction(s.data);
+    else setMessage({ tone: "danger", text: `Your wallet sent transaction ${signature}, but CUPA could not record it. Keep this signature.` });
+  }
+
   async function openInWallet() {
     setMessage(null);
+    if (approval.kind === "delegate") return openInSolanaWallet();
     if (!provider()) return setMessage({ tone: "danger", text: "No browser wallet was found. Open CUPA in a browser with your wallet extension." });
     setBusy("Opening in your wallet");
     const p = await post(`/v1/actions/${action.id}/present`);
@@ -107,17 +153,33 @@ function RevokeFlow({ approval, onDone }) {
   const pv = action.preview;
   const st = actionStatus(action.status);
   const unsent = ["prepared", "presented"].includes(action.status);
+  const solana = approval.kind === "delegate";
   return (
     <div className="mt-3 space-y-3 rounded-md border border-border bg-surface-2 p-4">
       <Status tone={st.tone}>{st.label}</Status>
       <dl className="divide-y divide-border">
-        <Row label="Network">{pv.network.name} (chain {pv.network.chainId})</Row>
-        <Row label="Contract">{pv.target.address}</Row>
-        <Row label="Function">{pv.function}</Row>
-        <Row label="Spender">{pv.parameters.spender}</Row>
-        <Row label="New allowance">0</Row>
-        <Row label="Current allowance">{pv.currentAllowanceUnlimited ? "Unlimited" : `${pv.currentAllowanceRaw} base units`}, read at block {pv.allowanceReadAtBlock ?? "unknown"}</Row>
-        <Row label="Coin sent">0</Row>
+        {solana ? (
+          <>
+            <Row label="Network">{pv.network.name} ({pv.network.cluster})</Row>
+            <Row label="Program">{pv.program.name} {pv.program.id}</Row>
+            <Row label="Instruction">{pv.function}</Row>
+            <Row label="Token account">{pv.parameters.tokenAccount}</Row>
+            <Row label="Mint">{pv.token.mint}</Row>
+            <Row label="Delegate removed">{pv.parameters.delegate}</Row>
+            <Row label="Delegated now">{unitsText(pv.currentDelegatedRaw, pv.decimals)} of {unitsText(pv.balanceRaw, pv.decimals)}, read at slot {pv.readAtSlot}</Row>
+            <Row label="SOL sent">0</Row>
+          </>
+        ) : (
+          <>
+            <Row label="Network">{pv.network.name} (chain {pv.network.chainId})</Row>
+            <Row label="Contract">{pv.target.address}</Row>
+            <Row label="Function">{pv.function}</Row>
+            <Row label="Spender">{pv.parameters.spender}</Row>
+            <Row label="New allowance">0</Row>
+            <Row label="Current allowance">{pv.currentAllowanceUnlimited ? "Unlimited" : `${pv.currentAllowanceRaw} base units`}, read at block {pv.allowanceReadAtBlock ?? "unknown"}</Row>
+            <Row label="Coin sent">0</Row>
+          </>
+        )}
         <Row label="Estimated fee">Shown by your wallet</Row>
         {action.txHash && <Row label="Transaction">{action.txHash}</Row>}
       </dl>
@@ -132,7 +194,11 @@ function RevokeFlow({ approval, onDone }) {
         <>
           <label className="flex items-start gap-2 text-sm text-fg">
             <input type="checkbox" className="mt-1" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
-            <span>I checked the contract, function and spender above. I want to revoke this approval and pay the network fee.</span>
+            <span>
+              {solana
+                ? "I checked the program, token account and delegate above. I want to revoke this delegate and pay the network fee."
+                : "I checked the contract, function and spender above. I want to revoke this approval and pay the network fee."}
+            </span>
           </label>
           <div className="flex flex-wrap items-center gap-3">
             <Button variant="primary" disabled={!confirmed || Boolean(busy)} onClick={openInWallet}>
@@ -154,20 +220,39 @@ function RevokeFlow({ approval, onDone }) {
   );
 }
 
-function ApprovalItem({ a, connected, onDone }) {
+function ApprovalItem({ a, connected, walletAddress, onDone }) {
   const [open, setOpen] = useState(false);
   const s = APPROVAL_STATE[a.state];
   return (
     <li className="py-3">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 text-sm">
-          <p className="text-fg">
-            {a.token.symbol ?? "Token"} <span className="font-mono text-xs text-fg-2">{shortAddress(a.token.address)}</span>
-          </p>
-          <p className="text-fg-2">
-            Spender {a.spender.name ? `${a.spender.name} ` : ""}
-            <span className="font-mono text-xs">{shortAddress(a.spender.address)}</span>
-          </p>
+          {a.kind === "delegate" ? (
+            <>
+              <p className="text-fg">
+                Token account <span className="font-mono text-xs text-fg-2">{shortAddress(a.token.address)}</span>
+                {a.token.mint && (
+                  <>
+                    {" "}
+                    · mint <span className="font-mono text-xs text-fg-2">{shortAddress(a.token.mint)}</span>
+                  </>
+                )}
+              </p>
+              <p className="text-fg-2">
+                Delegate <span className="font-mono text-xs">{shortAddress(a.spender.address)}</span>
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="text-fg">
+                {a.token.symbol ?? "Token"} <span className="font-mono text-xs text-fg-2">{shortAddress(a.token.address)}</span>
+              </p>
+              <p className="text-fg-2">
+                Spender {a.spender.name ? `${a.spender.name} ` : ""}
+                <span className="font-mono text-xs">{shortAddress(a.spender.address)}</span>
+              </p>
+            </>
+          )}
           <p className="text-fg-2">
             <Status tone={s.tone}>{s.label}</Status> · {allowanceText(a)}
           </p>
@@ -177,7 +262,7 @@ function ApprovalItem({ a, connected, onDone }) {
           <Button onClick={() => setOpen(true)}>{a.openAction ? "Continue" : "Revoke"}</Button>
         )}
       </div>
-      {open && <RevokeFlow approval={a} onDone={onDone} />}
+      {open && <RevokeFlow approval={a} walletAddress={walletAddress} onDone={onDone} />}
     </li>
   );
 }
@@ -193,9 +278,9 @@ export function ApprovalGuardian() {
     if (!verified) return;
     (async () => {
       const r = await apiGet("/v1/wallets?limit=100");
-      const evm = r.kind === "ok" ? r.data.items.filter((w) => w.ecosystem === "evm") : [];
-      setWallets(evm);
-      if (evm.length) setWalletId(evm[0].id);
+      const list = r.kind === "ok" ? r.data.items.filter((w) => ["evm", "solana"].includes(w.ecosystem)) : [];
+      setWallets(list);
+      if (list.length) setWalletId(list[0].id);
     })();
   }, [verified]);
 
@@ -217,12 +302,13 @@ export function ApprovalGuardian() {
   if (wallets === null) return <p role="status" className="text-sm text-fg-2">Loading wallets</p>;
   if (!wallets.length)
     return (
-      <EmptyState title="No EVM wallets yet">
-        Add an EVM address in <Link href="/wallets" className="underline">Wallet Intelligence</Link>. Approval Guardian checks ERC-20 approvals on EVM networks.
+      <EmptyState title="No wallets yet">
+        Add an EVM or Solana address in <Link href="/wallets" className="underline">Wallet Intelligence</Link>. Approval Guardian checks ERC-20 approvals on EVM networks and token account delegates on Solana.
       </EmptyState>
     );
 
   const d = state.data;
+  const current = wallets.find((w) => w.id === walletId);
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -242,7 +328,7 @@ export function ApprovalGuardian() {
       </div>
       {d && !d.connected && (
         <FormMessage tone="info">
-          This wallet is watch-only. To revoke, open the wallet in <Link href={`/wallets/${d.walletId}`} className="underline">Wallet Intelligence</Link> and connect it with your browser wallet.
+          This wallet is watch-only. To revoke, open the wallet in <Link href={`/wallets/${d.walletId}`} className="underline">Wallet Intelligence</Link> and connect it with your {d.ecosystem === "solana" ? "Solana" : "browser"} wallet.
         </FormMessage>
       )}
       {state.error && <FormMessage>{state.error}</FormMessage>}
@@ -254,17 +340,23 @@ export function ApprovalGuardian() {
           id={`guardian-${n.networkId}`}
           title={n.name}
           description={
-            n.list.status === "unavailable"
+            n.ecosystem === "solana"
+              ? n.list.status === "unavailable"
+                ? `The token accounts could not be read: ${reasonText(n.list.reason)} Nothing is shown as safe.`
+                : `${n.list.tokenAccounts} SPL Token and Token-2022 accounts read on-chain at slot ${n.list.slot}${n.list.retrievedAt ? `, ${formatDateTime(n.list.retrievedAt)}` : ""}. A delegate can move tokens from that account up to its delegated amount.`
+              : n.list.status === "unavailable"
               ? `The approval list is unavailable: ${reasonText(n.list.reason)} Approvals CUPA saw before are still read on-chain.`
               : `Approvals listed by GoPlus${n.list.retrievedAt ? ` at ${formatDateTime(n.list.retrievedAt)}` : ""}. Each allowance is read on-chain${n.allowanceRead.status === "unavailable" ? `, but that read failed: ${reasonText(n.allowanceRead.reason)}` : ""}.`
           }
         >
           {n.items.length === 0 ? (
-            <p className="text-sm text-fg-2">{n.list.status === "unavailable" ? "No approvals could be checked." : "No ERC-20 approvals were listed for this wallet on this network."}</p>
+            <p className="text-sm text-fg-2">
+              {n.list.status === "unavailable" ? "No approvals could be checked." : n.ecosystem === "solana" ? "No token account of this wallet has a delegate." : "No ERC-20 approvals were listed for this wallet on this network."}
+            </p>
           ) : (
             <ul className="divide-y divide-border">
               {n.items.map((a) => (
-                <ApprovalItem key={a.id} a={a} connected={d.connected} onDone={load} />
+                <ApprovalItem key={a.id} a={a} connected={d.connected} walletAddress={current?.address} onDone={load} />
               ))}
             </ul>
           )}

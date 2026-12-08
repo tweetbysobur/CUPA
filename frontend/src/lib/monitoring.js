@@ -30,6 +30,7 @@ const CAPABILITY_LABEL = {
   activity: "Token transfers",
   dex_trades: "DEX trades",
   approvals: "Approvals",
+  token_accounts: "Token account delegates",
 };
 export const capabilityLabel = (c) => CAPABILITY_LABEL[c] ?? c;
 
@@ -65,6 +66,12 @@ export function eventSummary(event, { nativeCurrency } = {}) {
       return `${e.baseline ? "Existing approval" : "New approval"}: ${e.token?.symbol ?? "token"} to ${e.spender?.name ?? "a spender"}`;
     case "approval_removed":
       return "Approval no longer listed by the provider";
+    case "delegate_observed": {
+      const amount = formatRaw(e.delegatedAmount, e.decimals);
+      return `${e.baseline ? "Existing delegate" : "New delegate"} on a token account: ${amount ?? `${e.delegatedAmount ?? "?"} raw units`} delegated`;
+    }
+    case "delegate_removed":
+      return "Delegate no longer set on the token account, read on-chain";
     default:
       return "Observed activity";
   }
