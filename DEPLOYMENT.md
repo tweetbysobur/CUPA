@@ -170,6 +170,13 @@ Release order for Phases 5 to 11 (branch `phase5-11-implementation`, not yet rel
 
 Not run against production. The release also needs the worker daemon running, because assessments, notifications and verification all happen there.
 
+Rollback for this release:
+
+1. Application: in Vercel, promote the previous production deployment. No database step is needed for that.
+2. Database: the migrations are additive (new tables, columns, enum values, constraints and functions). The previous code does not read the new objects, so they can stay in place after an application rollback. Do not drop them under load.
+3. Never edit or delete rows in `protective_action_event` or `monitoring_event` to roll back. They are append-only by design.
+4. A full database rollback means restoring a Neon branch from before the migration. That loses everything written since, so it needs your approval.
+
 The `cupa_migrate` password is never stored. Each run sets a new one. Re-running also rotates the runtime passwords.
 
 Secrets: `NEON_PROD_ADMIN_URL` (Neon `main` branch, owner role, direct) and `VERCEL_TOKEN`.

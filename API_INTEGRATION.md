@@ -717,9 +717,9 @@ This register lists what this document depends on. It does not replace the PRD d
 | ID | Subject | Status | Reference | What must be confirmed | Implementation impact |
 |---|---|---|---|---|---|
 | D-1 | Wallet providers | Partly resolved (8 December 2026): Solana wallets through the Wallet Standard. EVM: injected wallets only, WalletConnect open. | PRD 18 | Supported EVM and Solana wallets | WalletConnect scope |
-| D-2 | RPC and indexing providers | Open | PRD 18 | Provider per network, monitoring method | All blockchain adapters |
+| D-2 | RPC and indexing providers | Proposed (8 December 2026), awaiting owner approval: Alchemy for EVM and Solana RPC, CoinGecko for indexed wallet data, polling for monitoring. | PRD 18 | Provider per network, monitoring method | All blockchain adapters |
 | D-3 | CoinGecko coverage | Resolved for wallet data (7 December 2026). Approved: native and token balances, USD valuation, balance timestamps, token transfers, DEX trades on all six networks. Deferred: PnL, native transfers. Market data endpoints not evaluated. | PRD 18, A-2 | Endpoints and chains in the Analyst plan | CoinGecko adapter, valuation coverage |
-| D-4, D-5 | Model provider and capabilities | Open | PRD 18 | Provider, model, tool calling | Investigator integration |
+| D-4, D-5 | Model provider and capabilities | Open. Proposal: keep Phase 7 deferred. | PRD 18 | Provider, model, tool calling | Investigator integration |
 | D-6 | Internal vs external checks | Open | PRD 18 | Which checks use GoPlus, Slither or internal rules | Security adapters, Slither hosting |
 | D-7 | Email provider | Open | PRD 18 | Provider choice | Email adapter not built before resolution |
 | D-8 | Telegram | Open | PRD 18 | Inclusion | Telegram adapter not built before resolution |
