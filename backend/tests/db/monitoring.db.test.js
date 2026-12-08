@@ -47,7 +47,7 @@ function fakeAdapter(script, coverage = { ethereum: ['native_transfers', 'activi
     if (!fn) return { items: [], nextCursor: null, complete: true };
     return fn(req, calls.filter((c) => c.cap === cap).length);
   };
-  return { id: 'fake', coverage, calls, nativeTransfers: call('native_transfers'), activity: call('activity'), dexTrades: call('dex_trades'), approvals: call('approvals') };
+  return { id: 'fake', coverage, calls, nativeTransfers: call('native_transfers'), activity: call('activity'), dexTrades: call('dex_trades'), approvals: call('approvals'), tokenAccounts: call('token_accounts') };
 }
 
 const native = (n, ts, over = {}) => ({ txHash: `0x${String(n).padStart(64, '0')}`, uniqueId: `u${n}`, blockNumber: n, timestamp: ts, direction: 'in', kind: 'external', from: OTHER, to: EVM.toLowerCase(), rawAmount: String(n), decimals: 18, ...over });
@@ -370,4 +370,55 @@ test('purging a job keeps its runs: only the job link is cleared', { skip }, asy
   const runs = await owner.monitoringRun.findMany();
   assert.equal(runs.length, 1);
   assert.equal(runs[0].jobId, null);
+});
+
+// Solana delegates: shapes from the live fixture in tests/fixtures/solana (owner 7D1z...o5Sz).
+const SOL_OWNER = '7D1z3tgDKA7vMKHwbhw5YchNP8Af5xuvXNJ5fMpQo5Sz';
+const SOL_ACC = 'J4j6EyR4huKcWoVisjMn5zQh57p1DaLQ6XwyvWdSRLw4';
+const DELEGATE = 'GYFk8mgxw2M8uWLrL1hCfYDMLfAZLDH2VEzcrBoJwgue';
+const acct = (delegate) => ({ tokenAccount: SOL_ACC, program: 'spl-token', mint: 'foodQJAztMzX1DKpLaiounNe2BDMds5RNuPC6jsNrDG', owner: SOL_OWNER, rawAmount: '7719', decimals: 0, state: 'initialized', delegate, delegatedAmount: delegate ? '7719' : null, closeAuthority: null });
+
+test('solana: delegates are monitored on-chain, a revoke is a removal, and approvals are not expected', { skip }, async () => {
+  const w = await wallets.registerWatchOnly(alice, { address: SOL_OWNER, networks: ['solana-mainnet'] });
+  await monitoring.setEnabled(alice, w.id, { enabled: true });
+  let slot = 100;
+  let delegate = DELEGATE;
+  const m = monitorWith(fakeAdapter({ token_accounts: () => ({ slot, items: [acct(delegate)], mints: {}, malformedRows: 0, complete: true }) }, { 'solana-mainnet': ['native_transfers', 'activity', 'dex_trades', 'token_accounts'] }));
+  await cycle(m);
+  const wn = await wnRow(w.id, 'solana-mainnet');
+  let ev = await events(wn.id);
+  assert.deepEqual(ev.map((e) => e.eventType), ['delegate_observed']);
+  assert.equal(ev[0].evidence.baseline, true);
+  assert.equal(ev[0].blockRef, '100');
+  const s = await monitoring.status(alice, w.id);
+  assert.notEqual(s.networks[0].coverage, 'partial', 'Solana is not partial for lacking EVM approvals');
+  assert.equal(s.networks[0].latestRun.capabilities.approvals, undefined);
+
+  delegate = null;
+  slot = 200;
+  at('2026-12-07T12:06:00.000Z');
+  await makeDue();
+  await cycle(m);
+  ev = await events(wn.id);
+  assert.deepEqual(ev.map((e) => e.eventType).sort(), ['delegate_observed', 'delegate_removed']);
+  at('2026-12-07T12:12:00.000Z');
+  await makeDue();
+  await cycle(m);
+  assert.equal((await events(wn.id)).length, 2, 'no repeat events');
+});
+
+test('solana: a token account read with skipped rows changes nothing and never records a removal', { skip }, async () => {
+  const w = await wallets.registerWatchOnly(alice, { address: SOL_OWNER, networks: ['solana-mainnet'] });
+  await monitoring.setEnabled(alice, w.id, { enabled: true });
+  let complete = true;
+  const m = monitorWith(fakeAdapter({ token_accounts: () => ({ slot: 1, items: complete ? [acct(DELEGATE)] : [], mints: {}, malformedRows: complete ? 0 : 1, complete }) }, { 'solana-mainnet': ['native_transfers', 'activity', 'dex_trades', 'token_accounts'] }));
+  await cycle(m);
+  complete = false;
+  at('2026-12-07T12:06:00.000Z');
+  await makeDue();
+  await cycle(m);
+  const wn = await wnRow(w.id, 'solana-mainnet');
+  assert.deepEqual((await events(wn.id)).map((e) => e.eventType), ['delegate_observed']);
+  const run = await owner.monitoringRun.findFirst({ where: { walletNetworkId: wn.id }, orderBy: { finishedAt: 'desc' } });
+  assert.equal(run.capabilities.token_accounts.status, 'unavailable');
 });

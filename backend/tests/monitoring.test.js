@@ -4,7 +4,7 @@ import express from 'express';
 import request from 'supertest';
 import { errorHandler } from '../src/middleware/error-handler.js';
 import { requestId } from '../src/middleware/request-id.js';
-import { approvalEvents, historyEvent } from '../src/modules/monitoring/events.js';
+import { approvalEvents, delegateEvents, historyEvent, monitoredFor } from '../src/modules/monitoring/events.js';
 import { enqueueSchedule, registerMonitoringJobs, scheduleSlot } from '../src/modules/monitoring/jobs.js';
 import { backoffMs, statusFor } from '../src/modules/monitoring/monitor.js';
 import { effectiveStatus } from '../src/modules/monitoring/monitoring.service.js';
@@ -124,4 +124,19 @@ test('monitoring routes validate input before any database call', async () => {
   await request(app).get(`/w/${ID}/monitoring/events?network=base&limit=10`).expect(200);
   assert.deepEqual(calls[0].slice(2), [ID, { enabled: true, networks: ['base'] }]);
   assert.deepEqual(calls[1].slice(3), [{ networkId: 'base', cursor: undefined, limit: 10 }]);
+});
+
+test('solana delegates: baseline, removal is a fact of the complete read, zero-amount delegates are ignored', () => {
+  const a = (delegate, amount = '5') => ({ tokenAccount: 'Acc1111111111111111111111111111111111111111', mint: 'M', program: 'spl-token', delegate, delegatedAmount: delegate ? amount : null, rawAmount: '5', decimals: 0 });
+  const first = delegateEvents({ slot: 10, items: [a('D111111111111111111111111111111111111111111')] }, null, { runId: 'r1' });
+  assert.equal(first.events[0].eventType, 'delegate_observed');
+  assert.equal(first.events[0].evidence.baseline, true);
+  const next = delegateEvents({ slot: 11, items: [a(null)] }, first.keys, { runId: 'r2' });
+  assert.deepEqual(next.events.map((e) => e.eventType), ['delegate_removed']);
+  assert.equal(delegateEvents({ slot: 12, items: [a('D111111111111111111111111111111111111111111', '0')] }, [], { runId: 'r3' }).events.length, 0);
+});
+
+test('monitored capabilities depend on the ecosystem', () => {
+  assert.ok(monitoredFor('solana').includes('token_accounts') && !monitoredFor('solana').includes('approvals'));
+  assert.ok(monitoredFor('evm').includes('approvals') && !monitoredFor('evm').includes('token_accounts'));
 });

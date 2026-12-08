@@ -24,8 +24,12 @@ export const HISTORY_CAPABILITIES = [
   { capability: 'dex_trades', eventType: 'dex_trade' },
 ];
 // Snapshot capabilities compared with the previous run.
-export const SNAPSHOT_CAPABILITIES = [{ capability: 'approvals' }];
-export const MONITORED_CAPABILITIES = [...HISTORY_CAPABILITIES, ...SNAPSHOT_CAPABILITIES].map((c) => c.capability);
+// EVM: ERC-20 approvals from the provider index. Solana: token account delegates read on-chain.
+export const SNAPSHOT_CAPABILITIES = [{ capability: 'approvals', ecosystem: 'evm' }, { capability: 'token_accounts', ecosystem: 'solana' }];
+export const MONITORED_CAPABILITIES = [...HISTORY_CAPABILITIES.map((c) => c.capability), ...SNAPSHOT_CAPABILITIES.map((c) => c.capability)];
+// What a wallet network of one ecosystem is expected to be monitored for. A
+// Solana network is never marked partial for lacking EVM approvals, or the reverse.
+export const monitoredFor = (ecosystem) => [...HISTORY_CAPABILITIES.map((c) => c.capability), ...SNAPSHOT_CAPABILITIES.filter((c) => c.ecosystem === ecosystem).map((c) => c.capability)];
 
 export function historyEvent(capability, item, { ecosystem }) {
   const tx = lower(ecosystem, item.txHash);
@@ -100,6 +104,48 @@ export function approvalEvents(items, previousKeys, { runId }) {
       occurredAt: null,
       direction: null,
       evidence: { token: { address: token }, spender: { address: spender }, note: 'No longer listed by the provider. Revocation time not reported.' },
+    });
+  }
+  return { events, keys: [...current.keys()] };
+}
+
+export const delegateKey = (a) => `${a.tokenAccount}|${a.delegate}`;
+
+/**
+ * Solana: compare the token account delegates read on-chain now with the keys
+ * stored at the last run. Unlike the EVM approval index, the read is a complete
+ * on-chain read at one slot, so a delegate missing from it was removed (revoked,
+ * replaced or the account closed) by that slot. The first run is a baseline.
+ */
+export function delegateEvents(read, previousKeys, { runId }) {
+  const baseline = previousKeys === null;
+  const prev = new Set(previousKeys ?? []);
+  const current = new Map(read.items.filter((a) => a.delegate && BigInt(a.delegatedAmount ?? '0') > 0n).map((a) => [delegateKey(a), a]));
+  const events = [];
+  for (const [k, a] of current) {
+    if (prev.has(k)) continue;
+    events.push({
+      eventType: 'delegate_observed',
+      dedupKey: key(['delegate', k, String(read.slot ?? runId)]),
+      txHash: null,
+      blockRef: read.slot === null || read.slot === undefined ? null : String(read.slot),
+      // The read shows the delegate at this slot, not when the Approve ran.
+      occurredAt: null,
+      direction: null,
+      evidence: { tokenAccount: a.tokenAccount, mint: a.mint, program: a.program, delegate: a.delegate, delegatedAmount: a.delegatedAmount, rawAmount: a.rawAmount, decimals: a.decimals, slot: read.slot, baseline },
+    });
+  }
+  for (const k of prev) {
+    if (current.has(k)) continue;
+    const [tokenAccount, delegate] = k.split('|');
+    events.push({
+      eventType: 'delegate_removed',
+      dedupKey: key(['delegate_removed', k, String(read.slot ?? runId)]),
+      txHash: null,
+      blockRef: read.slot === null || read.slot === undefined ? null : String(read.slot),
+      occurredAt: null,
+      direction: null,
+      evidence: { tokenAccount, delegate, slot: read.slot, note: 'Not present in the on-chain read at this slot. The revoking transaction is not identified.' },
     });
   }
   return { events, keys: [...current.keys()] };

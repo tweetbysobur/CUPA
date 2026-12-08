@@ -11,7 +11,7 @@
 // Structural provider limits (for example token transfers that exclude native
 // coin) set coverage to partial; they do not make every run degraded.
 import { randomUUID } from 'node:crypto';
-import { approvalEvents, HISTORY_CAPABILITIES, historyEvent, MONITORED_CAPABILITIES } from './events.js';
+import { approvalEvents, delegateEvents, HISTORY_CAPABILITIES, historyEvent, monitoredFor } from './events.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_WINDOW_MS = 30 * DAY_MS; // provider window limit (resolveWindow)
@@ -57,7 +57,7 @@ export function createMonitor({ prisma, retrieval, registry, queue, options = {}
   const o = { ...MONITORING_DEFAULTS, ...options };
   const expectedDelayMs = o.intervalMs * 3;
 
-  const methodFor = (networkId) => MONITORED_CAPABILITIES.filter((c) => registry.adapterFor(networkId, c));
+  const methodFor = (networkId, ecosystem) => monitoredFor(ecosystem).filter((c) => registry.adapterFor(networkId, c));
 
   async function schedule({ slotJobId } = {}) {
     const at = now();
@@ -181,6 +181,28 @@ export function createMonitor({ prisma, retrieval, registry, queue, options = {}
     };
   }
 
+  // Solana: delegates on the wallet's token accounts, read on-chain. A read
+  // with skipped rows is not used for removals, so a parse failure never reads as a revoke.
+  async function runDelegates(target, cp, runId) {
+    const r = await retrieval.retrieve([target], 'token_accounts');
+    const n = r.networks[0];
+    if (n.status === 'unavailable') return { ok: false, reason: n.reason, providerId: n.providerId, events: [], checkpoint: cp ?? null, info: {} };
+    if (n.data.complete !== true) return { ok: false, reason: 'missing_data', providerId: n.providerId, events: [], checkpoint: cp ?? null, info: { malformedRows: n.data.malformedRows } };
+    const { events, keys } = delegateEvents(n.data, cp?.keys ?? null, { runId });
+    if (keys.length > MAX_APPROVAL_KEYS) {
+      return { ok: false, reason: 'provider_error', providerId: n.providerId, events: [], checkpoint: cp ?? null, info: { tooMany: keys.length } };
+    }
+    return {
+      ok: true,
+      providerId: n.providerId,
+      events: events.map((e) => ({ ...e, providerId: n.providerId, retrievedAt: n.retrievedAt })),
+      checkpoint: { keys, at: n.retrievedAt, slot: n.data.slot },
+      degraded: false,
+      structuralPartial: false,
+      info: { tokenAccounts: n.data.items.length, delegates: keys.length, slot: n.data.slot },
+    };
+  }
+
   async function check({ walletNetworkId, scheduledFor, jobId = null }) {
     const wn = await prisma.walletNetwork.findUnique({ where: { id: walletNetworkId }, include: { wallet: true, network: true } });
     if (!wn) return { skipped: 'missing' };
@@ -189,7 +211,7 @@ export function createMonitor({ prisma, retrieval, registry, queue, options = {}
     const startedAt = now();
     const network = { id: wn.network.id, ecosystem: wn.network.ecosystem, chainId: wn.network.chainId === null ? null : Number(wn.network.chainId) };
     const target = { network, address: wn.wallet.address };
-    const capabilities = methodFor(network.id);
+    const capabilities = methodFor(network.id, network.ecosystem);
     const runId = randomUUID();
     const cpFrom = wn.checkpoint ?? {};
 
@@ -211,12 +233,13 @@ export function createMonitor({ prisma, retrieval, registry, queue, options = {}
       results[cap.capability] = await runHistory(cap, target, cpFrom[cap.capability], startedAt, network.ecosystem);
     }
     if (capabilities.includes('approvals')) results.approvals = await runApprovals(target, cpFrom.approvals, runId);
+    if (capabilities.includes('token_accounts')) results.token_accounts = await runDelegates(target, cpFrom.token_accounts, runId);
 
     const entries = Object.entries(results);
     const okCount = entries.filter(([, r]) => r.ok).length;
     const outcome = okCount === 0 ? 'failed' : entries.some(([, r]) => !r.ok || r.degraded) ? 'degraded' : 'ok';
     const runStatus = outcome === 'failed' ? 'failed' : outcome === 'degraded' ? 'partial' : 'completed';
-    const unsupported = MONITORED_CAPABILITIES.filter((c) => !capabilities.includes(c));
+    const unsupported = monitoredFor(network.ecosystem).filter((c) => !capabilities.includes(c));
     const structural = entries.some(([, r]) => r.ok && r.structuralPartial) || unsupported.length > 0;
 
     const cpTo = { ...cpFrom };
@@ -310,5 +333,5 @@ function statusReason(status, outcome, failed, entries) {
 }
 
 function label(capability) {
-  return { native_transfers: 'native coin transfers', activity: 'token transfers', dex_trades: 'DEX trades', approvals: 'token approvals' }[capability] ?? capability;
+  return { native_transfers: 'native coin transfers', activity: 'token transfers', dex_trades: 'DEX trades', approvals: 'token approvals', token_accounts: 'token account delegates' }[capability] ?? capability;
 }
