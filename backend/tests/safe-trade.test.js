@@ -76,10 +76,10 @@ test('provider failures are unavailable checks, never a clean result', async () 
   assert.deepEqual(r.unavailableChecks.map((u) => u.reason).sort(), ['not_available', 'rate_limited', 'rate_limited', 'rate_limited']);
 });
 
-test('unknown network, Solana and bad input are validation errors', async () => {
+test('unknown network, EVM fields on Solana and bad input are validation errors', async () => {
   const { svc, calls } = service(() => ok({}));
   await assert.rejects(svc.check({ userId: 'u' }, { networkId: 'nope', to: TOKEN }), /supported network/);
-  await assert.rejects(svc.check({ userId: 'u' }, { networkId: 'solana-mainnet', to: TOKEN }), /EVM/);
+  await assert.rejects(svc.check({ userId: 'u' }, { networkId: 'solana-mainnet', to: TOKEN }), /serialized transaction/);
   await assert.rejects(svc.check({ userId: 'u' }, { networkId: 'ethereum', to: 'x' }), /to must be/);
   await assert.rejects(svc.check(null, { networkId: 'ethereum', to: TOKEN }), /Authentication is required/);
   assert.equal(calls.length, 0);

@@ -1,4 +1,4 @@
-// POST /api/v1/safe-trade/check  { networkId, to, value?, data? }. Verified users only (D-17).
+// POST /api/v1/safe-trade/check  { networkId, to, value?, data? } or { networkId: 'solana-mainnet', transaction, wallet? }. Verified users only (D-17).
 import { Router } from 'express';
 import { requireVerifiedUser } from '../../middleware/auth.js';
 import { sendSuccess } from '../../utils/response.js';
@@ -16,7 +16,7 @@ export function createSafeTradeRouter(deps) {
   router.post('/check', async (req, res) => {
     const b = req.body;
     if (!b || typeof b !== 'object' || Array.isArray(b)) throw new ValidationError('A JSON object body is required.', [{ field: 'body', code: 'INVALID_BODY' }]);
-    const extra = Object.keys(b).filter((k) => !['networkId', 'to', 'value', 'data'].includes(k));
+    const extra = Object.keys(b).filter((k) => !['networkId', 'to', 'value', 'data', 'transaction', 'wallet'].includes(k));
     if (extra.length) throw new ValidationError('The body has unknown fields.', extra.map((field) => ({ field, code: 'UNKNOWN_FIELD' })));
     await deps.limiter?.hit('safe_trade_user', req.auth.userId);
     sendSuccess(res, await service.check(req.auth, b));
