@@ -14,6 +14,10 @@ const METHOD = {
   approvals: 'approvals',
   allowance: 'allowances',
   tx_receipt: 'txReceipt',
+  token_accounts: 'tokenAccounts',
+  solana_tx: 'solanaTx',
+  lookup_tables: 'lookupTables',
+  latest_blockhash: 'latestBlockhash',
 };
 const HISTORY = new Set(['activity', 'dex_trades', 'native_transfers']);
 

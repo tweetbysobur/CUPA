@@ -13,6 +13,7 @@
 // The key is sent only in the Authorization header, never in the URL, and is never logged or returned.
 import { ProviderError } from './provider-error.js';
 import { resolveWindow } from './coingecko.js';
+import { normaliseMint, normaliseTokenAccount, PUBKEY_RE, TOKEN_PROGRAMS } from './solana-token.js';
 
 export const ALCHEMY_NETWORKS = {
   ethereum: { subdomain: 'eth-mainnet', chainId: 1, symbol: 'ETH', internal: true },
@@ -263,7 +264,7 @@ export function createAlchemyAdapter({
       }
       wanted.push(s);
     }
-    const txs = await rpcBatch(SOLANA, wanted.map((s) => ['getTransaction', [s.signature, { encoding: 'json', maxSupportedTransactionVersion: 0, commitment: 'finalized' }]]), signal);
+    const txs = await rpcBatch(SOLANA, wanted.map((s) => ['getTransaction', [s.signature, { encoding: 'json', maxSupportedTransactionVersion: 1, commitment: 'finalized' }]]), signal);
 
     const items = [];
     let unrelatedRows = 0;
@@ -311,8 +312,72 @@ export function createAlchemyAdapter({
     id: 'alchemy',
     coverage: Object.fromEntries([
       ...Object.keys(ALCHEMY_NETWORKS).map((id) => [id, ['native_transfers', 'allowance', 'tx_receipt']]),
-      ['solana-mainnet', ['native_transfers']],
+      ['solana-mainnet', ['native_transfers', 'token_accounts', 'solana_tx', 'lookup_tables', 'latest_blockhash']],
     ]),
+
+    // Solana: every SPL Token and Token-2022 account the wallet owns, with its
+    // delegate and close authority, plus each mint's authorities and extensions.
+    // Both programs are read at finalized commitment. A failure of either is a
+    // failure of the whole read: a partial list could hide a delegate.
+    async tokenAccounts({ network, address, signal }) {
+      if (target(network) !== SOLANA) throw fail('unsupported_network', 'Token accounts are a Solana read.');
+      if (!PUBKEY_RE.test(address ?? '')) throw fail('invalid_response', 'Owner is not a Solana address.');
+      const opts = { encoding: 'jsonParsed', commitment: 'finalized' };
+      const lists = await rpcBatch(SOLANA, TOKEN_PROGRAMS.map((p) => ['getTokenAccountsByOwner', [address, { programId: p }, opts]]), signal);
+      const items = [];
+      let malformedRows = 0;
+      let slot = null;
+      lists.forEach((r, i) => {
+        if (!Number.isInteger(r?.context?.slot) || !Array.isArray(r?.value)) throw fail('invalid_response', 'Alchemy returned an unreadable token account list.');
+        slot = Math.min(slot ?? r.context.slot, r.context.slot);
+        for (const entry of r.value) {
+          const n = normaliseTokenAccount(entry, address, TOKEN_PROGRAMS[i]);
+          if (n.item) items.push(n.item);
+          else malformedRows += 1;
+        }
+      });
+      const mints = [...new Set(items.map((t) => t.mint))];
+      const mintInfo = {};
+      for (let i = 0; i < mints.length; i += 100) {
+        const chunk = mints.slice(i, i + 100);
+        const r = await rpc(SOLANA, 'getMultipleAccounts', [chunk, opts], signal);
+        if (!Array.isArray(r?.value) || r.value.length !== chunk.length) throw fail('invalid_response', 'Alchemy returned an unreadable mint list.');
+        chunk.forEach((m, j) => { mintInfo[m] = normaliseMint(r.value[j], m); });
+      }
+      const limitations = malformedRows ? ['malformed_rows_skipped'] : [];
+      return { kind: 'token_accounts', slot, items, mints: mintInfo, malformedRows, limitations, complete: malformedRows === 0 };
+    },
+
+    // One finalized Solana transaction (json encoding, versions up to 1), or found: false.
+    async solanaTx({ network, signature, signal }) {
+      if (target(network) !== SOLANA) throw fail('unsupported_network', 'Not a Solana network.');
+      if (!SIG_RE.test(signature ?? '')) throw fail('invalid_response', 'Not a Solana transaction signature.');
+      const tx = await rpc(SOLANA, 'getTransaction', [signature, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 1, commitment: 'finalized' }], signal);
+      return { kind: 'solana_tx', signature, found: tx !== null, tx, complete: true };
+    },
+
+    // Address lookup tables for a v0 transaction, read at finalized commitment.
+    async lookupTables({ network, addresses, signal }) {
+      if (target(network) !== SOLANA) throw fail('unsupported_network', 'Not a Solana network.');
+      const list = (addresses ?? []).filter((a) => PUBKEY_RE.test(a)).slice(0, 32);
+      if (!list.length) return { kind: 'lookup_tables', tables: {}, complete: true };
+      const r = await rpc(SOLANA, 'getMultipleAccounts', [list, { encoding: 'jsonParsed', commitment: 'finalized' }], signal);
+      if (!Array.isArray(r?.value) || r.value.length !== list.length) throw fail('invalid_response', 'Alchemy returned an unreadable lookup table list.');
+      const tables = {};
+      list.forEach((a, i) => {
+        const info = r.value[i]?.data?.parsed?.type === 'lookupTable' ? r.value[i].data.parsed.info : null;
+        tables[a] = Array.isArray(info?.addresses) && info.addresses.every((x) => PUBKEY_RE.test(x)) ? info.addresses : null;
+      });
+      return { kind: 'lookup_tables', tables, complete: Object.values(tables).every(Boolean) };
+    },
+
+    // Latest finalized blockhash, for a transaction the user's wallet will sign.
+    async latestBlockhash({ network, signal }) {
+      if (target(network) !== SOLANA) throw fail('unsupported_network', 'Not a Solana network.');
+      const r = await rpc(SOLANA, 'getLatestBlockhash', [{ commitment: 'finalized' }], signal);
+      if (!PUBKEY_RE.test(r?.value?.blockhash ?? '') || !Number.isInteger(r?.value?.lastValidBlockHeight)) throw fail('invalid_response', 'Alchemy returned an unreadable blockhash.');
+      return { kind: 'latest_blockhash', blockhash: r.value.blockhash, lastValidBlockHeight: r.value.lastValidBlockHeight, slot: r.context?.slot ?? null, complete: true };
+    },
 
     // ERC-20 allowance(owner, spender) read on-chain at one block, for each pair.
     // A token that returns no data (not an ERC-20 contract) gives rawAllowance null.

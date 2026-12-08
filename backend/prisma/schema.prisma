@@ -289,6 +289,8 @@ enum MonitoringEventType {
   dex_trade
   approval_observed
   approval_removed
+  delegate_observed
+  delegate_removed
 
   @@map("monitoring_event_type")
 }
@@ -349,6 +351,7 @@ enum SecurityTargetType {
   contract
   transaction
   approval
+  token_account
 
   @@map("security_target_type")
 }

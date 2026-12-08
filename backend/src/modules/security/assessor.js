@@ -11,7 +11,7 @@
 // completed no-issue check of the same target resolves it. An unavailable
 // check never changes or resolves a finding.
 import { randomUUID } from 'node:crypto';
-import { approvalRef, approvalSpenderRisk, CHECKS, findingKey, heldTokenSecurity, unavailableListCheck, walletAddressReputation } from './rules.js';
+import { approvalRef, approvalSpenderRisk, CHECKS, findingKey, heldTokenSecurity, solanaDelegateScan, solanaMintAuthority, solanaTokenDelegate, unavailableListCheck, walletAddressReputation } from './rules.js';
 import { SCORING_V1, scoreChecks } from './scoring.js';
 
 const SEVERITY_RANK = { informational: 0, low: 1, medium: 2, high: 3, critical: 4 };
@@ -47,14 +47,24 @@ export function createAssessor({ prisma, retrieval, options = {}, now = () => ne
   // Provider data for one wallet network. Every failure stays an unavailable result.
   async function gather(target, wn) {
     const evm = target.network.ecosystem === 'evm';
-    const [address, approvals, balances] = await Promise.all([
+    const solana = target.network.ecosystem === 'solana';
+    const [address, approvals, balances, tokenAccounts] = await Promise.all([
       retrieval.retrieve([target], 'address_security').then(first),
       evm ? retrieval.retrieve([target], 'approvals').then(first) : null,
       retrieval.retrieve([target], 'token_balances').then(first),
+      solana ? retrieval.retrieve([target], 'token_accounts').then(first) : null,
     ]);
 
-    const held = balances?.status !== 'unavailable' ? (balances?.data?.items ?? []).filter((t) => t.contract && t.rawAmount !== '0') : [];
+    let held = balances?.status !== 'unavailable' ? (balances?.data?.items ?? []).filter((t) => t.contract && t.rawAmount !== '0') : [];
+    // Solana: when the balance provider fails, the on-chain token account read still names the held mints.
+    if (solana && !held.length && tokenAccounts?.status === 'available') {
+      held = [...new Map(tokenAccounts.data.items.filter((t) => t.rawAmount !== '0').map((t) => [t.mint, { contract: t.mint, rawAmount: t.rawAmount }])).values()];
+    }
     const tokens = held.slice(0, o.maxTokensPerRun).map((t) => t.contract);
+    const openRefs = async (checkId) =>
+      (await prisma.securityFinding.findMany({ where: { walletNetworkId: wn.id, status: 'open', findingKey: { startsWith: `${checkId}:` } }, select: { findingKey: true } })).map((f) => f.findingKey.split(':').slice(2).join(':'));
+    const openDelegates = solana ? await openRefs(CHECKS.solanaTokenDelegate.id) : [];
+    const openMints = solana ? await openRefs(CHECKS.solanaMintAuthority.id) : [];
     const tokenResults = await mapLimit(tokens, o.tokenConcurrency, (address) =>
       retrieval.retrieve([{ network: target.network, address }], 'token_security').then(first),
     );
@@ -74,7 +84,30 @@ export function createAssessor({ prisma, retrieval, options = {}, now = () => ne
     }
     const allowance = evm && pairs.size ? await retrieval.retrieve([target], 'allowance', { pairs: [...pairs.values()] }).then(first) : null;
 
-    return { address, approvals, balances, held, tokens, tokenResults, listed, pairs, allowance };
+    return { address, approvals, balances, held, tokens, tokenResults, listed, pairs, allowance, tokenAccounts, openDelegates, openMints };
+  }
+
+  // Solana: token account delegates and mint authorities, read on-chain. Accounts
+  // and mints with an open finding are re-checked so a revoked delegate resolves it.
+  function solanaChecks(target, g) {
+    const ta = g.tokenAccounts;
+    if (!ta || ta.status === 'unavailable') {
+      return [
+        unavailableListCheck(CHECKS.solanaTokenDelegate, target.address, ta, 'token_accounts'),
+        unavailableListCheck(CHECKS.solanaMintAuthority, target.address, ta, 'token_accounts'),
+      ];
+    }
+    const out = [solanaDelegateScan(target.address, ta)];
+    const accounts = new Map(ta.data.items.map((a) => [a.tokenAccount, a]));
+    const symbols = new Map((g.balances?.data?.items ?? []).map((t) => [t.contract, t.symbol ?? null]));
+    const refs = new Set([...ta.data.items.filter((a) => (a.delegate && BigInt(a.delegatedAmount ?? '0') > 0n) || (a.closeAuthority && a.closeAuthority !== a.owner)).map((a) => a.tokenAccount), ...g.openDelegates]);
+    for (const ref of refs) out.push(solanaTokenDelegate(ref, accounts.get(ref) ?? null, ta, { mintSymbol: symbols.get(accounts.get(ref)?.mint) ?? null }));
+    const heldMints = new Set(ta.data.items.filter((a) => a.rawAmount !== '0').map((a) => a.mint));
+    const mints = [...heldMints].slice(0, o.maxTokensPerRun * 4);
+    for (const m of new Set([...mints, ...g.openMints])) {
+      out.push(solanaMintAuthority(m, ta.data.mints?.[m] ?? null, ta, { held: heldMints.has(m) || ta.data.complete !== true, owner: target.address }));
+    }
+    return out;
   }
 
   function evaluate(target, g) {
@@ -93,6 +126,7 @@ export function createAssessor({ prisma, retrieval, options = {}, now = () => ne
         checks.push(approvalSpenderRisk(pair, byRef.get(ref) ?? null, read, g.approvals));
       }
     }
+    if (ecosystem === 'solana') checks.push(...solanaChecks(target, g));
     if (!g.balances || g.balances.status === 'unavailable') {
       checks.push(unavailableListCheck(CHECKS.heldTokenSecurity, target.address, g.balances, 'token_inventory'));
     }
@@ -111,6 +145,7 @@ export function createAssessor({ prisma, retrieval, options = {}, now = () => ne
     add('approvals', 'approvals', target.address, g.approvals);
     add('balances', 'token_balances', target.address, g.balances);
     add('allowance', 'allowance', target.address, g.allowance);
+    add('token_accounts', 'token_accounts', target.address, g.tokenAccounts);
     g.tokens.forEach((t, i) => add(`token:${t.toLowerCase()}`, 'token_security', t, g.tokenResults[i]));
     return rows;
   }
@@ -118,6 +153,7 @@ export function createAssessor({ prisma, retrieval, options = {}, now = () => ne
   function evidenceKeys(c) {
     if (c.checkId === CHECKS.walletAddressReputation.id) return ['address'];
     if (c.checkId === CHECKS.approvalSpenderRisk.id) return ['approvals', 'allowance'];
+    if (c.checkId === CHECKS.solanaTokenDelegate.id || c.checkId === CHECKS.solanaMintAuthority.id) return ['token_accounts'];
     if (c.targetType === 'token') return [`token:${c.targetRef.toLowerCase()}`, 'balances'];
     return ['balances'];
   }

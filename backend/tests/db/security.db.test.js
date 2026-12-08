@@ -36,7 +36,7 @@ const TOKEN = '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48';
 const BAD = '0x2222222222222222222222222222222222222222';
 const SPENDER = '0x68b3465833fb72a70ecdf485e0e4c7bd8665fc45';
 const sigs = (o) => Object.entries(o).map(([name, value]) => ({ name, value, raw: value === null ? null : value ? '1' : '0' }));
-const COVER = { ethereum: ['address_security', 'approvals', 'token_balances', 'token_security', 'allowance'] };
+const COVER = { ethereum: ['address_security', 'approvals', 'token_balances', 'token_security', 'allowance'], 'solana-mainnet': ['token_balances', 'token_security', 'token_accounts'] };
 
 const approval = (doubt) => ({
   token: { address: TOKEN, symbol: 'USDC', name: 'USD Coin', decimals: 6, signals: sigs({ malicious_address: false, is_open_source: true }), maliciousBehavior: [] },
@@ -61,6 +61,7 @@ function adapter(script) {
     tokenBalances: wrap('token_balances'),
     tokenSecurity: wrap('token_security'),
     allowances: wrap('allowance'),
+    tokenAccounts: wrap('token_accounts'),
   };
 }
 
@@ -301,4 +302,52 @@ test('notifications: mark read is owner-only, read-all works, content cannot be 
   const f = await owner.securityFinding.findFirst();
   await assert.rejects(wk.$executeRaw`INSERT INTO notification (user_id, finding_id, kind, title, body, dedup_key) VALUES (${bob.userId}::uuid, ${f.id}::uuid, 'finding_opened', 't', 'b', 'x')`, /recipient's own finding/);
   await assert.rejects(wk.$executeRaw`INSERT INTO notification (user_id, kind, title, body, link, dedup_key) VALUES (${alice.userId}::uuid, 'finding_opened', 't', 'b', 'https://evil.example', 'y')`, /notification_link_internal/);
+});
+
+// Solana: shapes are the normalised output of the live fixtures in tests/fixtures/solana.
+const SOL_OWNER = '7D1z3tgDKA7vMKHwbhw5YchNP8Af5xuvXNJ5fMpQo5Sz';
+const SOL_ACCOUNT = 'J4j6EyR4huKcWoVisjMn5zQh57p1DaLQ6XwyvWdSRLw4';
+const FOOD = 'foodQJAztMzX1DKpLaiounNe2BDMds5RNuPC6jsNrDG';
+const solAccount = (delegate) => ({
+  tokenAccount: SOL_ACCOUNT, program: 'spl-token', programId: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', mint: FOOD, owner: SOL_OWNER,
+  rawAmount: '7719', decimals: 0, state: 'initialized', isNative: false, closeAuthority: null, extensions: [],
+  delegate: delegate ? 'GYFk8mgxw2M8uWLrL1hCfYDMLfAZLDH2VEzcrBoJwgue' : null, delegatedAmount: delegate ? '7719' : null,
+});
+const foodMint = { mint: FOOD, status: 'ok', program: 'spl-token', decimals: 0, supply: '1', mintAuthority: 'BVJESvrDeXZcSX5UVdK2Tt57Lur9gyakgCfdX45pVQ1V', freezeAuthority: null, extensions: [], permanentDelegate: null, transferHookProgram: null, transferHookAuthority: null, transferFeeAuthority: null, transferFeeBasisPoints: null, mintCloseAuthority: null, defaultAccountState: null, pauseAuthority: null, paused: null };
+const solScript = (delegate, over = {}) => ({
+  token_balances: () => ({ items: [{ contract: FOOD, rawAmount: '7719', decimals: 0, symbol: 'FOOD' }], complete: true }),
+  token_security: () => ({ signals: sigs({ freezable: false, closable: false }), attributes: {}, complete: true }),
+  token_accounts: () => ({ slot: 478964668, items: [solAccount(delegate)], mints: { [FOOD]: foodMint }, malformedRows: 0, limitations: [], complete: true }),
+  ...over,
+});
+
+test('solana: a live-shaped delegate is a confirmed finding with on-chain evidence; revoking it resolves the finding', { skip }, async () => {
+  const w = await wallets.registerWatchOnly(alice, { address: SOL_OWNER, networks: ['solana-mainnet'] });
+  const wn = await owner.walletNetwork.findFirst({ where: { walletId: w.id } });
+  const r = await assessorWith(solScript(true)).assess({ walletNetworkId: wn.id, force: true });
+  assert.equal(r.assessed, true);
+  const sol = (await security.walletSecurity(alice, w.id)).networks[0];
+  const f = sol.findings.find((x) => x.checkId === 'solana_token_delegate');
+  assert.equal(f.classification, 'confirmed_finding');
+  assert.equal(f.severity, 'medium');
+  assert.ok(!sol.findings.some((x) => x.checkId === 'approval_spender_risk'), 'no EVM approval check on Solana');
+  assert.ok(sol.unavailableChecks.some((c) => c.checkId === 'wallet_address_reputation'), 'address check stays unavailable, not clean');
+  const detail = await security.finding(alice, f.id);
+  assert.deepEqual(detail.evidence.map((e) => e.capability), ['token_accounts']);
+
+  await assessorWith(solScript(false)).assess({ walletNetworkId: wn.id, force: true });
+  const after1 = await owner.securityFinding.findFirst({ where: { findingKey: { startsWith: 'solana_token_delegate:' } } });
+  assert.equal(after1.status, 'resolved');
+});
+
+test('solana: a failed token account read is two unavailable checks and never resolves an open delegate finding', { skip }, async () => {
+  const w = await wallets.registerWatchOnly(alice, { address: SOL_OWNER, networks: ['solana-mainnet'] });
+  const wn = await owner.walletNetwork.findFirst({ where: { walletId: w.id } });
+  await assessorWith(solScript(true)).assess({ walletNetworkId: wn.id, force: true });
+  const down = solScript(true, { token_accounts: () => { throw new ProviderError('rate_limited', 'slow down'); } });
+  await assessorWith(down).assess({ walletNetworkId: wn.id, force: true });
+  const sol = (await security.walletSecurity(alice, w.id)).networks[0];
+  const ids = sol.unavailableChecks.map((c) => c.checkId);
+  assert.ok(ids.includes('solana_token_delegate') && ids.includes('solana_mint_authority'));
+  assert.equal((await owner.securityFinding.findFirst({ where: { findingKey: { startsWith: 'solana_token_delegate:' } } })).status, 'open');
 });

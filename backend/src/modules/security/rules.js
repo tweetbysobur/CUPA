@@ -7,9 +7,9 @@
 // Classes (PRD 8.3):
 //   * Provider-reported flags are external evidence. They give a potential
 //     risk with an uncertainty note, never a confirmed finding.
-//   * A confirmed finding needs a fact CUPA verified itself. No v1 rule has
-//     such a fact, so v1 produces potential risks only. The schema and API
-//     carry the confirmed class for later rules.
+//   * A confirmed finding needs a fact CUPA verified itself. The Solana token
+//     account and mint rules read delegates and authorities directly from the
+//     chain, so they give confirmed findings. Provider-flag rules never do.
 //   * A failed, missing or unreadable result is an unavailable check with a
 //     reason. It never produces `no_issue_detected`.
 //   * `no_issue_detected` needs a completed result with at least one known
@@ -19,6 +19,8 @@ export const CHECKS = {
   walletAddressReputation: { id: 'wallet_address_reputation', version: 1 },
   approvalSpenderRisk: { id: 'approval_spender_risk', version: 1 },
   heldTokenSecurity: { id: 'held_token_security', version: 1 },
+  solanaTokenDelegate: { id: 'solana_token_delegate', version: 1 },
+  solanaMintAuthority: { id: 'solana_mint_authority', version: 1 },
 };
 
 const PROVIDER_NAMES = { goplus: 'GoPlus', coingecko: 'CoinGecko', alchemy: 'Alchemy' };
@@ -246,6 +248,115 @@ export function heldTokenSecurity(token, result, { ecosystem }) {
 // A whole provider list (approvals, token inventory) was unavailable: one unavailable check for the wallet.
 export function unavailableListCheck(check, address, result, scope) {
   return unavailable(check, { type: 'wallet', ref: address }, result, { scope });
+}
+
+// --- solana_token_delegate ----------------------------------------------------
+//
+// One check per token account. Input is the normalised account from
+// solana-token.js, read at finalized commitment, or null when the account no
+// longer exists in a complete read (closed accounts carry no delegate).
+
+const short = (k) => `${k.slice(0, 4)}…${k.slice(-4)}`;
+
+export function solanaTokenDelegate(tokenAccount, account, result, { mintSymbol = null } = {}) {
+  const check = CHECKS.solanaTokenDelegate;
+  const target = { type: 'token_account', ref: tokenAccount };
+  if (!result || result.status === 'unavailable' || !result.data) return unavailable(check, target, result);
+  const slot = result.data.slot ?? null;
+  if (!account) {
+    if (result.data.complete !== true) return unavailable(check, target, { ...result, reason: 'missing_data' }, { slot });
+    return completed(check, target, result, { outcome: 'no_issue_detected', confidence: 'high', detail: { reason: 'account_closed', slot } });
+  }
+  const detail = {
+    slot,
+    mint: account.mint,
+    program: account.program,
+    owner: account.owner,
+    rawAmount: account.rawAmount,
+    decimals: account.decimals,
+    state: account.state,
+    delegate: account.delegate,
+    delegatedAmount: account.delegatedAmount,
+    closeAuthority: account.closeAuthority,
+    symbol: mintSymbol,
+    risks: [],
+  };
+  const risks = [];
+  const delegated = account.delegate ? BigInt(account.delegatedAmount ?? '0') : 0n;
+  if (account.delegate && delegated > 0n) {
+    const full = delegated >= BigInt(account.rawAmount);
+    risks.push([full ? 'delegate_covers_full_balance' : 'delegate_covers_part_of_balance', full ? 'medium' : 'low']);
+  }
+  if (account.closeAuthority && account.closeAuthority !== account.owner) risks.push(['close_authority_not_owner', 'low']);
+  detail.risks = risks.map(([r]) => r);
+  if (!risks.length) return completed(check, target, result, { outcome: 'no_issue_detected', confidence: 'high', detail });
+  const label = mintSymbol ?? short(account.mint);
+  const parts = [];
+  if (account.delegate && delegated > 0n) parts.push(`${short(account.delegate)} can transfer ${detail.risks[0] === 'delegate_covers_full_balance' ? 'your whole balance' : 'part of your balance'} without asking you again`);
+  if (detail.risks.includes('close_authority_not_owner')) parts.push(`${short(account.closeAuthority)} can close the account`);
+  return completed(check, target, result, {
+    outcome: 'confirmed_finding',
+    confidence: 'high',
+    severity: worst(risks.map(([, sev]) => sev)),
+    title: `${label} token account ${short(tokenAccount)}: ${parts.join(', and ')}`,
+    uncertaintyNote: null,
+    detail,
+  });
+}
+
+// --- solana_mint_authority ----------------------------------------------------
+//
+// One check per held mint. Facts read from the mint account: who can freeze
+// holders, move their balance (Token-2022 permanent delegate), change transfer
+// rules or pause transfers. Mint authority (supply inflation) is recorded in
+// detail but not scored: it does not let anyone touch the holder's balance.
+
+export function solanaMintAuthority(mint, mintInfo, result, { held = true, owner = null } = {}) {
+  const check = CHECKS.solanaMintAuthority;
+  const target = { type: 'token', ref: mint };
+  if (!result || result.status === 'unavailable' || !result.data) return unavailable(check, target, result);
+  if (!held) return completed(check, target, result, { outcome: 'no_issue_detected', confidence: 'high', detail: { reason: 'not_held', slot: result.data.slot ?? null } });
+  if (!mintInfo || mintInfo.status !== 'ok') return unavailable(check, target, { ...result, reason: mintInfo?.status === 'not_found' ? 'missing_data' : 'invalid_response' }, { mintStatus: mintInfo?.status ?? 'missing' });
+  const risks = [];
+  if (mintInfo.permanentDelegate && mintInfo.permanentDelegate !== owner) risks.push(['permanent_delegate', 'high']);
+  if (mintInfo.freezeAuthority) risks.push(['freeze_authority', 'low']);
+  if (mintInfo.transferHookProgram && mintInfo.transferHookAuthority) risks.push(['transfer_hook_upgradable', 'low']);
+  if (mintInfo.transferFeeAuthority) risks.push(['transfer_fee_changeable', 'low']);
+  if (mintInfo.pauseAuthority) risks.push([mintInfo.paused ? 'transfers_paused' : 'transfers_pausable', mintInfo.paused ? 'medium' : 'low']);
+  if (mintInfo.defaultAccountState === 'frozen') risks.push(['new_accounts_frozen', 'low']);
+  const detail = { ...mintInfo, slot: result.data.slot ?? null, risks: risks.map(([r]) => r) };
+  delete detail.status;
+  if (!risks.length) return completed(check, target, result, { outcome: 'no_issue_detected', confidence: 'high', detail });
+  const reasons = {
+    permanent_delegate: `${mintInfo.permanentDelegate && short(mintInfo.permanentDelegate)} is a permanent delegate and can move any holder's balance`,
+    freeze_authority: 'the freeze authority can freeze your token account',
+    transfer_hook_upgradable: 'transfers run a hook program whose authority can change it',
+    transfer_fee_changeable: 'the transfer fee can be changed',
+    transfers_pausable: 'transfers can be paused',
+    transfers_paused: 'transfers are paused',
+    new_accounts_frozen: 'new token accounts start frozen',
+  };
+  return completed(check, target, result, {
+    outcome: 'confirmed_finding',
+    confidence: 'high',
+    severity: worst(risks.map(([, sev]) => sev)),
+    title: `Mint ${short(mint)}: ${risks.map(([r]) => reasons[r]).join('; ')}`,
+    uncertaintyNote: null,
+    detail,
+  });
+}
+
+// The whole token account read completed: a wallet-level record of how many
+// accounts were read and how many carry a delegate, so a Solana wallet with no
+// delegate shows a completed check rather than nothing.
+export function solanaDelegateScan(address, result) {
+  const check = CHECKS.solanaTokenDelegate;
+  const target = { type: 'wallet', ref: address };
+  if (!result || result.status === 'unavailable' || !result.data) return unavailable(check, target, result, { scope: 'token_accounts' });
+  if (result.data.complete !== true) return unavailable(check, target, { ...result, reason: 'missing_data' }, { scope: 'token_accounts', malformedRows: result.data.malformedRows });
+  const items = result.data.items ?? [];
+  const detail = { scope: 'token_accounts', slot: result.data.slot ?? null, accounts: items.length, delegated: items.filter((a) => a.delegate && BigInt(a.delegatedAmount ?? '0') > 0n).length };
+  return completed(check, target, result, { outcome: 'no_issue_detected', confidence: 'high', detail });
 }
 
 export const findingKey = (c, networkId) => `${c.checkId}:${networkId}:${c.targetRef}`;
