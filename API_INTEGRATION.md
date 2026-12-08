@@ -191,9 +191,16 @@ Transaction broadcast is outside this contract. The user's wallet submits any si
 | Errors | Invalid account, unsupported program, rate limit, timeout, malformed response. |
 | Unavailability | As 5.2. |
 | Authentication | Server-side only. |
-| Networks | Solana Mainnet (PRD 6). Provider coverage: not verified (D-2). |
+| Networks | Solana Mainnet (PRD 6). Provider: Alchemy Solana RPC (D-2, Solana part). |
 
-Delegate and authority inspection stays read-only. No Solana protective action is prepared until D-16 is resolved.
+Implemented with Alchemy and verified live on 8 December 2026:
+
+- `getTokenAccountsByOwner` for both token programs (`Tokenkeg…`, `TokenzQd…`) at `finalized`, `jsonParsed`, in one batch. If either program's read fails, the whole read is unavailable: a partial list could hide a delegate.
+- `getMultipleAccounts` for the mints (up to 100 per call): mint and freeze authority, and the Token-2022 extensions `permanentDelegate`, `transferHook`, `transferFeeConfig`, `mintCloseAuthority`, `defaultAccountState` and `pausableConfig`.
+- `getTransaction` and `getBlock` with `maxSupportedTransactionVersion: 1`. Mainnet now carries version 1 transactions, and a request that allows only version 0 fails on them.
+- `getMultipleAccounts` for address lookup tables (Safe Trade), `getLatestBlockhash` and `getBlockHeight` (protective actions).
+
+Delegates and on-chain authorities are confirmed findings, because they are read from the chain, not reported by a provider. The only Solana protective action is SPL Token or Token-2022 `Revoke` on one token account (D-16). A permanent delegate is set on the mint and cannot be revoked by the holder; CUPA says so. Freeze authority and the other mint authorities belong to the issuer, so there is no action for them.
 
 ### 5.4 Indexing and blockchain data providers
 
@@ -296,16 +303,17 @@ Simulation never sends a transaction to a live network. Safe Trade remains analy
 
 Watch-only addresses never use this integration. They cannot start protective actions.
 
-### 5.9 Solana Wallet Adapter
+### 5.9 Solana wallets (Wallet Standard)
 
 | Item | Requirement |
 |---|---|
-| Responsibility | Connecting supported Solana wallets and establishing the connected public key. |
-| Data sent | None until D-16 approves a Solana protective action. |
-| Validation | Public key format and match with the wallet record. |
+| Responsibility | Connecting the user's Solana wallet, proving ownership and handing it an unsigned Revoke. |
+| Implementation | The Wallet Standard discovery events (`wallet-standard:app-ready`, `wallet-standard:register-wallet`) in the browser, with no extra dependency (`frontend/src/lib/solana-wallet.js`). A wallet is offered only if it supports `solana:mainnet`, `standard:connect`, `solana:signMessage` and `solana:signAndSendTransaction`. |
+| Data sent | The challenge text to sign (`solana:signMessage`), and the unsigned Revoke transaction (`solana:signAndSendTransaction`, chain `solana:mainnet`). CUPA never receives a key or a signed transaction; it receives the message signature and the transaction signature. |
+| Validation | Public key format and match with the wallet record. ed25519 verification of the message signature on the server. The landed transaction is compared with the prepared intent from `getTransaction` (ComputeBudget instructions allowed, any other extra instruction is a mismatch). |
 | Authority | As 5.8. |
-| Errors | User rejection, wallet unsupported, disconnection. |
-| Networks | Solana Mainnet. Wallet support: not verified (D-1). |
+| Errors | User rejection, wallet unsupported, disconnection, blockhash expiry (`lastValidBlockHeight`). |
+| Networks | Solana Mainnet. Wallet support: any Wallet Standard wallet. Not yet tested with a real wallet extension (no browser wallet in the test environment). |
 
 PRD assumption A-6 says Solana actions are limited by what the adapter and program support.
 
@@ -708,7 +716,7 @@ This register lists what this document depends on. It does not replace the PRD d
 
 | ID | Subject | Status | Reference | What must be confirmed | Implementation impact |
 |---|---|---|---|---|---|
-| D-1 | Wallet providers | Open | PRD 18 | Supported EVM and Solana wallets | WalletConnect and Solana Wallet Adapter scope |
+| D-1 | Wallet providers | Partly resolved (8 December 2026): Solana wallets through the Wallet Standard. EVM: injected wallets only, WalletConnect open. | PRD 18 | Supported EVM and Solana wallets | WalletConnect scope |
 | D-2 | RPC and indexing providers | Open | PRD 18 | Provider per network, monitoring method | All blockchain adapters |
 | D-3 | CoinGecko coverage | Resolved for wallet data (7 December 2026). Approved: native and token balances, USD valuation, balance timestamps, token transfers, DEX trades on all six networks. Deferred: PnL, native transfers. Market data endpoints not evaluated. | PRD 18, A-2 | Endpoints and chains in the Analyst plan | CoinGecko adapter, valuation coverage |
 | D-4, D-5 | Model provider and capabilities | Open | PRD 18 | Provider, model, tool calling | Investigator integration |
@@ -720,7 +728,7 @@ This register lists what this document depends on. It does not replace the PRD d
 | D-11 | Simulation provider | Open | PRD 18 | Provider | Simulation adapter |
 | D-12 | Release blockers | Open | PRD 18 | Which integrations block release | Integration priority |
 | D-14, D-21 | Safe Trade input | Open | PRD 18 | Trade construction, how transactions reach CUPA | Simulation request source. Analysis-only until resolved. |
-| D-16 | Solana actions | Open | PRD 18 | Solana protective action scope | Solana Wallet Adapter stays connection-only |
+| D-16 | Solana actions | Proposed and implemented (8 December 2026), awaiting owner approval: SPL Token and Token-2022 `Revoke` of a token account delegate, signed and sent by the owner's wallet. No authority change or close action. | PRD 18 | Solana protective action scope | `protection/solana.js` |
 | D-18, D-22 | Monitoring | Open | PRD 18 | Latency, advanced monitoring | Polling vs subscriptions, indexing need |
 | D-23 | Alert rules | Open | PRD 18 | Relevance thresholds | Notification triggers |
 | D-24 | Networks without simulation | Open | PRD 18 | Release impact | Simulation shown as unavailable check meanwhile |

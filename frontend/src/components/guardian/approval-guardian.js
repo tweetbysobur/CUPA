@@ -284,10 +284,15 @@ export function ApprovalGuardian() {
     })();
   }, [verified]);
 
+  const latest = useRef(0);
   const load = useCallback(async () => {
     if (!walletId) return;
-    setState((s) => ({ ...s, loading: true, error: null }));
+    // Never show one wallet's approvals under another wallet's name while the new read runs,
+    // and drop a slower answer for a wallet that is no longer selected.
+    const n = ++latest.current;
+    setState((s) => ({ loading: true, error: null, data: s.data?.walletId === walletId ? s.data : null }));
     const r = await apiGet(`/v1/wallets/${walletId}/guardian`, { timeoutMs: SLOW });
+    if (n !== latest.current) return;
     if (r.kind === "ok") setState({ loading: false, data: r.data, error: null });
     else setState({ loading: false, data: null, error: walletFailure(r, session, "Approvals could not be loaded.") });
   }, [walletId, session]);
@@ -343,7 +348,7 @@ export function ApprovalGuardian() {
             n.ecosystem === "solana"
               ? n.list.status === "unavailable"
                 ? `The token accounts could not be read: ${reasonText(n.list.reason)} Nothing is shown as safe.`
-                : `${n.list.tokenAccounts} SPL Token and Token-2022 accounts read on-chain at slot ${n.list.slot}${n.list.retrievedAt ? `, ${formatDateTime(n.list.retrievedAt)}` : ""}. A delegate can move tokens from that account up to its delegated amount.`
+                : `${n.list.tokenAccounts} token account${n.list.tokenAccounts === 1 ? "" : "s"} (SPL Token and Token-2022) read on-chain at slot ${n.list.slot}${n.list.retrievedAt ? `, ${formatDateTime(n.list.retrievedAt)}` : ""}. A delegate can move tokens from that account up to its delegated amount.`
               : n.list.status === "unavailable"
               ? `The approval list is unavailable: ${reasonText(n.list.reason)} Approvals CUPA saw before are still read on-chain.`
               : `Approvals listed by GoPlus${n.list.retrievedAt ? ` at ${formatDateTime(n.list.retrievedAt)}` : ""}. Each allowance is read on-chain${n.allowanceRead.status === "unavailable" ? `, but that read failed: ${reasonText(n.allowanceRead.reason)}` : ""}.`

@@ -804,7 +804,7 @@ Append-only history: `id`, `approval_id` FK (on delete cascade, section 19.1), `
 | id | uuid PK | |
 | wallet_network_id | uuid | Part of the composite FK below. Ownership comes from `wallet_network → wallet → app_user`. |
 | approval_id | uuid | The approval being revoked |
-| action_type | enum `evm_approval_revocation` | Only value. Adding one requires D-15 or D-16. |
+| action_type | enum `evm_approval_revocation`, `solana_delegate_revocation` | The Solana value was added by migration `20261208000006` with the D-16 proposal (SPL Revoke of a token account delegate). For it, `tx_hash` is a base58 signature, the intent is the canonical Solana intent, and the eligible approval is `kind = 'delegate'` on Solana. |
 | status | enum (section 11.2) | The single source of lifecycle truth |
 | payload | jsonb | Prepared unsigned transaction |
 | payload_hash | text | Hash of the canonical payload |
@@ -1789,7 +1789,7 @@ No migration or schema file is created by this document.
 | D-11, D-24 | `simulation_record.provider_id`, unavailable reasons |
 | D-12 | None directly. Which capabilities block release decides which verification items in section 20.4 must pass before release. |
 | D-14, D-21 | `transaction_analysis.intake_method`, `input_reference` shape |
-| D-15, D-16 | `protective_action.action_type` values. Only `evm_approval_revocation` today. |
+| D-15, D-16 | `protective_action.action_type` values: `evm_approval_revocation` and, pending owner approval of D-16, `solana_delegate_revocation`. Migration `20261208000005` adds `security_target_type` `token_account`, `monitoring_event_type` `delegate_observed` and `delegate_removed`, and two `check_definition` rows. Migration `20261208000006` adds `approval.token_mint` (Solana only, immutable) and makes the challenge, intent and tx hash constraints depend on the ecosystem or action type. |
 | D-18, D-22 | `expected_delay_seconds`, monitoring scope |
 | D-19 | `scoring_version.provisional`, thresholds |
 | D-20 | None. Success-metric targets (PRD 15) need no schema field until metrics are defined. |
