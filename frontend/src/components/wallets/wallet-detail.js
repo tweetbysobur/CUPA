@@ -10,6 +10,7 @@ import { walletFailure, WALLET_DATA_TIMEOUT_MS } from "@/lib/wallets";
 import { ActivityPanel } from "./activity-panel";
 import { BalancesPanel } from "./balances-panel";
 import { MonitoringPanel } from "./monitoring-panel";
+import { SecurityPanel } from "./security-panel";
 import { VerifyEmailNotice } from "./verify-email-notice";
 import { WalletHeader } from "./wallet-header";
 
@@ -64,6 +65,7 @@ export function WalletDetail() {
           <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
             <WalletHeader wallet={wallet} onChange={setWallet} />
             <div className="min-w-0 space-y-4">
+              <SecurityPanel wallet={wallet} />
               <MonitoringPanel
                 wallet={wallet}
                 onEnabledChange={(list) =>

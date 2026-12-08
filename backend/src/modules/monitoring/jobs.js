@@ -21,7 +21,8 @@ export async function enqueueSchedule(queue, at, scheduleIntervalMs) {
   return queue.enqueue('monitoring.schedule', {}, { dedupKey, availableAt });
 }
 
-export function registerMonitoringJobs(registry, { monitor, queue, scheduleIntervalMs, now = () => new Date() }) {
+// afterCheck: optional, called with the wallet network id after a check that reached a provider.
+export function registerMonitoringJobs(registry, { monitor, queue, scheduleIntervalMs, now = () => new Date(), afterCheck = null }) {
   registry.register('monitoring.schedule', {
     maxAttempts: 3,
     backoff: exponentialBackoff({ baseMs: 5000, maxMs: 60000 }),
@@ -45,7 +46,8 @@ export function registerMonitoringJobs(registry, { monitor, queue, scheduleInter
       if (!UUID_RE.test(payload?.walletNetworkId ?? '')) throw new PermanentJobError('walletNetworkId is required');
       // Provider failures are recorded inside the run and do not throw. Only
       // unexpected errors (for example the database) reach the queue's retry.
-      await monitor.check({ walletNetworkId: payload.walletNetworkId, scheduledFor: payload.scheduledFor, jobId });
+      const result = await monitor.check({ walletNetworkId: payload.walletNetworkId, scheduledFor: payload.scheduledFor, jobId });
+      if (afterCheck && (result?.status === 'completed' || result?.status === 'partial')) await afterCheck(payload.walletNetworkId);
     },
   });
 }

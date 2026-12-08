@@ -11,6 +11,8 @@ import { createMonitor } from './modules/monitoring/monitor.js';
 import { createProviderAdapters } from './modules/wallets/providers/index.js';
 import { createProviderRegistry } from './modules/wallets/providers/registry.js';
 import { createWalletDataRetrieval } from './modules/wallets/providers/retrieval.js';
+import { createAssessor } from './modules/security/assessor.js';
+import { enqueueAssessment, registerSecurityJobs } from './modules/security/jobs.js';
 
 async function main() {
   let config;
@@ -37,7 +39,11 @@ async function main() {
     log: logger.child({ module: 'monitoring' }),
   });
   const { scheduleIntervalMs } = config.monitoring;
-  registerMonitoringJobs(registry, { monitor, queue, scheduleIntervalMs });
+  const retrieval = createWalletDataRetrieval({ registry: providers });
+  const assessor = createAssessor({ prisma, retrieval, options: config.security, log: logger.child({ module: 'security' }) });
+  registerSecurityJobs(registry, { assessor });
+  // A monitoring check asks for an assessment; the assessor skips it if one ran within the minimum interval.
+  registerMonitoringJobs(registry, { monitor, queue, scheduleIntervalMs, afterCheck: (id) => enqueueAssessment(queue, id) });
   const worker = createWorker({ queue, registry, logger, config });
   // Restarts the scheduler chain after a deploy, a crash or a failed schedule job.
   await enqueueSchedule(queue, new Date(), scheduleIntervalMs);

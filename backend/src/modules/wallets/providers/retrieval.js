@@ -12,6 +12,8 @@ const METHOD = {
   token_security: 'tokenSecurity',
   address_security: 'addressSecurity',
   approvals: 'approvals',
+  allowance: 'allowances',
+  tx_receipt: 'txReceipt',
 };
 const HISTORY = new Set(['activity', 'dex_trades', 'native_transfers']);
 

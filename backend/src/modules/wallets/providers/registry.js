@@ -24,7 +24,7 @@
 // (public API, no key). For a capability no adapter covers, the result is an
 // unavailable check with reason `unsupported_capability`.
 export const CAPABILITIES = [
-  'native_balance', 'token_balances', 'activity', 'dex_trades', 'native_transfers', 'token_security', 'address_security', 'approvals',
+  'native_balance', 'token_balances', 'activity', 'dex_trades', 'native_transfers', 'token_security', 'address_security', 'approvals', 'allowance', 'tx_receipt',
 ];
 
 export function createProviderRegistry(adapters = []) {

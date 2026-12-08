@@ -5,6 +5,7 @@
 // TEST_DATABASE_URL: owner (cupa_migrate), used for cleanup and to age records.
 // TEST_API_DATABASE_URL: cupa_api. Never point either at a shared database.
 import assert from 'node:assert/strict';
+import { clearDependents } from './cleanup.js';
 import { after, before, beforeEach, test } from 'node:test';
 import { PrismaClient } from '@prisma/client';
 import request from 'supertest';
@@ -33,6 +34,7 @@ before(async () => {
 });
 beforeEach(async () => {
   if (skip) return;
+  await clearDependents(owner);
   for (const t of ['rate_limit_bucket', 'user_session', 'auth_token', 'user_password', 'oauth_identity', 'monitoring_event', 'monitoring_run', 'wallet_network', 'wallet_connection', 'wallet', 'app_user']) {
     await owner.$executeRawUnsafe(`DELETE FROM ${t}`);
   }

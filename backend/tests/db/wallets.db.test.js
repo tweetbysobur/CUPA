@@ -5,6 +5,7 @@
 // Skipped unless both are set. Never point them at a shared or production
 // database: the tests delete every wallet and user row.
 import assert from 'node:assert/strict';
+import { clearDependents } from './cleanup.js';
 import { after, before, beforeEach, test } from 'node:test';
 import { PrismaClient } from '@prisma/client';
 import { createProviderRegistry } from '../../src/modules/wallets/providers/registry.js';
@@ -32,6 +33,7 @@ before(async () => {
 beforeEach(async () => {
   if (skip) return;
   for (const t of ['user_session', 'auth_token', 'user_password', 'oauth_identity']) await owner.$executeRawUnsafe(`DELETE FROM ${t}`);
+  await clearDependents(owner);
   await owner.$executeRaw`DELETE FROM monitoring_event`;
   await owner.$executeRaw`DELETE FROM monitoring_run`;
   await owner.$executeRaw`DELETE FROM wallet_network`;

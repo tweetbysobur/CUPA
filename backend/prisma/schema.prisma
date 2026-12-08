@@ -340,3 +340,223 @@ model MonitoringEvent {
   @@index([walletNetworkId, createdAt(sort: Desc), id(sort: Desc)], map: "monitoring_event_feed_idx")
   @@map("monitoring_event")
 }
+
+// Phase 5 and 6: Threat Detection and Risk Assessment (migration 20261208000002_security_assessment).
+// Composite keys, append-only rules and the finding and role checks are enforced in SQL.
+enum SecurityTargetType {
+  wallet
+  token
+  contract
+  transaction
+  approval
+
+  @@map("security_target_type")
+}
+
+enum SecurityCheckStatus {
+  completed
+  unavailable
+
+  @@map("security_check_status")
+}
+
+enum SecurityCheckOutcome {
+  confirmed_finding
+  potential_risk
+  no_issue_detected
+
+  @@map("security_check_outcome")
+}
+
+enum SecurityUnavailableReason {
+  unsupported_network
+  unsupported_asset
+  unsupported_capability
+  provider_timeout
+  provider_error
+  rate_limited
+  invalid_response
+  missing_data
+  stale_data
+  incomplete_indexing
+
+  @@map("security_unavailable_reason")
+}
+
+enum SecurityConfidence {
+  high
+  medium
+  low
+
+  @@map("security_confidence")
+}
+
+enum SecurityFreshness {
+  current
+  stale
+
+  @@map("security_freshness")
+}
+
+enum FindingClassification {
+  confirmed_finding
+  potential_risk
+
+  @@map("finding_classification")
+}
+
+enum RiskCategory {
+  critical
+  high
+  medium
+  low
+  informational
+
+  @@map("risk_category")
+}
+
+enum FindingStatus {
+  open
+  resolved
+  superseded
+
+  @@map("finding_status")
+}
+
+enum RiskAssessmentCheckRole {
+  contributing
+  completed_no_issue
+  unavailable
+
+  @@map("risk_assessment_check_role")
+}
+
+model Evidence {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  networkId   String   @map("network_id")
+  providerId  String   @map("provider_id")
+  capability  String
+  targetRef   String   @map("target_ref")
+  retrievedAt DateTime @map("retrieved_at") @db.Timestamptz(6)
+  data        Json
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([id, networkId], map: "evidence_id_network_key")
+  @@map("evidence")
+}
+
+model CheckDefinition {
+  id          String     @db.Text
+  version     Int
+  checkType   String     @map("check_type")
+  ecosystem   Ecosystem?
+  description String
+  active      Boolean    @default(true)
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@id([id, version])
+  @@map("check_definition")
+}
+
+model SecurityCheck {
+  id                String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  checkId           String                     @map("check_id")
+  checkVersion      Int                        @map("check_version")
+  networkId         String                     @map("network_id")
+  targetType        SecurityTargetType         @map("target_type")
+  targetRef         String                     @map("target_ref")
+  walletNetworkId   String?                    @map("wallet_network_id") @db.Uuid
+  status            SecurityCheckStatus
+  outcome           SecurityCheckOutcome?
+  unavailableReason SecurityUnavailableReason? @map("unavailable_reason")
+  failureDetail     String?                    @map("failure_detail")
+  confidence        SecurityConfidence?
+  freshness         SecurityFreshness          @default(current)
+  detail            Json                       @default("{}")
+  retrievedAt       DateTime?                  @map("retrieved_at") @db.Timestamptz(6)
+  runKey            String                     @unique(map: "security_check_run_key") @map("run_key")
+  createdAt         DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([id, networkId], map: "security_check_id_network_key")
+  @@index([walletNetworkId, createdAt(sort: Desc)], map: "security_check_scope_idx")
+  @@map("security_check")
+}
+
+model SecurityCheckEvidence {
+  securityCheckId String @map("security_check_id") @db.Uuid
+  evidenceId      String @map("evidence_id") @db.Uuid
+  networkId       String @map("network_id")
+
+  @@id([securityCheckId, evidenceId])
+  @@map("security_check_evidence")
+}
+
+model SecurityFinding {
+  id                String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  findingKey        String                @map("finding_key")
+  networkId         String                @map("network_id")
+  walletNetworkId   String?               @map("wallet_network_id") @db.Uuid
+  firstCheckId      String                @map("first_check_id") @db.Uuid
+  latestCheckId     String                @map("latest_check_id") @db.Uuid
+  classification    FindingClassification
+  severity          RiskCategory
+  title             String
+  uncertaintyNote   String?               @map("uncertainty_note")
+  status            FindingStatus         @default(open)
+  firstSeenAt       DateTime              @map("first_seen_at") @db.Timestamptz(6)
+  lastSeenAt        DateTime              @map("last_seen_at") @db.Timestamptz(6)
+  resolvedAt        DateTime?             @map("resolved_at") @db.Timestamptz(6)
+  resolutionCheckId String?               @map("resolution_check_id") @db.Uuid
+  createdAt         DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime              @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@index([walletNetworkId, status], map: "security_finding_scope_idx")
+  @@map("security_finding")
+}
+
+model ScoringVersion {
+  id             String   @id
+  rulesReference String   @map("rules_reference")
+  provisional    Boolean  @default(true)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("scoring_version")
+}
+
+model ScoringCategoryRange {
+  scoringVersionId String       @map("scoring_version_id")
+  category         RiskCategory
+  minScore         Int          @map("min_score") @db.SmallInt
+  maxScore         Int          @map("max_score") @db.SmallInt
+
+  @@id([scoringVersionId, category])
+  @@map("scoring_category_range")
+}
+
+model RiskAssessment {
+  id               String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  targetType       SecurityTargetType @map("target_type")
+  targetRef        String             @map("target_ref")
+  networkId        String             @map("network_id")
+  walletNetworkId  String?            @map("wallet_network_id") @db.Uuid
+  score            Int                @db.SmallInt
+  category         RiskCategory
+  scoringVersionId String             @map("scoring_version_id")
+  explanation      Json
+  calculatedAt     DateTime           @map("calculated_at") @db.Timestamptz(6)
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([id, networkId], map: "risk_assessment_id_network_key")
+  @@index([walletNetworkId, calculatedAt(sort: Desc)], map: "risk_assessment_scope_idx")
+  @@map("risk_assessment")
+}
+
+model RiskAssessmentCheck {
+  riskAssessmentId String                  @map("risk_assessment_id") @db.Uuid
+  securityCheckId  String                  @map("security_check_id") @db.Uuid
+  networkId        String                  @map("network_id")
+  role             RiskAssessmentCheckRole
+
+  @@id([riskAssessmentId, securityCheckId])
+  @@map("risk_assessment_check")
+}

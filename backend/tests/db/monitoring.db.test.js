@@ -6,6 +6,7 @@
 // Skipped unless all three URLs are set. Never point them at a shared or
 // production database: the tests delete every wallet, user, job and event row.
 import assert from 'node:assert/strict';
+import { clearDependents } from './cleanup.js';
 import { after, before, beforeEach, test } from 'node:test';
 import { PrismaClient } from '@prisma/client';
 import { createJobQueue } from '../../src/infrastructure/queue/job-queue.js';
@@ -85,6 +86,7 @@ before(async () => {
 });
 beforeEach(async () => {
   if (skip) return;
+  await clearDependents(owner);
   for (const t of ['monitoring_event', 'monitoring_run', 'job', 'user_session', 'auth_token', 'user_password', 'oauth_identity', 'wallet_network', 'wallet_connection', 'wallet', 'app_user']) {
     await owner.$executeRawUnsafe(`DELETE FROM ${t}`);
   }

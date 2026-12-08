@@ -298,9 +298,70 @@ export function createAlchemyAdapter({
     };
   }
 
+  function evmTarget(network) {
+    const m = ALCHEMY_NETWORKS[network?.id];
+    if (!m || network.ecosystem !== 'evm' || network.chainId !== m.chainId) throw fail('unsupported_network', 'Alchemy on-chain reads are not covered on this network.');
+    return m;
+  }
+
+  const pad = (addr) => addr.toLowerCase().replace(/^0x/, '').padStart(64, '0');
+  const hexToDec = (h) => (typeof h === 'string' && HEX_RE.test(h) ? BigInt(h).toString() : null);
+
   return {
     id: 'alchemy',
-    coverage: Object.fromEntries([...Object.keys(ALCHEMY_NETWORKS), 'solana-mainnet'].map((id) => [id, ['native_transfers']])),
+    coverage: Object.fromEntries([
+      ...Object.keys(ALCHEMY_NETWORKS).map((id) => [id, ['native_transfers', 'allowance', 'tx_receipt']]),
+      ['solana-mainnet', ['native_transfers']],
+    ]),
+
+    // ERC-20 allowance(owner, spender) read on-chain at one block, for each pair.
+    // A token that returns no data (not an ERC-20 contract) gives rawAllowance null.
+    async allowances({ network, address, pairs, signal }) {
+      const m = evmTarget(network);
+      if (!ADDR_RE.test(address ?? '')) throw fail('invalid_response', 'Owner address is not an EVM address.');
+      const list = (pairs ?? []).filter((p) => ADDR_RE.test(p?.token ?? '') && ADDR_RE.test(p?.spender ?? ''));
+      const block = await rpc(m, 'eth_blockNumber', [], signal);
+      if (!HEX_RE.test(block ?? '')) throw fail('invalid_response', 'Alchemy returned an unreadable block number.');
+      const results = await rpcBatch(
+        m,
+        list.map((p) => ['eth_call', [{ to: p.token, data: `0xdd62ed3e${pad(address)}${pad(p.spender)}` }, block]]),
+        signal,
+      );
+      return {
+        kind: 'allowances',
+        blockRef: String(parseInt(block, 16)),
+        items: list.map((p, i) => ({
+          token: p.token.toLowerCase(),
+          spender: p.spender.toLowerCase(),
+          // Exactly 32 bytes is an ERC-20 answer. Anything else is not readable as an allowance.
+          rawAllowance: typeof results[i] === 'string' && /^0x[0-9a-fA-F]{64}$/.test(results[i]) ? hexToDec(results[i]) : null,
+        })),
+        complete: true,
+      };
+    },
+
+    // A transaction and its receipt, as the chain reports them. null fields when not yet mined.
+    async txReceipt({ network, hash, signal }) {
+      const m = evmTarget(network);
+      if (!HASH_RE.test(hash ?? '')) throw fail('invalid_response', 'Not a transaction hash.');
+      const [tx, receipt] = await rpcBatch(m, [['eth_getTransactionByHash', [hash]], ['eth_getTransactionReceipt', [hash]]], signal);
+      const norm = (v) => (typeof v === 'string' ? v.toLowerCase() : null);
+      return {
+        kind: 'tx_receipt',
+        hash: hash.toLowerCase(),
+        found: tx !== null,
+        tx: tx && {
+          chainId: hexToDec(tx.chainId),
+          from: norm(tx.from),
+          to: norm(tx.to),
+          value: hexToDec(tx.value),
+          data: norm(tx.input),
+          blockNumber: hexToDec(tx.blockNumber),
+        },
+        receipt: receipt && { status: receipt.status === '0x1' ? 'success' : receipt.status === '0x0' ? 'reverted' : null, blockNumber: hexToDec(receipt.blockNumber) },
+        complete: true,
+      };
+    },
 
     // Newest first, per direction. One page holds up to 100 transfers sent and
     // 100 received. Ordering is exact within a page; a later page can hold a

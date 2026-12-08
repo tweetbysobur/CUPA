@@ -6,6 +6,7 @@ import { createWalletDataRetrieval } from './providers/retrieval.js';
 import { createMonitoringService } from '../monitoring/monitoring.service.js';
 import { createWalletService } from './wallet.service.js';
 import * as v from './wallet.validation.js';
+import { mountWalletSecurityRoutes } from '../security/security.routes.js';
 
 // /api/v1/wallets. Every route requires a signed-in user with a verified email (D-17).
 const serviceFor = ({ prisma, walletService, providerAdapters = [] }) =>
@@ -101,6 +102,9 @@ export function createWalletRouter(deps) {
 
   router.get('/:walletId/monitoring/events', async (req, res) =>
     sendSuccess(res, await monitoring.events(req.auth, v.walletId(req.params.walletId), v.monitoringEventsQuery(req.query))));
+
+  // Threat Detection and Risk Assessment (Phases 5 and 6).
+  mountWalletSecurityRoutes(router, deps);
 
   return router;
 }

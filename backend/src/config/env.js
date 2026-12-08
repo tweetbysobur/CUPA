@@ -204,6 +204,10 @@ export function loadConfig(env = process.env) {
       scheduleIntervalMs: intValue(env.MONITORING_SCHEDULE_INTERVAL_MS, 'MONITORING_SCHEDULE_INTERVAL_MS', { min: 10000, max: 3600000, fallback: 60000 }, problems),
       maxPagesPerRun: intValue(env.MONITORING_MAX_PAGES_PER_RUN, 'MONITORING_MAX_PAGES_PER_RUN', { min: 1, max: 50, fallback: 5 }, problems),
     }),
+    security: Object.freeze({
+      minIntervalMs: intValue(env.SECURITY_ASSESS_MIN_INTERVAL_MS, 'SECURITY_ASSESS_MIN_INTERVAL_MS', { min: 300000, max: 86400000, fallback: 3600000 }, problems),
+      maxTokensPerRun: intValue(env.SECURITY_MAX_TOKENS_PER_RUN, 'SECURITY_MAX_TOKENS_PER_RUN', { min: 1, max: 50, fallback: 15 }, problems),
+    }),
   };
 
   if (problems.length) throw new ConfigError(problems);
