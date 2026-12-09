@@ -329,6 +329,8 @@ Risk assessment uses deterministic application logic. A language model never ass
 - Display unavailable checks.
 - Test against labelled scenarios.
 
+D-19 controls (approved 9 December 2026): a potential-only assessment cannot be Critical. Coverage is reported beside the score, and a zero with incomplete coverage is never shown as clean. Unavailable and not-applicable checks never add or remove points. Scoring weights and ranges are system controlled. Users cannot change them. Changes are new immutable versions, activated only by the owner role with a second approver, and recorded in an append-only history that rollback extends and never edits. Validation of every version enforces: ranges cover 0 to 100 once, bases strictly increase, each base plus the extra maximum stays in its own category, each base minus the penalty stays in its own category, and the Critical range starts at 80 or higher.
+
 A zero score never implies guaranteed safety. The engine uses the thresholds approved in the PRD (section 8.1). They are provisional until calibrated (D-19) and must not silently become production thresholds.
 
 ---

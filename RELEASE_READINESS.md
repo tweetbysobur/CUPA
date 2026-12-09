@@ -345,3 +345,15 @@ Findings that matter for release:
 Not verified: the real-world accuracy of any flag, base rate or weight. The repository holds no labelled incident data. Local data is one test wallet set, not production.
 
 Decision needed from you: 13 questions in section J of the report. Until they are decided, the interface wording risk in the first finding remains.
+
+## 21. D-19 scoring v2 implementation (in progress, 9 December 2026)
+
+Status: IN PROGRESS. Nothing here is verified yet. This section is updated with exact test results when each part passes. D-19 is not complete.
+
+Approved decisions: D23_SCORING_AUDIT.md section K (all 13, Q3 as option b: a potential-only assessment caps at High and Critical needs a confirmed finding).
+
+Rollout plan:
+1. New migration adds `scoring_version.parameters`, the append-only `scoring_activation` history, the `v2-provisional` version and an initial activation of `v1-provisional`. Behaviour is unchanged until an activation row for v2 exists.
+2. v1 stays in code and in the database. Historical assessments keep their version and load as v1. Nothing is recomputed.
+3. Activation is a separate approval: an operator with a different approver runs `scripts/scoring-config.js activate`. Rollback is the same command pointing at an earlier version.
+4. Production migration and activation are not part of this task and not done.

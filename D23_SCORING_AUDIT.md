@@ -1,6 +1,6 @@
 # D-23 Risk Configuration and Scoring Audit
 
-Status: audit and recommendation only. Awaiting product owner approval. No scoring logic, weight, threshold or runtime behaviour was changed.
+Status: audit complete. All 13 decisions in section J were approved on 9 December 2026 (section K records them, Q3 changed to option b). Implementation as decision D-19 is in progress and is not complete until section K says so.
 Date: 9 December 2026. Branch: `phase5-11-implementation`. Scoring version audited: `v1-provisional`.
 
 How to read this report. "Established" means read from code or measured. "Unknown" means the code or data does not say. "Proposed" means a recommendation that needs approval. Where a number is proposed without evidence behind it, the report says so.
@@ -357,6 +357,48 @@ Also needed before any threshold is called production: a measured coverage distr
 | 13 | Wallet-level summary across networks (none today) | Worst network headline, or per-network only | Per-network only until calibrated. |
 
 After approval the implementation plan is: migration adding `parameters` JSON and an activation table with grants, `scoring.js` v2 beside v1 (v1 untouched and still loadable), coverage object and states in the assessor, interface changes (contribution list, coverage, wording), the full test table above, and a documented rollout where new assessments use v2 and old ones keep v1.
+
+## K. Approved decisions and implementation record (D-19)
+
+Approved by the product owner on 9 December 2026. The scoring calibration work is decision D-19. D-23 stays reserved for alert relevance.
+
+| # | Decision as approved | Change from the recommendation |
+|---|---|---|
+| 1 | Audit and scoring calibration belong to D-19. D-23 stays alert relevance. | none |
+| 2 | Keep every v1 weight and range. No recalibration without evidence. | none |
+| 3 | Potential-only assessments cap at High. Critical needs at least one confirmed finding. | Changed to option (b) |
+| 4 | Group by underlying factor. One severity per fact. | none |
+| 5 | Carry open findings forward until resolved or expired under documented rules. Keep original evidence timestamps and status. | none |
+| 6 | Implement coverage states and wording. No numeric token coverage threshold until measured. | none |
+| 7 | Structural unsupported capabilities are `notApplicable`. | none |
+| 8 | EVM unlimited allowance to a verified, unflagged spender stays unscored. | none |
+| 9 | Default minimum notification severity is Medium for new accounts. Existing preferences are preserved. | none |
+| 10 | A separate append-only scoring configuration history table. `audit_log` isolation is untouched. | none |
+| 11 | Engineering maintains the labelled scenario set. Product and security approve expected outcomes. | none |
+| 12 | 15 tokens per run, concurrency 3. Priced tokens first when pricing exists. Report skipped coverage. | none |
+| 13 | Per-network scoring. No combined wallet score. | none |
+
+Details the decisions left open, chosen by engineering and listed here for review (they are parameters, so a later version can change them):
+
+| Detail | Choice | Reason |
+|---|---|---|
+| Reading of Q3 | The cap applies when no contribution is a confirmed finding. One confirmed finding of any severity lifts the cap. | Literal reading of the approved wording. A stricter reading (a confirmed finding of critical severity) is stored as a parameter but not used, because no confirmed rule produces Critical today. |
+| Carry-forward expiry | A carried finding stops contributing 30 days after it was last seen by a completed check. It stays open and is listed as expired. | The decision says "documented rules" and gives no period. 30 days equals the monitoring read window. Not calibrated. Needs product and security confirmation. |
+| Version ids | `v1-provisional` (unchanged) and `v2-provisional` | Same naming as v1. |
+| Activation control | Activation rows are inserted only by the owner role through `scripts/scoring-config.js`, with a second approver who differs from the actor. The API and worker roles can only read. | Decision 10 asks for a traceable, append-only history. |
+| Not applicable | An unavailable check whose reason is `unsupported_capability`, `unsupported_network` or `unsupported_asset`. The database role stays `unavailable`. | No enum change and no change to the stored check. |
+
+Implementation status (updated as work passes tests):
+
+| Item | Status |
+|---|---|
+| Documentation first | Done |
+| Migration, grants, history table | In progress |
+| Scoring v2 engine, v1 kept | In progress |
+| Coverage model and assessor | In progress |
+| API, notification default, interface | In progress |
+| Labelled scenario set and full test run | In progress |
+| Production activation | Not started and not in scope. Separate approval. |
 
 ## Appendix: files inspected
 

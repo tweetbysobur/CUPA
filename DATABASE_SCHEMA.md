@@ -655,6 +655,8 @@ Purpose (**Proposed**): a versioned, documented set of deterministic scoring rul
 
 The values are the provisional ranges in PRD 8.1, loaded as data. This document does not set or approve them. They change only through D-19.
 
+**D-19 addition (approved 9 December 2026, migration `20261209000007_scoring_v2_configuration`).** `scoring_version.parameters` (jsonb, nullable) holds the numeric parameters of a version: engine, base points per severity, extra per group, extra maximum, low-confidence penalty, potential-only cap and carry-forward age. It is null for `v1-provisional`, whose parameters stay in code and cannot be edited because the version is in use. `scoring_activation` is the append-only history of which version is active: `id`, `scoring_version_id` FK, `kind` (`initial`, `activate`, `rollback`), `previous_version_id`, `activated_by`, `approved_by`, `reason`, `created_at`. [DB] A trigger refuses UPDATE, DELETE and TRUNCATE for every role. [DB] A trigger on insert refuses a version whose parameters break the scoring invariants (section 9.3 rules in SECURITY_MODEL.md 8), a rollback to a version never activated, and an activator equal to the approver. The active version is the newest row. `cupa_api` and `cupa_worker` can SELECT only. Rows are inserted by the owner role through `scripts/scoring-config.js`. This table is separate from `audit_log`, which stays account scoped.
+
 ### 9.4 `risk_assessment`
 
 | Field | Type | Notes |

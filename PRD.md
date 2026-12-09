@@ -432,7 +432,7 @@ These ranges are provisional. They must be calibrated through testing before the
 - Test scores against labelled scenarios.
 - Do not allow a language model to invent or arbitrarily assign the final score.
 
-Proposed, awaiting approval (D23_SCORING_AUDIT.md, 9 December 2026): report coverage separately from the score, never label a zero as clean when coverage is partial, count each underlying issue once, give one severity per fact whatever the source, and include open findings that were not re-checked in a run. The v1 numbers are proposed to stay. Nothing here is implemented or decided.
+Approved 9 December 2026 as D-19 (D23_SCORING_AUDIT.md section K), implementation in progress: report coverage separately from the score, never label a zero as clean when coverage is partial, count each underlying issue once, give one severity per fact whatever the source, include open findings that were not re-checked in a run (until resolved or 30 days after last seen), and keep every v1 weight and range. An assessment with no confirmed finding cannot be Critical (cap at High). Structural unsupported capabilities are not applicable, not unavailable. Scoring stays per network. Version v2-provisional is built beside v1, which stays loadable. D-23 stays alert relevance. The default minimum notification severity for new accounts is Medium.
 
 A score of zero must not imply a guarantee of safety. It means only that completed checks identified no risk indicators. The interface must show the unavailable checks beside it.
 
@@ -862,7 +862,7 @@ None of these may become an implementation assumption until resolved and recorde
 | D-14 | Does CUPA construct swap or trade transactions for the user to sign, or does it only analyse transactions supplied to it? |
 | D-15 | Does the initial release prepare any protected action other than approval and permission revocation, such as an asset transfer or another contract interaction? |
 | D-18 | What monitoring latency and coverage disclosure is acceptable for the initial release? |
-| D-19 | Who owns calibration of the risk thresholds, and what labelled scenario set is used? Audit completed 9 December 2026 with a recommendation (D23_SCORING_AUDIT.md). Awaiting approval. |
+| D-19 | Who owns calibration of the risk thresholds, and what labelled scenario set is used? Audit completed 9 December 2026 and approved with Q3 changed (D23_SCORING_AUDIT.md section K). Engineering maintains the labelled scenario set. Product and security approve expected outcomes. Calibration of the numbers is still open. Not complete. |
 | D-20 | What are the target values for the success metrics in section 15? |
 | D-21 | How does a transaction or trade reach CUPA for pre-signing analysis: pasted or supplied transaction data, a wallet-integrated flow, or another mechanism? |
 | D-22 | Which monitoring capabilities count as advanced, and which of them, if any, are essential for the initial release? |

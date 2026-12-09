@@ -201,6 +201,10 @@ Each Slither run is wrapped in `timeout -k 5 <wall>` and `prlimit` with a 150 se
 
 Check the image after every build: `docker run --rm <image> node src/modules/contract-analysis/selftest.js`. It must print `10 of 10 passed`. Behind a TLS-inspecting proxy, mount the proxy CA and set `SSL_CERT_FILE` and `REQUESTS_CA_BUNDLE`. Do not pass proxy build arguments to apt.
 
+## Scoring configuration (D-19, in progress)
+
+The `20261209000007_scoring_v2_configuration` migration registers `v2-provisional` and records `v1-provisional` as the active version, so deploying it changes nothing for users. Activate v2 only after approval: `node scripts/scoring-config.js activate v2-provisional --by <operator> --approved-by <approver> --reason "<text>"` with the owner role connection (`DATABASE_URL` as `cupa_migrate`). Roll back with `rollback <earlier-version>` and the same flags. `list` shows the history. The worker reads the active version on every assessment. An active version unknown to the deployed code makes the assessment job fail rather than score with another version. Apply `grants_scoring.sql` after the migration (`npm run provision-roles` does).
+
 ## Worker heartbeat
 
 `GET /api/health/worker` reads the latest finished `monitoring.schedule` job. Running means one finished in the last 5 minutes and nothing pending is overdue. After a deploy, check it. Not confirmed means the worker has never finished a scheduler job.
