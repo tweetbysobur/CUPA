@@ -19,6 +19,10 @@ import { createInvestigatorTools } from './modules/investigator/wiring.js';
 import { createOrchestrator } from './modules/investigator/orchestrator.js';
 import { createModel } from './modules/investigator/model.js';
 import { registerInvestigationJobs } from './modules/investigator/jobs.js';
+import { createEmailProvider } from './modules/auth/email.js';
+import { createDeliverer } from './modules/notifications/delivery.js';
+import { enqueueDelivery, registerNotificationJobs } from './modules/notifications/jobs.js';
+import { createTelegramSender } from './modules/notifications/telegram.js';
 import { notifyFindingChanges } from './modules/notifications/notifier.js';
 
 async function main() {
@@ -49,7 +53,18 @@ async function main() {
   // Background assessments wait in the GoPlus request queue, so they get a longer timeout than live API calls.
   const retrieval = createWalletDataRetrieval({ registry: providers, timeoutMs: 120000 });
   const assessor = createAssessor({ prisma, retrieval, options: config.security, log: logger.child({ module: 'security' }), notify: notifyFindingChanges });
-  registerSecurityJobs(registry, { assessor });
+  // After each assessment, send any queued email and Telegram deliveries. One pending job at a time.
+  registerSecurityJobs(registry, { assessor, onAssessed: () => enqueueDelivery(queue) });
+  registerNotificationJobs(registry, {
+    deliverer: createDeliverer({
+      prisma,
+      email: createEmailProvider(config),
+      telegram: createTelegramSender({ botToken: config.telegram.botToken }),
+      appUrl: config.appUrl,
+      from: config.email.from,
+      log: logger.child({ module: 'notifications' }),
+    }),
+  });
   // Protective action verification. A successful revocation triggers a fresh assessment,
   // so a finding on that approval is resolved only by a new on-chain read.
   const verifier = createVerifier({
@@ -67,7 +82,7 @@ async function main() {
     orchestrator: createOrchestrator({ prisma, tools: investigatorTools, model, modelConfig: config.investigator, maxSteps: config.investigator.maxSteps, log: logger.child({ module: 'investigator' }) }),
   });
   // A monitoring check asks for an assessment; the assessor skips it if one ran within the minimum interval.
-  registerMonitoringJobs(registry, { monitor, queue, scheduleIntervalMs, afterCheck: (id) => enqueueAssessment(queue, id) });
+  registerMonitoringJobs(registry, { monitor, queue, scheduleIntervalMs, afterCheck: async (id) => { await enqueueAssessment(queue, id); await enqueueDelivery(queue); } });
   const worker = createWorker({ queue, registry, logger, config });
   // Restarts the scheduler chain after a deploy, a crash or a failed schedule job.
   await enqueueSchedule(queue, new Date(), scheduleIntervalMs);

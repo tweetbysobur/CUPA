@@ -204,3 +204,16 @@ Read only. Nothing was signed or sent. Real Alchemy, local API and browser.
 - Retention: 6 database tests with the real `cupa_retention` role. A dry run deletes nothing. No period means nothing is touched even with apply. Only finished jobs, expired sessions and tokens, ended rate limit windows, read notifications and finished investigations past their period are deleted, in batches. Pending, running, unexpired, unread and recent rows stay. Parent investigations wait for their follow-ups. The role is refused on findings, assessments, evidence, wallets, monitoring, protective actions and users, and cannot insert or update.
 - Worker heartbeat: unit test for running, behind, stalled, unconfirmed and unknown. Not yet seen against production, where the daemon is still unconfirmed.
 - Open: D-10 periods. The tool exists. The values are your decision.
+
+## 11. Email and Telegram notification evidence (9 December 2026, local)
+
+What was built: opt-in email and Telegram channels on top of the in-app notifications. A delivery row is queued per notification and channel, sent by the worker, retried up to three times, and recorded. A delivery failure never changes the notification or the finding. Telegram chats link through a single-use, 15 minute code that is stored only as a hash.
+
+Evidence:
+- Backend unit tests: 276 pass, 0 fail. Adapter tests use a fake fetch and are labelled MOCK. They prove request shape and error handling, not that Resend, Postmark or Telegram accept the requests.
+- DB tests with the real cupa_api and cupa_worker roles: 116 pass, 0 fail across all DB files. New file covers link code single use, expiry, wrong secret, group chat refusal, one chat per account, opt-in and severity floor, retry then permanent failure, unverified email, and grants.
+- Retention: delivery rows go with their read notification. Expired link codes go.
+- Local HTTP run against cupa_e2e: preferences list email unavailable and Telegram available, enabling Telegram before linking returns 400, link returns a t.me URL, the webhook returns 401 for a wrong or missing secret, links on the right secret, refuses code reuse, unlink turns the channel off, anonymous link returns 401.
+- Frontend: 25 unit tests pass. Lint clean.
+
+Not verified: no real email was sent. No real Telegram message was sent. The webhook is not registered with Telegram. These need the provider key, bot token, username and webhook secret from you.

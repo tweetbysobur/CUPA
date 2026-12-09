@@ -96,3 +96,17 @@ test('the retention role cannot touch findings, assessments, wallets, monitoring
   await assert.rejects(() => ret.$executeRawUnsafe(`INSERT INTO rate_limit_bucket (key, window_start) VALUES ('x', now())`), /permission denied/);
   await assert.rejects(() => ret.$executeRawUnsafe(`UPDATE job SET status = 'pending'`), /permission denied/);
 });
+
+test('read notifications go with their deliveries, and expired Telegram link codes go', { skip }, async () => {
+  const mk = (key, readAt) => owner.notification.create({ data: { userId: user.id, kind: 'finding_opened', title: 't', body: 'b', dedupKey: key, readAt } });
+  const old = await mk('o', ago(20));
+  const fresh = await mk('f', null);
+  await owner.notificationDelivery.createMany({ data: [{ notificationId: old.id, channel: 'email' }, { notificationId: fresh.id, channel: 'email' }] });
+  const H = (c) => c.repeat(64);
+  await owner.telegramLinkCode.create({ data: { userId: user.id, codeHash: H('a'), expiresAt: ago(10), createdAt: ago(11) } });
+  await owner.telegramLinkCode.create({ data: { userId: user.id, codeHash: H('b'), expiresAt: new Date(NOW.getTime() + 600000), createdAt: NOW } });
+  await retention().run({ policy: { notification: 7, telegram_link_code: 1 }, apply: true });
+  assert.deepEqual((await owner.notification.findMany()).map((n) => n.dedupKey), ['f']);
+  assert.deepEqual((await owner.notificationDelivery.findMany()).map((d) => d.notificationId), [fresh.id]);
+  assert.deepEqual((await owner.telegramLinkCode.findMany()).map((c) => c.codeHash), [H('b')]);
+});

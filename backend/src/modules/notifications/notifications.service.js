@@ -1,9 +1,10 @@
 // In-app notifications API (Phase 10). Users read only their own notifications
 // and may only mark them read. Preferences: in-app on or off, and a minimum
 // severity. Other alert thresholds wait for D-23.
-import { AuthenticationRequiredError, NotFoundError, ValidationError } from '../../utils/errors.js';
+import { AuthenticationRequiredError, NotFoundError, ServiceUnavailableError, ValidationError } from '../../utils/errors.js';
 import { DEFAULT_MIN_SEVERITY } from './notifier.js';
 
+const CHANNELS = ['in_app', 'email', 'telegram'];
 const SEVERITIES = ['informational', 'low', 'medium', 'high', 'critical'];
 const MAX_LIMIT = 50;
 const iso = (d) => d?.toISOString() ?? null;
@@ -39,7 +40,8 @@ export function parseListQuery(q) {
 
 export function parsePreferences(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ValidationError('A JSON object is required.');
-  const extra = Object.keys(body).filter((k) => !['enabled', 'minSeverity'].includes(k));
+  const extra = Object.keys(body).filter((k) => !['channel', 'enabled', 'minSeverity'].includes(k));
+  if (body.channel !== undefined && !CHANNELS.includes(body.channel)) throw new ValidationError('channel must be in_app, email or telegram.', [{ field: 'channel', code: 'INVALID' }]);
   if (extra.length) throw new ValidationError('Unknown field.', extra.map((field) => ({ field, code: 'UNEXPECTED_FIELD' })));
   if (body.enabled !== undefined && typeof body.enabled !== 'boolean') throw new ValidationError('enabled must be a boolean.', [{ field: 'enabled', code: 'INVALID' }]);
   if (body.minSeverity !== undefined && !SEVERITIES.includes(body.minSeverity)) throw new ValidationError('minSeverity is not a severity.', [{ field: 'minSeverity', code: 'INVALID' }]);
@@ -47,10 +49,27 @@ export function parsePreferences(body) {
   return body;
 }
 
-export function createNotificationsService({ prisma, now = () => new Date() }) {
+export function createNotificationsService({ prisma, now = () => new Date(), config = null }) {
+  const emailReady = () => Boolean(config && config.email.provider !== 'none');
+  const telegramReady = () => Boolean(config?.telegram.botToken && config.telegram.botUsername && config.telegram.webhookSecret);
+
+  async function external(userId) {
+    const [prefs, link] = await Promise.all([
+      prisma.notificationPreference.findMany({ where: { userId, channel: { in: ['email', 'telegram'] } } }),
+      prisma.telegramLink.findUnique({ where: { userId } }),
+    ]);
+    const by = Object.fromEntries(prefs.map((p) => [p.channel, p]));
+    const row = (channel, available, linked) => ({
+      channel, available, linked,
+      enabled: Boolean(by[channel]?.enabled) && available && linked,
+      minSeverity: by[channel]?.settings?.minSeverity ?? 'medium',
+    });
+    return [row('email', emailReady(), true), row('telegram', telegramReady(), Boolean(link))];
+  }
+
   async function preferences(userId) {
     const p = await prisma.notificationPreference.findUnique({ where: { userId_channel: { userId, channel: 'in_app' } } });
-    return { channel: 'in_app', enabled: p?.enabled ?? true, minSeverity: p?.settings?.minSeverity ?? DEFAULT_MIN_SEVERITY, externalChannels: [] };
+    return { channel: 'in_app', enabled: p?.enabled ?? true, minSeverity: p?.settings?.minSeverity ?? DEFAULT_MIN_SEVERITY, externalChannels: await external(userId) };
   }
 
   return {
@@ -92,12 +111,19 @@ export function createNotificationsService({ prisma, now = () => new Date() }) {
 
     async setPreferences(auth, body) {
       const userId = requireUser(auth);
+      const channel = body.channel ?? 'in_app';
       const current = await preferences(userId);
-      const enabled = body.enabled ?? current.enabled;
-      const minSeverity = body.minSeverity ?? current.minSeverity;
+      const cur = channel === 'in_app' ? current : current.externalChannels.find((c) => c.channel === channel);
+      if (channel !== 'in_app' && body.enabled === true) {
+        if (!cur.available) throw new ServiceUnavailableError(`${channel === 'email' ? 'Email' : 'Telegram'} is not set up on this CUPA instance.`);
+        if (!cur.linked) throw new ValidationError('Link Telegram before turning it on.', [{ field: 'channel', code: 'NOT_LINKED' }]);
+      }
+      const stored = channel === 'in_app' ? current.enabled : (await prisma.notificationPreference.findUnique({ where: { userId_channel: { userId, channel } } }))?.enabled ?? false;
+      const enabled = body.enabled ?? stored;
+      const minSeverity = body.minSeverity ?? cur.minSeverity;
       await prisma.notificationPreference.upsert({
-        where: { userId_channel: { userId, channel: 'in_app' } },
-        create: { userId, channel: 'in_app', enabled, settings: { minSeverity } },
+        where: { userId_channel: { userId, channel } },
+        create: { userId, channel, enabled, settings: { minSeverity } },
         update: { enabled, settings: { minSeverity }, updatedAt: now() },
       });
       return preferences(userId);

@@ -33,6 +33,12 @@ export const CLASSES = {
     describe: 'Notifications the user has read',
     table: 'notification',
     where: '"read_at" IS NOT NULL AND "read_at" < $1',
+    children: [{ table: 'notification_delivery', fk: 'notification_id' }],
+  },
+  telegram_link_code: {
+    describe: 'Telegram link codes that expired or were used',
+    table: 'telegram_link_code',
+    where: '"expires_at" < $1',
   },
   investigation: {
     describe: 'Investigations and their tool calls',
@@ -49,6 +55,7 @@ export const POLICY_ENV = {
   user_session: 'RETENTION_SESSION_DAYS',
   auth_token: 'RETENTION_AUTH_TOKEN_DAYS',
   notification: 'RETENTION_NOTIFICATION_DAYS',
+  telegram_link_code: 'RETENTION_TELEGRAM_CODE_DAYS',
   investigation: 'RETENTION_INVESTIGATION_DAYS',
 };
 

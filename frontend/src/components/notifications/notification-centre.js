@@ -10,6 +10,7 @@ import { Panel } from "@/components/ui/panel";
 import { Status } from "@/components/ui/status";
 import { VerifyEmailNotice } from "@/components/wallets/verify-email-notice";
 import { apiGet, apiRequest } from "@/lib/api";
+import { channelBlocker, channelSummary, CHANNEL_LABEL } from "@/lib/channels";
 import { SEVERITY_LABEL } from "@/lib/security";
 import { formatDateTime, walletFailure } from "@/lib/wallets";
 
@@ -30,8 +31,25 @@ function Preferences({ session }) {
     if (r.kind === "ok") setPrefs(r.data);
     else setError(walletFailure(r, session, "Preferences could not be saved."));
   }
+  const [linkUrl, setLinkUrl] = useState(null);
+  async function startLink() {
+    const r = await apiRequest("POST", "/v1/notifications/telegram/link", { body: {}, csrfToken: session.csrfToken });
+    if (r.kind === "ok") setLinkUrl(r.data.url);
+    else setError(walletFailure(r, session, "The Telegram link could not be created."));
+  }
+  async function unlink() {
+    const r = await apiRequest("DELETE", "/v1/notifications/telegram", { csrfToken: session.csrfToken });
+    if (r.kind !== "ok") return setError(walletFailure(r, session, "Telegram could not be unlinked."));
+    setLinkUrl(null);
+    const p = await apiGet("/v1/notifications/preferences");
+    if (p.kind === "ok") setPrefs(p.data);
+  }
+  async function refresh() {
+    const p = await apiGet("/v1/notifications/preferences");
+    if (p.kind === "ok") setPrefs(p.data);
+  }
   return (
-    <Panel id="notification-prefs" title="Preferences" description="In-app only. Email and Telegram are not available yet.">
+    <Panel id="notification-prefs" title="Preferences" description="In-app, email and Telegram. Email and Telegram are off until you turn them on.">
       {error && <FormMessage>{error}</FormMessage>}
       {prefs && (
         <div className="flex flex-wrap items-center gap-4 text-sm">
@@ -49,6 +67,35 @@ function Preferences({ session }) {
           </label>
         </div>
       )}
+      {prefs?.externalChannels?.map((c) => {
+        const blocker = channelBlocker(c);
+        return (
+          <div key={c.channel} className="mt-4 flex flex-wrap items-center gap-4 border-t border-border pt-4 text-sm" data-testid={`channel-${c.channel}`}>
+            <label className="flex items-center gap-2 text-fg">
+              <input type="checkbox" checked={c.enabled} disabled={Boolean(blocker)} onChange={(e) => save({ channel: c.channel, enabled: e.target.checked })} className="size-4 accent-accent" />
+              {CHANNEL_LABEL[c.channel]} alerts
+            </label>
+            <select aria-label={`${CHANNEL_LABEL[c.channel]} minimum severity`} value={c.minSeverity} onChange={(e) => save({ channel: c.channel, minSeverity: e.target.value })} disabled={Boolean(blocker)} className="rounded-md border border-border bg-surface-2 px-2 py-1 text-fg">
+              {SEVERITIES.map((s) => (
+                <option key={s} value={s}>{SEVERITY_LABEL[s]} and above</option>
+              ))}
+            </select>
+            <span className="text-fg-3">{channelSummary(c)}</span>
+            {c.channel === "telegram" && c.available && !c.linked && (
+              <>
+                <Button onClick={startLink}>Link Telegram</Button>
+                {linkUrl && (
+                  <>
+                    <a href={linkUrl} target="_blank" rel="noreferrer" className="text-accent underline">Open Telegram and press Start</a>
+                    <Button onClick={refresh}>I pressed Start</Button>
+                  </>
+                )}
+              </>
+            )}
+            {c.channel === "telegram" && c.linked && <Button onClick={unlink}>Unlink</Button>}
+          </div>
+        );
+      })}
     </Panel>
   );
 }

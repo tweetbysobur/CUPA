@@ -3,8 +3,11 @@
 // One notification per material change of a finding: opened, escalated to a
 // higher severity, or resolved. The (user, dedup_key) unique key means a
 // repeated run never notifies twice for the same change (PRD 7.9).
+// Email and Telegram deliveries are queued here too (delivery.js) for users who opted in.
 // Text is built from stored finding fields only: no provider payload, no
 // address beyond what the finding title already shows, no secrets.
+
+import { planDeliveries } from './delivery.js';
 
 const RANK = { informational: 0, low: 1, medium: 2, high: 3, critical: 4 };
 const LABEL = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low', informational: 'Informational' };
@@ -45,5 +48,8 @@ export async function notifyFindingChanges(tx, { userId, walletNetwork, opened =
     opened: keep(opened), escalated: keep(escalated), resolved: keep(resolved),
   });
   if (!rows.length) return 0;
-  return (await tx.notification.createMany({ data: rows, skipDuplicates: true })).count;
+  const created = (await tx.notification.createMany({ data: rows, skipDuplicates: true })).count;
+  // Email and Telegram ride on the same notification rows. Turning the in-app feed off stops all of them.
+  await planDeliveries(tx, { userId, dedupKeys: rows.map((r) => r.dedupKey) });
+  return created;
 }

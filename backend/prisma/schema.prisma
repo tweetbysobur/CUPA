@@ -575,6 +575,8 @@ enum NotificationKind {
 
 enum NotificationChannel {
   in_app
+  email
+  telegram
 
   @@map("notification_channel")
 }
@@ -801,4 +803,46 @@ model InvestigationToolCall {
 
   @@unique([investigationId, seq], map: "investigation_tool_call_seq")
   @@map("investigation_tool_call")
+}
+
+enum NotificationDeliveryStatus {
+  queued
+  sent
+  failed
+
+  @@map("notification_delivery_status")
+}
+
+model NotificationDelivery {
+  id             String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  notificationId String                     @map("notification_id") @db.Uuid
+  channel        String
+  status         NotificationDeliveryStatus @default(queued)
+  attempts       Int                        @default(0)
+  lastError      String?                    @map("last_error")
+  createdAt      DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
+  sentAt         DateTime?                  @map("sent_at") @db.Timestamptz(6)
+
+  @@unique([notificationId, channel], map: "notification_delivery_once")
+  @@map("notification_delivery")
+}
+
+model TelegramLink {
+  userId   String   @id @map("user_id") @db.Uuid
+  chatId   BigInt   @unique @map("chat_id")
+  linkedAt DateTime @default(now()) @map("linked_at") @db.Timestamptz(6)
+
+  @@map("telegram_link")
+}
+
+model TelegramLinkCode {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  codeHash  String    @unique @map("code_hash")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+
+  @@index([userId, createdAt(sort: Desc)], map: "telegram_link_code_user_idx")
+  @@map("telegram_link_code")
 }

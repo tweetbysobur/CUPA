@@ -81,7 +81,7 @@ Pooled API URL for Prisma 6 with a transaction-mode pooler: add `pgbouncer=true&
 
 - Run `prisma migrate deploy` as `cupa_migrate` over a direct connection.
 - Run it from a controlled step, never in the Vercel build and never from a developer machine against production.
-- Run `prisma/sql/roles.sql`, then `grants_job.sql`, `grants_wallet.sql`, `grants_auth.sql`, `grants_monitoring.sql`, `grants_security.sql`, `grants_notifications.sql`, `grants_protective_actions.sql` and `grants_investigations.sql` in that order (README in `backend/prisma/sql`).
+- Run `prisma/sql/roles.sql`, then `grants_job.sql`, `grants_wallet.sql`, `grants_auth.sql`, `grants_monitoring.sql`, `grants_security.sql`, `grants_notifications.sql`, `grants_protective_actions.sql`, `grants_investigations.sql`, `grants_external_notifications.sql` and `grants_retention.sql` in that order (README in `backend/prisma/sql`).
 - The protective_actions migration needs `cupa_migrate` to be a member of `cupa_event_writer`. `roles.sql` now grants it. On an existing environment, run `GRANT cupa_event_writer TO cupa_migrate;` as the administrator before migrating.
 
 ## 6. Production deployment workflow
@@ -160,11 +160,11 @@ Release order for a commit that adds a migration (Phase 4 adds `20261208000001_c
 3. Verify. `prisma migrate status` reports the database is up to date. Check the runtime roles' grants on `monitoring_run`, `monitoring_event` and the `wallet_network` columns, for example in `information_schema.table_privileges` and `information_schema.column_privileges`.
 4. Only then push to `main`.
 
-Release order for Phases 5 to 11 (branch `phase5-11-implementation`, not yet released). Six migrations: `20261208000002_security_assessment`, `20261208000003_notifications`, `20261208000004_protective_actions`, `20261208000005_solana_security`, `20261208000006_solana_protective_actions` and `20261209000000_investigator`. The two Solana migrations need no new grants: `approval.token_mint` is covered by the table-level INSERT, and it is immutable.
+Release order for Phases 5 to 11 (branch `phase5-11-implementation`, not yet released). Seven migrations: `20261208000002_security_assessment`, `20261208000003_notifications`, `20261208000004_protective_actions`, `20261208000005_solana_security`, `20261208000006_solana_protective_actions` `20261209000000_investigator` and `20261209000001_external_notifications`. The two Solana migrations need no new grants: `approval.token_mint` is covered by the table-level INSERT, and it is immutable.
 
 1. As the administrator: `GRANT cupa_event_writer TO cupa_migrate;` (or re-run `roles.sql`).
 2. As `cupa_migrate`, direct connection, from a checkout of the release commit: `prisma migrate deploy`.
-3. As `cupa_migrate`: `grants_security.sql`, then `grants_notifications.sql`, then `grants_protective_actions.sql`, then `grants_investigations.sql`.
+3. As `cupa_migrate`: `grants_security.sql`, then `grants_notifications.sql`, then `grants_protective_actions.sql`, then `grants_investigations.sql`, then `grants_external_notifications.sql`, then `grants_retention.sql`.
 4. Verify: `prisma migrate status`; the three event functions are owned by `cupa_event_writer`; `cupa_event_writer` has no CREATE on the schema; `cupa_api` has no INSERT on `protective_action_event` and no UPDATE on `protective_action.verified_at`.
 5. Only then push to `main`.
 

@@ -149,8 +149,9 @@ function goplus(env, problems) {
   return Object.freeze({ appKey, appSecret });
 }
 
-// D-7 (email provider) is open. `none` is the only accepted value until a provider is selected.
-const EMAIL_PROVIDERS = ['none'];
+// D-7: the provider is the operator's choice. `none` delivers nothing and says so. `resend` and
+// `postmark` need EMAIL_API_KEY and EMAIL_FROM. Neither is selected by default.
+const EMAIL_PROVIDERS = ['none', 'resend', 'postmark'];
 
 /**
  * Build a frozen configuration object from an environment map.
@@ -170,7 +171,11 @@ export function loadConfig(env = process.env) {
 
   const isProduction = nodeEnv === 'production';
   const emailProvider = env.EMAIL_PROVIDER || 'none';
-  if (!EMAIL_PROVIDERS.includes(emailProvider)) problems.push(`EMAIL_PROVIDER must be one of ${EMAIL_PROVIDERS.join(', ')} (D-7 is open)`);
+  if (!EMAIL_PROVIDERS.includes(emailProvider)) problems.push(`EMAIL_PROVIDER must be one of ${EMAIL_PROVIDERS.join(', ')} `);
+  if (emailProvider !== 'none') {
+    if (!env.EMAIL_API_KEY) problems.push(`EMAIL_API_KEY is required when EMAIL_PROVIDER is ${emailProvider}`);
+    if (!env.EMAIL_FROM || !/^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$|^[^<>]+<[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+>$/.test(env.EMAIL_FROM)) problems.push('EMAIL_FROM must be an address when EMAIL_PROVIDER is set');
+  }
   const clientIpHeader = env.CLIENT_IP_HEADER ? env.CLIENT_IP_HEADER.toLowerCase() : null;
   if (clientIpHeader && !/^[a-z0-9-]+$/.test(clientIpHeader)) problems.push('CLIENT_IP_HEADER must be a header name');
 
@@ -189,7 +194,14 @@ export function loadConfig(env = process.env) {
     sessionTtlHours: intValue(env.SESSION_TTL_HOURS, 'SESSION_TTL_HOURS', { min: 1, max: 720, fallback: 168 }, problems),
     clientIpHeader,
     google: google(env, problems),
-    email: Object.freeze({ provider: emailProvider, from: env.EMAIL_FROM || null }),
+    email: Object.freeze({ provider: emailProvider, from: env.EMAIL_FROM || null, apiKey: env.EMAIL_API_KEY || null }),
+    // Telegram notifications. The bot token is used by the worker to send. The API needs the bot
+    // username to build the link and the secret to check webhook calls. Nothing runs without them.
+    telegram: Object.freeze({
+      botToken: env.TELEGRAM_BOT_TOKEN && /^\d+:[A-Za-z0-9_-]{30,}$/.test(env.TELEGRAM_BOT_TOKEN) ? env.TELEGRAM_BOT_TOKEN : null,
+      botUsername: env.TELEGRAM_BOT_USERNAME && /^[A-Za-z0-9_]{5,32}$/.test(env.TELEGRAM_BOT_USERNAME) ? env.TELEGRAM_BOT_USERNAME : null,
+      webhookSecret: env.TELEGRAM_WEBHOOK_SECRET && /^[A-Za-z0-9_-]{16,256}$/.test(env.TELEGRAM_WEBHOOK_SECRET) ? env.TELEGRAM_WEBHOOK_SECRET : null,
+    }),
     coingecko: coingecko(env, problems),
     alchemy: alchemy(env, problems),
     goplus: goplus(env, problems),

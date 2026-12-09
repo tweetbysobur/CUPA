@@ -276,7 +276,10 @@ test('notifications: one per opened, escalated and resolved finding, never repea
 test('notifications: preferences filter by severity and can turn in-app off', { skip }, async () => {
   const { wn } = await setup();
   const notes = createNotificationsService({ prisma: api });
-  assert.deepEqual(await notes.preferences(alice), { channel: 'in_app', enabled: true, minSeverity: 'low', externalChannels: [] });
+  assert.deepEqual(await notes.preferences(alice), { channel: 'in_app', enabled: true, minSeverity: 'low', externalChannels: [
+    { channel: 'email', available: false, linked: true, enabled: false, minSeverity: 'medium' },
+    { channel: 'telegram', available: false, linked: false, enabled: false, minSeverity: 'medium' },
+  ] });
   await notes.setPreferences(alice, { minSeverity: 'critical' });
   await assessorWith(healthy()).assess({ walletNetworkId: wn.id, force: true });
   assert.equal((await notes.list(alice, { limit: 20 })).items.length, 0, 'high findings are below the critical threshold');

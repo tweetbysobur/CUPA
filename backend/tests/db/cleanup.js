@@ -3,6 +3,7 @@
 export const DEPENDENT_TABLES = [
   'investigation_tool_call', 'investigation',
   'protective_action_event', 'protective_action', 'approval', 'wallet_ownership_challenge',
+  'notification_delivery', 'telegram_link_code', 'telegram_link',
   'notification', 'notification_preference',
   'risk_assessment_check', 'risk_assessment', 'security_finding', 'security_check_evidence', 'security_check', 'evidence',
 ];

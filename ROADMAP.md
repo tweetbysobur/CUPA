@@ -104,8 +104,8 @@ Status keys: Done (verified locally with evidence), Partial, Gap (not built), Bl
 | 16 | Continuous Monitoring | Partial | Polling worker, off by default | Production worker unconfirmed |
 | 17 | Threat Centre | Done | Open and resolved findings | None |
 | 18 | In-app Notifications | Done | Events and preferences | None |
-| 19 | Email Notifications | Blocked | Nothing | Provider and credentials from you |
-| 20 | Telegram Notifications | Blocked | Nothing | Bot token from you |
+| 19 | Email Notifications | Built, unverified live | Resend and Postmark adapters, opt-in channel, delivery log with retries, settings UI | Provider, API key and sender from you. No real email sent |
+| 20 | Telegram Notifications | Built, unverified live | Bot API sender, single-use link code, webhook with secret, delivery log, settings UI | Bot token, username and webhook secret from you. Webhook registration with Telegram is a deploy step. No real message sent |
 | 21 | User Access and Authentication | Partial | Password, Google, sessions | Email verification needs an email provider |
 | 22 | Provider Integrations | Partial | CoinGecko, Alchemy, GoPlus | Retry values (V-7) |
 | 23 | Risk scoring and configuration | Partial | Versioned scoring tables | Review of thresholds |

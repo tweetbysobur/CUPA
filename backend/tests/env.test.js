@@ -59,7 +59,7 @@ test('production requires APP_URL over https and a SESSION_SECRET of 32+ charact
   assert.throws(() => loadConfig({ ...valid, SESSION_SECRET: 'short' }), /at least 32/);
 });
 
-test('Google settings are all-or-none; email provider is limited to none while D-7 is open', () => {
+test('Google settings are all-or-none; email provider is none, resend or postmark', () => {
   assert.equal(loadConfig(valid).google, null);
   assert.throws(() => loadConfig({ ...valid, GOOGLE_CLIENT_ID: 'id' }), /must be set together/);
   const c = loadConfig({ ...valid, GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'sec', GOOGLE_REDIRECT_URI: 'https://app.example.com/api/v1/auth/google/callback' });
@@ -68,7 +68,7 @@ test('Google settings are all-or-none; email provider is limited to none while D
   assert.deepEqual({ ...padded.google }, { clientId: 'id', clientSecret: 'sec', redirectUri: 'https://app.example.com/api/v1/auth/google/callback' });
   assert.equal(loadConfig({ ...valid, GOOGLE_CLIENT_ID: '  ', GOOGLE_CLIENT_SECRET: '', GOOGLE_REDIRECT_URI: '' }).google, null);
   assert.equal(c.email.provider, 'none');
-  assert.throws(() => loadConfig({ ...valid, EMAIL_PROVIDER: 'smtp' }), /D-7/);
+  assert.throws(() => loadConfig({ ...valid, EMAIL_PROVIDER: 'smtp' }), /EMAIL_PROVIDER/);
 });
 
 test('configuration errors never include the session secret', () => {

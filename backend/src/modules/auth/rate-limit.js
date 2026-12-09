@@ -18,6 +18,7 @@ export const LIMITS = {
   portfolio_user: { limit: 60, windowSec: 3600 },
   token_lookup_user: { limit: 60, windowSec: 3600 },
   // Each investigation can spend provider quota and model tokens.
+  telegram_link_user: { limit: 10, windowSec: 3600 },
   investigation_user: { limit: 20, windowSec: 3600 },
   ownership_challenge_user: { limit: 20, windowSec: 3600 },
 };
