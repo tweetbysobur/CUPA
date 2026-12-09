@@ -15,12 +15,13 @@ import { createAssessor } from './modules/security/assessor.js';
 import { enqueueAssessment, registerSecurityJobs } from './modules/security/jobs.js';
 import { registerProtectionJobs } from './modules/protection/jobs.js';
 import { createVerifier } from './modules/protection/verifier.js';
+import { createAudit } from './modules/audit/audit.js';
 import { createInvestigatorTools } from './modules/investigator/wiring.js';
 import { createOrchestrator } from './modules/investigator/orchestrator.js';
 import { createModel } from './modules/investigator/model.js';
 import { registerInvestigationJobs } from './modules/investigator/jobs.js';
 import { registerContractAnalysisJobs } from './modules/contract-analysis/jobs.js';
-import { createSlither } from './modules/contract-analysis/slither.js';
+import { createSlither, DEFAULT_LIMITS } from './modules/contract-analysis/slither.js';
 import { createSourcify } from './modules/contract-analysis/sourcify.js';
 import { createSnapshotter, enqueueSnapshotSchedule, registerSnapshotJobs } from './modules/portfolio/snapshots.js';
 import { createEmailProvider } from './modules/auth/email.js';
@@ -59,7 +60,7 @@ async function main() {
   const assessor = createAssessor({ prisma, retrieval, options: config.security, log: logger.child({ module: 'security' }), notify: notifyFindingChanges });
   // After each assessment, send any queued email and Telegram deliveries. One pending job at a time.
   registerSecurityJobs(registry, { assessor, onAssessed: () => enqueueDelivery(queue) });
-  registerContractAnalysisJobs(registry, { prisma, sourcify: createSourcify(), slither: createSlither() });
+  registerContractAnalysisJobs(registry, { prisma, sourcify: createSourcify(), slither: createSlither({ limits: DEFAULT_LIMITS }) });
   // Daily portfolio balance snapshots. Same two provider reads as the portfolio page, once per wallet network per day.
   registerSnapshotJobs(registry, { queue, snapshotter: createSnapshotter({ prisma, retrieval: createWalletDataRetrieval({ registry: providers }), queue, log: logger.child({ module: 'snapshots' }) }) });
   registerNotificationJobs(registry, {
@@ -78,6 +79,7 @@ async function main() {
     prisma,
     retrieval: createWalletDataRetrieval({ registry: providers }),
     log: logger.child({ module: 'protection' }),
+    audit: createAudit({ prisma, logger: logger.child({ module: 'audit' }) }),
     onVerified: (a) => (a.status === 'verified_successful' ? enqueueAssessment(queue, a.walletNetworkId, { force: true }) : null),
   });
   registerProtectionJobs(registry, { verifier });

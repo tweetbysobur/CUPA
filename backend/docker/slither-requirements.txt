@@ -1,0 +1,4 @@
+# Direct dependencies of the contract analysis runtime. Exact versions.
+# Transitive versions are pinned in slither-constraints.txt (generated from the built image).
+slither-analyzer==0.11.6
+solc-select==1.2.0

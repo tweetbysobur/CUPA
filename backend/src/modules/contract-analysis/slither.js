@@ -40,7 +40,20 @@ const run = (file, args, opts) => new Promise((resolve) => {
   execFile(file, args, { ...opts, maxBuffer: 20 * 1024 * 1024 }, (error, stdout, stderr) => resolve({ error, stdout, stderr }));
 });
 
-export function createSlither({ exec = run, timeoutMs = 120000, workRoot = tmpdir() } = {}) {
+// Resource limits for the analysis child process (util-linux prlimit, coreutils timeout, both in the
+// worker image). CPU seconds, address space, largest file written and open files. The wall clock limit
+// kills the whole process group, so a compiler started by Slither cannot outlive it.
+export const DEFAULT_LIMITS = Object.freeze({ cpuSec: 150, memBytes: 3 * 1024 ** 3, fileBytes: 64 * 1024 ** 2, openFiles: 512 });
+
+export function limitedCommand(file, args, { limits, wallSec }) {
+  if (!limits) return [file, args];
+  return ['timeout', ['-k', '5', String(wallSec), 'prlimit', `--cpu=${limits.cpuSec}`, `--as=${limits.memBytes}`, `--fsize=${limits.fileBytes}`, `--nofile=${limits.openFiles}`, '--', file, ...args]];
+}
+
+// coreutils timeout exits 124 on the time limit and 137 when it had to send SIGKILL.
+const timedOut = (e) => Boolean(e?.killed || e?.code === 124 || e?.code === 137 || e?.signal === 'SIGKILL' || e?.signal === 'SIGXCPU');
+
+export function createSlither({ exec = run, timeoutMs = 120000, workRoot = tmpdir(), limits = null } = {}) {
   return {
     async version() {
       const r = await exec('slither', ['--version'], { timeout: 15000 });
@@ -60,13 +73,15 @@ export function createSlither({ exec = run, timeoutMs = 120000, workRoot = tmpdi
         // A small allow list. Secrets in the worker environment never reach the child process.
         const pass = ['PATH', 'HOME', 'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'SSL_CERT_FILE', 'REQUESTS_CA_BUNDLE'];
         const env = { ...Object.fromEntries(pass.filter((k) => process.env[k]).map((k) => [k, process.env[k]])), SOLC_VERSION: source.compilerVersion };
-        const installed = await exec('solc-select', ['install', source.compilerVersion], { timeout: 90000, env });
-        if (installed.error) throw new SourceError('compiler_unavailable');
+        const [iFile, iArgs] = limitedCommand('solc-select', ['install', source.compilerVersion], { limits: limits && { ...limits, cpuSec: 60 }, wallSec: 90 });
+        const installed = await exec(iFile, iArgs, { timeout: 100000, env });
+        if (installed.error) throw timedOut(installed.error) ? new SourceError('analysis_timeout') : new SourceError('compiler_unavailable');
         const entry = source.fullyQualifiedName?.split(':')[0];
         const target = entry && source.sources[entry] !== undefined ? entry : Object.keys(source.sources)[0];
         const outFile = join(dir, '.cupa-slither.json');
-        const r = await exec('slither', [target, '--json', outFile, '--disable-color'], { cwd: dir, timeout: timeoutMs, env });
-        if (r.error?.killed) throw new SourceError('analysis_timeout');
+        const [sFile, sArgs] = limitedCommand('slither', [target, '--json', outFile, '--disable-color'], { limits, wallSec: Number((timeoutMs / 1000).toFixed(3)) });
+        const r = await exec(sFile, sArgs, { cwd: dir, timeout: timeoutMs + 10000, env });
+        if (timedOut(r.error)) throw new SourceError('analysis_timeout');
         let json;
         try {
           json = JSON.parse(await readFile(outFile, 'utf8'));
