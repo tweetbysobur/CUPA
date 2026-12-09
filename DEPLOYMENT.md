@@ -187,6 +187,69 @@ Tested locally (PostgreSQL 16): steps 1 to 5 passed. Production run #3 (6 Decemb
 
 Preview deployments: Neon creates a branch per preview with owner credentials. Runtime roles for preview are not provisioned yet.
 
+## Production database recovery and release runbook
+
+Written 9 December 2026 from the repository and the production health endpoints. Nothing in this section has been run against production.
+
+### What is known
+
+- `GET /api/health/ready` on production returns `not_ready` with `database: unavailable`. The production deployment runs `main` at `c96bf44`.
+- The runtime log line for that request carries no cause, because the deployed build logs only the check result. The branch now logs a coarse cause category (`authentication_failed`, `unreachable`, `timeout`, `database_missing`, `tls_failed`, `permission_denied`, `connection_closed`, `unknown`). It never logs a message, host or credential. The category appears after the branch is deployed.
+- The environment variables were not readable from this session (Vercel returned 403), so the configured values are unconfirmed.
+- Hobby keeps one hour of runtime logs, so read them soon after a failing request.
+
+### Likely causes, most probable first
+
+1. Password rotation without a redeploy. The "Provision production database roles" workflow sets new passwords and rewrites `API_DATABASE_URL`. A running deployment keeps the old values (section 6, step 4). Category: `authentication_failed`.
+2. `API_DATABASE_URL` is missing, malformed or points at the wrong branch. A missing value fails the cold start, so the whole API would fail. A wrong value gives `authentication_failed` or `database_missing`.
+3. Neon scale-to-zero. The first query after idle can exceed the 2 second readiness limit (`DATABASE_READY_TIMEOUT_MS`). Category: `timeout`. A second request a few seconds later succeeds. If this is the cause, raise `DATABASE_READY_TIMEOUT_MS` to 8000 in Vercel.
+4. The pooled host. The provisioning script writes the `-pooler` host with `pgbouncer=true&connection_limit=1`. A direct host with `pgbouncer=true` still works. A pooled host without it can fail on prepared statements. Category: `unknown` or `connection_closed`.
+5. Neon compute suspended, over quota or the branch deleted. Category: `unreachable`.
+
+The `cupa_api` role needs no table privilege for the readiness query, so a missing grant does not explain this failure. It does break the product routes (category `permission_denied` in route errors).
+
+### Recovery procedure (read-only first)
+
+1. Check the symptom twice, 10 seconds apart:
+   `curl -s https://usecupa.vercel.app/api/health/ready`
+   A pass on the second call means scale-to-zero (cause 3).
+2. In the Vercel project, Settings, Environment Variables: confirm `API_DATABASE_URL` and `WORKER_DATABASE_URL` exist for Production, were last updated at the same time as the latest "Provision production database roles" run, and that the latest Production deployment is newer than that time. Do not reveal the values.
+3. In the Neon console: confirm the production branch is active (not suspended), the compute is running, the `cupa_api` and `cupa_worker` roles exist, and the branch has the expected tables.
+4. If the deployment is older than the variables (cause 1): Vercel, Deployments, the latest Production deployment, Redeploy. Then run step 1 again. This is the only change this procedure may need, and it needs your approval.
+5. If the variables are missing or wrong: do not edit them by hand. Re-run the "Provision production database roles" workflow, which rotates the passwords and rewrites both variables, then redeploy. This needs your approval.
+6. If the category is `database_missing` or `unreachable`: the branch or host is wrong. Fix it in Neon, not in the code.
+
+Verification after any change: `/api/health/ready` returns `ready` three times in a row, `/api/v1/networks` returns 200, `/api/v1/auth/me` returns 401 when signed out, and a Google sign-in works.
+
+### Release order for the 14 migrations the branch adds
+
+Production has `job_queue`, `wallet_intelligence` and `authentication` (and the workflow only migrates what `main` contains). The branch adds 14 more. They must be applied before the code reaches `main`.
+
+1. Take a Neon restore point (branch from `main` at the current time). This is the rollback.
+2. From a checkout of this branch, with the direct (non-pooled) `cupa_migrate` URL:
+   `DATABASE_URL="<cupa_migrate direct URL>" npx prisma migrate deploy`
+   Expected: 14 migrations applied, in the order they sort:
+   20261208000001 continuous_monitoring, 000002 security_assessment, 000003 notifications, 000004 protective_actions, 000005 solana_security, 000006 solana_protective_actions, 20261209000000 investigator, 000001 external_notifications, 000002 contract_analysis, 000003 balance_snapshots, 000004 balance_snapshot_partial, 000005 audit_log, 000006 monitoring_event_retention, 000007 scoring_v2_configuration.
+3. Grant the event-writer membership once, as the administrator, if `roles.sql` has not been re-run: `GRANT cupa_event_writer TO cupa_migrate;`
+4. Apply the grants files as `cupa_migrate`, in this order, each with `psql "$URL" -v ON_ERROR_STOP=1 -f <file>`:
+   `grants_job`, `grants_wallet`, `grants_auth`, `grants_monitoring`, `grants_security`, `grants_notifications`, `grants_protective_actions`, `grants_investigations`, `grants_external_notifications`, `grants_contract_analysis`, `grants_balance_snapshots`, `grants_audit_log`, `grants_monitoring_retention`, `grants_scoring`, `grants_retention`.
+   `backend/scripts/provision-roles.js` runs the same list, but also rotates passwords. Prefer the manual commands here so the running deployment keeps its passwords.
+5. Verify: `SELECT count(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL;` returns 17. Then merge to `main` and deploy.
+6. Do not activate scoring v2 in production. The migration seeds `v1-provisional` as the active version (`scoring_activation` seq 1). Activation needs the T27 approval (D23_SCORING_AUDIT.md section K).
+
+### What was verified locally
+
+- All 17 migrations apply in order to an empty PostgreSQL 16 database as `cupa_migrate`. A second `prisma migrate deploy` reports no pending migrations.
+- Every grants file ran twice without an error, so each is safe to re-run.
+- Migration 20261208000006 drops and recreates constraints on two tables that were empty at that point. It does not touch rows.
+- No migration deletes or rewrites existing rows. The only destructive statements are the constraint drops above and the guard triggers that refuse deletes and truncates on `audit_log`, `monitoring_event` (under 90 days) and `scoring_activation`.
+
+### Not verified
+
+- PostgreSQL 18.7 on Neon with these 14 migrations. Earlier Neon runs covered migrations through 20261208000000 only.
+- The grants chain on the production branch.
+- Rollback is a Neon restore point only. The migrations are not reversible one by one, and a restore loses every write after the restore point.
+
 ## Retention (D-10 pending)
 
 Balance snapshots default to 90 days (`RETENTION_BALANCE_SNAPSHOT_DAYS` overrides). Monitoring events default to 90 days (`RETENTION_MONITORING_EVENT_DAYS`, minimum 90). A trigger refuses any retention-role delete of an event younger than 90 days, and the cleanup skips events of a wallet network with a queued or running check. Monitoring runs are never pruned. Account audit history defaults to 365 days (`RETENTION_AUDIT_LOG_DAYS`). The audit period cannot go below 365. The app refuses a lower value, and a trigger on `audit_log` refuses any delete of a row younger than 365 days, whatever the app asks. No other period is set by default. Run `npm run retention` in `backend` with `RETENTION_DATABASE_URL` (the `cupa_retention` role) for a dry run that only counts. Add `-- --apply` to delete. Set periods with `RETENTION_RATE_LIMIT_DAYS`, `RETENTION_JOB_DAYS`, `RETENTION_SESSION_DAYS`, `RETENTION_AUTH_TOKEN_DAYS`, `RETENTION_NOTIFICATION_DAYS` and `RETENTION_INVESTIGATION_DAYS`. A class with no period is kept. The role can delete from those seven tables `audit_log` and `monitoring_event`, and nothing else. Apply `grants_retention.sql` first.

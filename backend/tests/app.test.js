@@ -114,10 +114,34 @@ import { createHealthService as _chs } from '../src/modules/health/health.servic
 test('worker health: running needs a recent finished scheduler job, anything else is never running', async () => {
   const now = new Date('2026-12-09T12:00:00Z');
   const svc = (last, overdue) => _chs({ prisma: { job: { findFirst: async () => last, count: async () => overdue } }, config: {} });
-  assert.deepEqual(await svc({ completedAt: new Date('2026-12-09T11:59:30Z') }, 0).worker({ now }), { status: 'running', lastRunAgeSeconds: 30, overdueJobs: 0 });
+  assert.deepEqual(await svc({ completedAt: new Date('2026-12-09T11:59:30Z') }, 0).worker({ now }), { status: 'running', lastRunAgeSeconds: 30, overdueJobs: 0, failedJobsLastHour: 0 });
   assert.equal((await svc({ completedAt: new Date('2026-12-09T11:59:30Z') }, 4).worker({ now })).status, 'behind');
   assert.equal((await svc({ completedAt: new Date('2026-12-09T11:50:00Z') }, 0).worker({ now })).status, 'stalled');
   assert.equal((await svc(null, 0).worker({ now })).status, 'unconfirmed');
   const broken = _chs({ prisma: { job: { findFirst: async () => { throw new Error('db down'); }, count: async () => 0 } }, config: {} });
-  assert.equal((await broken.worker({ now })).status, 'unknown');
+  const down = await broken.worker({ now });
+  assert.equal(down.status, 'unknown');
+  assert.equal(down.reason, 'database_unknown');
+  assert.ok(!JSON.stringify(down).includes('db down'), 'no raw error text');
+});
+
+test('readiness logs a coarse cause and never returns it', async () => {
+  const logged = [];
+  const { app } = build({ prisma: fakePrisma({ query: async () => { throw Object.assign(new Error('password authentication failed for user "x"'), { code: 'P1000' }); } }), logger: { warn: (o) => logged.push(o), info() {}, error() {}, debug() {}, child() { return this; } } });
+  const res = await request(app).get('/api/health/ready').expect(503);
+  assert.deepEqual(res.body.data.checks.database, { status: 'unavailable' });
+  assert.equal(res.body.data.causes, undefined);
+  assert.ok(!JSON.stringify(res.body).includes('password'));
+});
+
+import { classifyDatabaseError as _classify } from '../src/modules/health/health.service.js';
+test('database failures map to secret-free categories', () => {
+  assert.equal(_classify({ code: 'P1000' }), 'authentication_failed');
+  assert.equal(_classify({ code: '28P01' }), 'authentication_failed');
+  assert.equal(_classify({ code: 'P1001' }), 'unreachable');
+  assert.equal(_classify({ code: 'P1002' }), 'timeout');
+  assert.equal(_classify(new Error('database readiness timeout')), 'timeout');
+  assert.equal(_classify({ code: '42501' }), 'permission_denied');
+  assert.equal(_classify({ code: 'P1011' }), 'tls_failed');
+  assert.equal(_classify(new Error('whatever postgresql://u:secret@h/db')), 'unknown');
 });

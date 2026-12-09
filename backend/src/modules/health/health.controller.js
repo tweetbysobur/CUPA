@@ -11,9 +11,9 @@ export function createHealthController(healthService) {
     },
 
     async ready(req, res) {
-      const result = await healthService.readiness();
+      const { causes, ...result } = await healthService.readiness();
       if (result.status !== 'ready') {
-        req.log?.warn({ module: 'health', errorCategory: 'dependency', checks: result.checks }, 'readiness check failed');
+        req.log?.warn({ module: 'health', errorCategory: 'dependency', checks: result.checks, causes }, 'readiness check failed');
       }
       sendSuccess(res, result, result.status === 'ready' ? 200 : 503);
     },
