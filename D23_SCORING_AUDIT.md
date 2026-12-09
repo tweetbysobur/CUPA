@@ -397,8 +397,38 @@ Implementation status (updated as work passes tests):
 | Scoring v2 engine, v1 kept | Done. Unit and DB tests pass. v1 file unchanged. |
 | Coverage model and assessor | Done. Unit and DB tests pass. |
 | API, notification default, interface | Done. Unit, DB and local browser checks pass. |
-| Labelled scenario set | Partly done. 27 engineering-labelled scenarios run. T27 asks for 30 or more labelled by the calibration owner. Product and security approval of the expected outcomes is pending. |
+| Labelled scenario set (T27) | Engineering part done: 30 scenarios (L01 to L30) with engineering category labels, measured agreement recorded. Calibration-owner labels not provided. Product and security approval of expected outcomes pending. T27 is NOT closed. |
+| Local quality gaps (notification tests, cross-network, expiry, T01 to T27 review) | Done, see section L. |
 | Production activation | Not started and not in scope. Separate approval. |
+
+## L. Quality-gap review (local, 9 December 2026)
+
+**Notification default.** New account with no stored preference reads and behaves as Medium: a low finding makes no notification, a medium finding does. A saved Low and a saved Critical preference are honoured. The migration backfill statements are executed from the migration file in a test: no stored value becomes Low (the behaviour that account had), a saved High or Critical is kept, a disabled preference stays disabled, a second run changes nothing.
+
+**Cross-network isolation.** Real assessor, real roles. A finding on Ethereum does not reach Base of the same wallet, and the reverse. A carried-forward finding on one network is not carried into the other when both providers fail. Another user's wallet at the same address on the same network is separate. Every check linked to the Base assessment belongs to Base, and the Ethereum assessment is unchanged by a Base run.
+
+**Carried-forward expiry (the rule as built).** A finding counts while `asOf - lastSeenAt <= 30 days` (the parameter `carryForwardMaxAgeDays` of the active version). At exactly 30 days it counts. One millisecond later it does not. `lastSeenAt` moves only when a completed check confirms the finding again, so a re-confirmed finding restarts its window and `firstSeenAt` is kept. An expired finding is never changed in the database: status stays `open`, the times and latest check are unchanged, and it stays in the open findings list. The explanation lists it under `expiredContributions` with `status: open`, its original times and the reason "Not re-checked for more than 30 days, so it no longer counts toward the score. It is still open." The interface shows it under "Open findings no longer counted". A resolved finding is never carried. One behaviour was clarified: when no check completed and the only open findings are expired, there is no assessment (as in v1 when nothing completes), instead of a score of 0. The finding still shows as open. No weight, threshold or decision changed.
+
+**T01 to T27 against the approved decisions and section I.**
+
+| Test | Covered by | Note |
+|---|---|---|
+| T01 to T10 | scenario runner, v1 and v2 | v1 values measured. T06 v1 is 30, T20 v1 is 45 (the section I "v1 now" figures were derived, these are run) |
+| T03, T04d | runner | Q3(b): potential critical caps at 79 High. T03b confirmed critical stays 85 |
+| T11 | DB test through the assessor | one finding, same score on three runs, not carried |
+| T12 to T15 | runner | `not_assessed`, partial, full, "at least" |
+| T16 | runner and DB | carried with original times |
+| T17 | DB test | resolved by a completed clean check: score 0, no contribution. A token that is no longer held is not resolved by absence, it stays carried |
+| T18, T19 | runner | address reputation is not applicable on Solana, not unavailable |
+| T20 | runner | one severity per fact, v2 20 |
+| T21 | real rule function | unread allowance gives low confidence, minus 5 |
+| T22 to T25 | unit tests | boundaries for v1 and v2 ranges, maxima 30, 55, 75, 95, validator rejects every section H.2 rule and the database function agrees, input order including carried findings |
+| T26 | unit test | the guard removes an invented score and keeps a score a tool returned |
+| T27 | labelled set | engineering labels, measured and recorded, see below |
+
+**T27 result.** 30 scenarios. v2 category agrees with the engineering label in 30 of 30. v1 agrees in 28 of 30 (L08 sanctions flag alone: v1 critical, labelled high. L17 carried honeypot: v1 informational, labelled high). Limits of this result: the labels were written by the engineer who built the engine, from the same rules, so 30 of 30 shows internal consistency, not independent calibration. It does not replace the calibration-owner labels. Nothing was tuned to reach it.
+
+**Still open for D-19.** Calibration-owner labels and product and security approval of expected outcomes (T27). A measured coverage distribution on real wallets and a review of the token budget. Production migration and activation (separate approval). A live-provider check of v2 assessments.
 
 ## Appendix: files inspected
 

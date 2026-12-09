@@ -20,6 +20,7 @@ import { ProviderError } from '../../src/modules/wallets/providers/provider-erro
 import { createProviderRegistry } from '../../src/modules/wallets/providers/registry.js';
 import { createWalletDataRetrieval } from '../../src/modules/wallets/providers/retrieval.js';
 import { createWalletService } from '../../src/modules/wallets/wallet.service.js';
+import { readFileSync } from 'node:fs';
 
 const url = process.env.TEST_DATABASE_URL;
 const apiUrl = process.env.TEST_API_DATABASE_URL;
@@ -38,7 +39,7 @@ const TOKEN = '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48';
 const BAD = '0x2222222222222222222222222222222222222222';
 const SPENDER = '0x68b3465833fb72a70ecdf485e0e4c7bd8665fc45';
 const sigs = (o) => Object.entries(o).map(([name, value]) => ({ name, value, raw: value === null ? null : value ? '1' : '0' }));
-const COVER = { ethereum: ['address_security', 'approvals', 'token_balances', 'token_security', 'allowance'], 'solana-mainnet': ['token_balances', 'token_security', 'token_accounts'] };
+const COVER = { ethereum: ['address_security', 'approvals', 'token_balances', 'token_security', 'allowance'], base: ['address_security', 'approvals', 'token_balances', 'token_security', 'allowance'], 'solana-mainnet': ['token_balances', 'token_security', 'token_accounts'] };
 
 const approval = (doubt) => ({
   token: { address: TOKEN, symbol: 'USDC', name: 'USD Coin', decimals: 6, signals: sigs({ malicious_address: false, is_open_source: true }), maliciousBehavior: [] },
@@ -190,17 +191,6 @@ test('an active version the code cannot run stops the assessment and stores noth
   assert.equal(await owner.securityCheck.count({ where: { walletNetworkId: wn.id } }), 0);
 });
 
-test('assessments of one network never use another network checks or findings', { skip }, async () => {
-  const w = await wallets.registerWatchOnly(alice, { address: EVM, networks: ['ethereum', 'solana-mainnet'] }).catch(() => null);
-  if (!w) return;
-  const wns = await owner.walletNetwork.findMany({ where: { walletId: w.id } });
-  for (const wn of wns.filter((x) => x.networkId === 'ethereum')) await assessorWith(healthy(), v2).assess({ walletNetworkId: wn.id, force: true });
-  const other = wns.find((x) => x.networkId !== 'ethereum');
-  if (other) assert.equal(await owner.riskAssessment.count({ where: { walletNetworkId: other.id } }), 0);
-  const a = await owner.riskAssessment.findFirst({ where: { walletNetworkId: wns.find((x) => x.networkId === 'ethereum').id } });
-  assert.equal(a.networkId, 'ethereum');
-});
-
 test('API: v2 assessment adds state, coverage and contributions; a v1 assessment loads unchanged with unknown coverage', { skip }, async () => {
   const { w, wn } = await setup();
   await assessorWith(healthy({ address_security: () => ({ signals: sigs({ cybercrime: false }), dataSources: [], complete: true }), token_security: () => ({ signals: sigs({ is_honeypot: false }), attributes: {}, complete: true }), approvals: () => ({ items: [], complete: true }) }), async () => v1Engine(), () => new Date('2026-12-01T00:00:00Z')).assess({ walletNetworkId: wn.id, force: true });
@@ -224,4 +214,243 @@ test('API: v2 assessment adds state, coverage and contributions; a v1 assessment
   assert.ok(Array.isArray(net.notApplicableChecks));
   assert.ok(Array.isArray(net.assessment.contributions));
   assert.ok(net.assessment.coverageNote);
+});
+
+// --- Quality gap 1: notification defaults and preserved preferences -------------------------------------------------
+const LOWTOK = '0x3333333333333333333333333333333333333333';
+const MEDTOK = '0x4444444444444444444444444444444444444444';
+const withToken = (addr, flag) => healthy({
+  approvals: () => ({ items: [], complete: true }),
+  token_balances: () => ({ items: [{ contract: addr, rawAmount: '1', decimals: 18, symbol: 'T' }], complete: true }),
+  token_security: () => ({ signals: sigs({ [flag]: true }), attributes: {}, complete: true }),
+});
+const countNotes = (userId) => owner.notification.count({ where: { userId } });
+
+test('notifications: a new account with no stored preference defaults to Medium', { skip }, async () => {
+  const notes = createNotificationsService({ prisma: api });
+  assert.equal(await owner.notificationPreference.count({ where: { userId: alice.userId } }), 0, 'no stored row');
+  assert.equal((await notes.preferences(alice)).minSeverity, 'medium');
+  const { wn } = await setup();
+  // A low finding is below Medium and creates no notification.
+  await assessorWith(withToken(LOWTOK, 'is_blacklisted'), v2).assess({ walletNetworkId: wn.id, force: true });
+  assert.equal(await owner.securityFinding.count({ where: { walletNetworkId: wn.id, severity: 'low' } }), 1);
+  assert.equal(await countNotes(alice.userId), 0, 'low is below the Medium default');
+  // A medium finding reaches the default.
+  await assessorWith(withToken(MEDTOK, 'hidden_owner'), v2).assess({ walletNetworkId: wn.id, force: true });
+  assert.ok((await countNotes(alice.userId)) >= 1, 'medium meets the default');
+  const n = await owner.notification.findMany({ where: { userId: alice.userId } });
+  assert.ok(n.every((x) => ['medium', 'high', 'critical'].includes(x.severity)));
+});
+
+test('notifications: stored preferences are honoured, lower and higher than the default', { skip }, async () => {
+  const notes = createNotificationsService({ prisma: api });
+  await notes.setPreferences(alice, { minSeverity: 'low' });
+  const { wn } = await setup();
+  await assessorWith(withToken(LOWTOK, 'is_blacklisted'), v2).assess({ walletNetworkId: wn.id, force: true });
+  assert.equal(await countNotes(alice.userId), 1, 'a saved Low preference still gets low findings');
+  assert.equal((await notes.preferences(alice)).minSeverity, 'low');
+  const wb = await wallets.registerWatchOnly(bob, { address: EVM, networks: ['ethereum'] });
+  const wnb = await owner.walletNetwork.findFirst({ where: { walletId: wb.id } });
+  await createNotificationsService({ prisma: api }).setPreferences(bob, { minSeverity: 'critical' });
+  await assessorWith(withToken(MEDTOK, 'hidden_owner'), v2).assess({ walletNetworkId: wnb.id, force: true });
+  assert.equal(await countNotes(bob.userId), 0, 'a saved Critical preference suppresses a medium finding');
+  assert.equal((await createNotificationsService({ prisma: api }).preferences(bob)).minSeverity, 'critical');
+});
+
+test('notifications: the migration backfill writes Low for accounts without a value and never changes a saved one', { skip }, async () => {
+  const sql = readFileSync(new URL('../../prisma/migrations/20261209000007_scoring_v2_configuration/migration.sql', import.meta.url), 'utf8');
+  const part = sql.slice(sql.indexOf('INSERT INTO notification_preference'));
+  const stmts = part.split(';').map((x) => x.trim()).filter((x) => x && !x.startsWith('--'));
+  assert.equal(stmts.length, 2, 'the backfill is two statements');
+  const mk = async (name) => (await api.user.create({ data: { email: `${name}@example.com`, name, emailVerifiedAt: new Date() } })).id;
+  const carol = await mk('carol');
+  const dave = await mk('dave');
+  const erin = await mk('erin');
+  const fay = await mk('fay');
+  await owner.notificationPreference.create({ data: { userId: dave, channel: 'in_app', enabled: true, settings: { minSeverity: 'high' } } });
+  await owner.notificationPreference.create({ data: { userId: erin, channel: 'in_app', enabled: true, settings: {} } });
+  await owner.notificationPreference.create({ data: { userId: fay, channel: 'in_app', enabled: false, settings: { minSeverity: 'critical' } } });
+  for (const st of stmts) await owner.$executeRawUnsafe(st);
+  const get = async (id) => (await owner.notificationPreference.findUnique({ where: { userId_channel: { userId: id, channel: 'in_app' } } }));
+  assert.equal((await get(carol)).settings.minSeverity, 'low', 'no row becomes Low, the behaviour they had');
+  assert.equal((await get(dave)).settings.minSeverity, 'high', 'a saved value is kept');
+  assert.equal((await get(erin)).settings.minSeverity, 'low', 'a row without a value becomes Low');
+  const f = await get(fay);
+  assert.equal(f.settings.minSeverity, 'critical');
+  assert.equal(f.enabled, false, 'a disabled preference stays disabled');
+  const before = JSON.stringify(await owner.notificationPreference.findMany({ orderBy: { userId: 'asc' } }));
+  for (const st of stmts) await owner.$executeRawUnsafe(st);
+  assert.equal(JSON.stringify(await owner.notificationPreference.findMany({ orderBy: { userId: 'asc' } })), before, 'running it again changes nothing');
+});
+
+// --- Quality gap 2: one network never affects another ---------------------------------------------------------------
+async function twoNetworks(user = alice, address = EVM) {
+  const w = await wallets.registerWatchOnly(user, { address, networks: ['ethereum', 'base'] });
+  const wns = await owner.walletNetwork.findMany({ where: { walletId: w.id } });
+  return { w, eth: wns.find((x) => x.networkId === 'ethereum'), base: wns.find((x) => x.networkId === 'base') };
+}
+// Holds the same token the bad script flags, so a later clean check of it can resolve the finding.
+const cleanScript = () => healthy({
+  approvals: () => ({ items: [], complete: true }),
+  token_balances: () => ({ items: [{ contract: BAD, rawAmount: '1', decimals: 18, symbol: 'BAD' }], complete: true }),
+  token_security: () => ({ signals: sigs({ is_honeypot: false }), attributes: {}, complete: true }),
+});
+const badScript = () => healthy({
+  approvals: () => ({ items: [], complete: true }),
+  token_balances: () => ({ items: [{ contract: BAD, rawAmount: '1', decimals: 18, symbol: 'BAD' }], complete: true }),
+  token_security: () => ({ signals: sigs({ is_honeypot: true }), attributes: {}, complete: true }),
+});
+const down = (script) => ({ ...script, token_balances: () => { throw new ProviderError('provider_error', 'down'); } });
+const latest = (id) => owner.riskAssessment.findFirst({ where: { walletNetworkId: id }, orderBy: { calculatedAt: 'desc' } });
+
+test('isolation: a finding on one network does not touch the assessment of another network of the same wallet', { skip }, async () => {
+  const { eth, base } = await twoNetworks();
+  await assessorWith(badScript(), v2).assess({ walletNetworkId: eth.id, force: true });
+  const e1 = await latest(eth.id);
+  assert.ok(e1.score >= 60);
+  await assessorWith(cleanScript(), v2).assess({ walletNetworkId: base.id, force: true });
+  const b = await latest(base.id);
+  assert.equal(b.score, 0);
+  assert.equal(b.explanation.contributions.length, 0);
+  assert.equal(b.explanation.carriedForwardCount, 0);
+  assert.equal(b.explanation.coverage.level, 'full');
+  // Every check and link of the base assessment belongs to base.
+  const links = await owner.riskAssessmentCheck.findMany({ where: { riskAssessmentId: b.id } });
+  const checks = await owner.securityCheck.findMany({ where: { id: { in: links.map((l) => l.securityCheckId) } } });
+  assert.ok(checks.length > 0 && checks.every((c) => c.walletNetworkId === base.id && c.networkId === 'base'));
+  assert.equal(await owner.riskAssessment.count({ where: { walletNetworkId: eth.id } }), 1, 'the base run wrote nothing for ethereum');
+  assert.equal(await owner.securityFinding.count({ where: { walletNetworkId: base.id } }), 0);
+  const unchanged = await latest(eth.id);
+  assert.deepEqual([unchanged.id, unchanged.score], [e1.id, e1.score]);
+});
+
+test('isolation: a carried-forward finding on one network is not carried into another network', { skip }, async () => {
+  const { eth, base } = await twoNetworks();
+  const t0 = new Date('2026-12-01T00:00:00Z');
+  await assessorWith(badScript(), v2, () => t0).assess({ walletNetworkId: eth.id, force: true });
+  // Same provider failure on both networks. Only ethereum has something to carry.
+  const t1 = new Date('2026-12-03T00:00:00Z');
+  await assessorWith(down(badScript()), v2, () => t1).assess({ walletNetworkId: eth.id, force: true });
+  await assessorWith(down(cleanScript()), v2, () => t1).assess({ walletNetworkId: base.id, force: true });
+  const e = await latest(eth.id);
+  const b = await latest(base.id);
+  assert.equal(e.explanation.carriedForwardCount, 1);
+  assert.ok(e.score >= 60);
+  assert.equal(b.explanation.carriedForwardCount, 0);
+  assert.equal(b.score, 0);
+  assert.equal(b.explanation.coverage.level, 'partial');
+  const bLinks = await owner.riskAssessmentCheck.findMany({ where: { riskAssessmentId: b.id, role: 'contributing' } });
+  assert.equal(bLinks.length, 0, 'no contributing check is linked to the base assessment');
+});
+
+test('isolation: a finding on the reverse direction and on another user wallet at the same address stays separate', { skip }, async () => {
+  const { eth, base } = await twoNetworks();
+  await assessorWith(badScript(), v2).assess({ walletNetworkId: base.id, force: true });
+  await assessorWith(cleanScript(), v2).assess({ walletNetworkId: eth.id, force: true });
+  assert.equal((await latest(eth.id)).score, 0, 'a base finding does not reach ethereum');
+  assert.ok((await latest(base.id)).score >= 60);
+  // Another user, same address, same network: its own rows.
+  const other = await twoNetworks(bob);
+  await assessorWith(down(cleanScript()), v2).assess({ walletNetworkId: other.base.id, force: true });
+  const o = await latest(other.base.id);
+  assert.equal(o.score, 0);
+  assert.equal(o.explanation.carriedForwardCount, 0, 'alice finding is not carried into bob');
+  // The API shows each network its own assessment.
+  const res = (await security.walletSecurity(alice, eth.walletId)).networks;
+  assert.equal(res.find((n) => n.networkId === 'ethereum').assessment.score, 0);
+  assert.ok(res.find((n) => n.networkId === 'base').assessment.score >= 60);
+});
+
+// --- Quality gap 3: carried-forward expiry --------------------------------------------------------------------------
+const DAY = 86400000;
+async function foundAt(t0, wn, script = badScript()) {
+  await assessorWith(script, v2, () => t0).assess({ walletNetworkId: wn.id, force: true });
+}
+const openHoneypots = (id) => owner.securityFinding.findMany({ where: { walletNetworkId: id, status: 'open', findingKey: { startsWith: 'held_token_security:' } } });
+
+test('expiry: a carried finding counts at exactly 30 days and stops counting one second later, and stays open', { skip }, async () => {
+  const { wn } = await setup();
+  const t0 = new Date('2026-12-01T00:00:00Z');
+  await foundAt(t0, wn);
+  const [f0] = await openHoneypots(wn.id);
+  // Exactly 30 days after it was last seen: still counted.
+  await assessorWith(down(badScript()), v2, () => new Date(t0.getTime() + 30 * DAY)).assess({ walletNetworkId: wn.id, force: true });
+  const at30 = await latest(wn.id);
+  assert.equal(at30.explanation.carriedForwardCount, 1, 'age equal to the window still counts');
+  assert.equal(at30.explanation.expiredContributions.length, 0);
+  assert.ok(at30.score >= 60);
+  // One second past the window: it no longer counts.
+  await assessorWith(down(badScript()), v2, () => new Date(t0.getTime() + 30 * DAY + 1000)).assess({ walletNetworkId: wn.id, force: true });
+  const past = await latest(wn.id);
+  assert.equal(past.explanation.carriedForwardCount, 0);
+  assert.equal(past.score, 0);
+  assert.equal(past.explanation.contributions.length, 0);
+  const ex = past.explanation.expiredContributions;
+  assert.equal(ex.length, 1);
+  assert.equal(ex[0].status, 'open');
+  assert.equal(ex[0].lastSeenAt, t0.toISOString());
+  assert.equal(ex[0].findingId, f0.id);
+  assert.match(ex[0].reason, /more than 30 days.*no longer counts.*still open/);
+  // The stored finding is untouched: open, original times, same latest check.
+  const [f1] = await openHoneypots(wn.id);
+  assert.deepEqual([f1.id, f1.status, f1.lastSeenAt.toISOString(), f1.firstSeenAt.toISOString(), f1.latestCheckId, f1.resolvedAt], [f0.id, 'open', t0.toISOString(), f0.firstSeenAt.toISOString(), f0.latestCheckId, null]);
+  // Nothing completed and nothing counts: coverage is none and the API never calls it clean.
+  assert.equal(past.explanation.coverage.level === 'none' || past.explanation.coverage.level === 'partial', true);
+  const net = (await security.walletSecurity(alice, wn.walletId)).networks[0];
+  assert.notEqual(net.assessment.state, 'no_indicators_full');
+  assert.equal(net.assessment.expiredContributions.length, 1);
+  assert.ok(net.findings.some((f) => f.id === f0.id && f.status === 'open'), 'the expired finding is still listed as open');
+});
+
+test('expiry: a re-confirmed finding restarts its window, and a resolved finding is never carried', { skip }, async () => {
+  const { wn } = await setup();
+  const t0 = new Date('2026-12-01T00:00:00Z');
+  await foundAt(t0, wn);
+  // Confirmed again 20 days later by a completed check: last seen moves.
+  const t20 = new Date(t0.getTime() + 20 * DAY);
+  await foundAt(t20, wn);
+  const [f] = await openHoneypots(wn.id);
+  assert.equal(f.lastSeenAt.toISOString(), t20.toISOString());
+  assert.equal(f.firstSeenAt.toISOString(), t0.toISOString(), 'first seen is kept');
+  // 45 days after the first sighting is 25 days after the last: still counts.
+  await assessorWith(down(badScript()), v2, () => new Date(t0.getTime() + 45 * DAY)).assess({ walletNetworkId: wn.id, force: true });
+  assert.equal((await latest(wn.id)).explanation.carriedForwardCount, 1);
+  // A completed clean check resolves it. After that it is not carried.
+  await assessorWith(cleanScript(), v2, () => new Date(t0.getTime() + 46 * DAY)).assess({ walletNetworkId: wn.id, force: true });
+  assert.equal((await openHoneypots(wn.id)).length, 0);
+  const resolved = await owner.securityFinding.findFirst({ where: { walletNetworkId: wn.id, status: 'resolved' } });
+  assert.ok(resolved.resolvedAt && resolved.resolutionCheckId);
+  await assessorWith(down(cleanScript()), v2, () => new Date(t0.getTime() + 47 * DAY)).assess({ walletNetworkId: wn.id, force: true });
+  const after = await latest(wn.id);
+  assert.equal(after.explanation.carriedForwardCount, 0);
+  assert.equal(after.explanation.expiredContributions.length, 0);
+  assert.equal(after.score, 0);
+});
+
+// --- Quality gap 5: T11 repeat across runs and T17 resolution through the assessor ----------------------------------
+test('T11: the same finding in two runs is one finding and one contribution, never added twice', { skip }, async () => {
+  const { wn } = await setup();
+  await foundAt(new Date('2026-12-01T00:00:00Z'), wn);
+  const a = await latest(wn.id);
+  await foundAt(new Date('2026-12-02T00:00:00Z'), wn);
+  const b = await latest(wn.id);
+  assert.equal(await owner.securityFinding.count({ where: { walletNetworkId: wn.id, findingKey: { startsWith: 'held_token_security:' } } }), 1);
+  assert.equal(b.score, a.score, 'same input, same score');
+  assert.equal(b.explanation.contributions.length, a.explanation.contributions.length);
+  assert.equal(b.explanation.carriedForwardCount, 0, 'a re-checked finding is current, not carried');
+  // The score is stable across a third run as well.
+  await foundAt(new Date('2026-12-03T00:00:00Z'), wn);
+  assert.equal((await latest(wn.id)).score, a.score);
+});
+
+test('T17: a carried finding resolved by a completed clean check leaves the score and the contributions', { skip }, async () => {
+  const { wn } = await setup();
+  await foundAt(new Date('2026-12-01T00:00:00Z'), wn);
+  assert.ok((await latest(wn.id)).score >= 60);
+  await assessorWith(cleanScript(), v2, () => new Date('2026-12-02T00:00:00Z')).assess({ walletNetworkId: wn.id, force: true });
+  const a = await latest(wn.id);
+  assert.equal(a.score, 0);
+  assert.equal(a.explanation.contributions.length, 0);
+  assert.equal(a.explanation.coverage.level, 'full');
+  assert.equal((await owner.securityFinding.count({ where: { walletNetworkId: wn.id, status: 'resolved' } })), 1);
 });

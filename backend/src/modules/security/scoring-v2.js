@@ -174,7 +174,9 @@ export function scoreV2(checks, carried, { parameters, ranges, versionId, asOf, 
     const age = asOfMs - new Date(c.lastSeenAt).getTime();
     (age > maxAgeMs ? expired : carriedLive).push(c);
   }
-  if (completed.length === 0 && carriedLive.length === 0 && expired.length === 0) return null;
+  // Nothing completed and nothing still counting (an expired finding does not count): no assessment, as in v1.
+  // The expired finding stays open and listed. It is just not scored.
+  if (completed.length === 0 && carriedLive.length === 0) return null;
 
   const pointsFor = (cls, severity, confidence) => {
     const base = parameters.basePoints[severity];

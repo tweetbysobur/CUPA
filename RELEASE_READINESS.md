@@ -348,9 +348,11 @@ Decision needed from you: 13 questions in section J of the report. Until they ar
 
 ## 21. D-19 scoring v2 implementation (in progress, 9 December 2026)
 
-Status: IMPLEMENTED AND TESTED LOCALLY. D-19 is NOT complete. Open: calibration-owner approval of the expected outcomes, the 30 or more scenario set (T27, 27 exist), a measured coverage distribution on real wallets, and the production migration and activation approvals.
+Status: IMPLEMENTED AND TESTED LOCALLY. D-19 is NOT complete. Open: calibration-owner labels and approval of the expected outcomes (T27), a measured coverage distribution on real wallets, and the production migration and activation approvals.
 
-Local evidence (9 December 2026): backend unit 373 pass, 0 fail. Database tests with real roles 168 pass, 0 fail. Frontend 46 pass, 0 fail, lint clean. Browser run against a local backend and a local e2e database with v2 activated locally: 21 of 21 checks pass (script kept in the session scratchpad, not in the repository). Fake providers were used for the assessor runs. No live provider check was made for D-19. The e2e database now holds a local v2 activation that cannot be deleted by design.
+Local evidence (9 December 2026, after the quality-gap pass): backend unit 379 pass, 0 fail. Database tests with real roles 176 pass, 0 fail. Frontend 46 pass, 0 fail, lint clean. Browser run against a local backend and a local e2e database with v2 activated locally: 24 of 24 checks pass (script kept in the session scratchpad, not in the repository). Fake providers were used for the assessor runs. No live provider check was made for D-19. The e2e database holds a local v2 activation that cannot be deleted by design.
+
+Quality gaps closed locally (D23_SCORING_AUDIT.md section L): notification default and preserved preferences, cross-network isolation, carried-forward expiry, T01 to T27 review. T27: 30 engineering-labelled scenarios, v2 agrees in 30 of 30, v1 in 28 of 30. These labels are not calibration-owner labels and no product or security approval exists. Not closed: calibration-owner labels and approval, coverage distribution on real wallets, live-provider check, production migration and activation.
 
 Approved decisions: D23_SCORING_AUDIT.md section K (all 13, Q3 as option b: a potential-only assessment caps at High and Critical needs a confirmed finding).
 

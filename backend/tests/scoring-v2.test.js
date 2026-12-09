@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { SCORING_V1, scoreChecks, categoryFor } from '../src/modules/security/scoring.js';
 import { FACTS, factorsOf, parametersDigest, parametersError, scoreV2, stateFor } from '../src/modules/security/scoring-v2.js';
 import { classify, coverageNote, coverageOf } from '../src/modules/security/coverage.js';
+import { approvalSpenderRisk } from '../src/modules/security/rules.js';
 import { guardExplanation } from '../src/modules/investigator/guard.js';
 
 const fx = JSON.parse(readFileSync(new URL('./fixtures/scoring-scenarios.json', import.meta.url), 'utf8'));
@@ -20,6 +21,7 @@ const KIND = {
   delegate: ['solana_token_delegate', 'token_account'], mint: ['solana_mint_authority', 'token'],
 };
 
+const DAY_MS = 86400000;
 let seq = 0;
 function build(spec) {
   const [checkId, targetType] = KIND[spec.k];
@@ -78,9 +80,8 @@ for (const sc of fx.scenarios) {
 
 test('the scenario set is labelled and its approval is recorded as pending', () => {
   assert.equal(fx.approval.status, 'pending');
-  // T27 asks for 30 or more scenarios labelled by the calibration owner. This set is engineering-labelled and smaller, so T27 stays open.
+  // T01 to T26 (27 expanded scenarios). T27 is the separate `labelled` set below.
   assert.ok(fx.scenarios.length >= 27, `${fx.scenarios.length} scenarios`);
-  assert.ok(fx.scenarios.length < 30, 'update the T27 status in the docs when the set reaches 30');
 });
 
 test('T22 boundaries and T23 reachable maxima', () => {
@@ -123,8 +124,12 @@ test('T25 input order does not change the result and the digest is stable', () =
 });
 
 test('T26 a model cannot set or change a score: the guard removes an invented score', () => {
-  const g = guardExplanation('The risk score is 12 out of 100. This looks fine.', { evidenceText: '[]', anyUnavailable: true });
-  assert.doesNotMatch(g.text ?? g.explanation ?? JSON.stringify(g), /score is 12/);
+  const g = guardExplanation('The risk score is 12 out of 100. This token has hidden owner flags.', { evidenceText: '{"score":65}', anyUnavailable: true });
+  assert.doesNotMatch(g.text, /12/);
+  assert.ok(g.notes.some((n) => n.code === 'unverified_score'));
+  assert.match(g.text, /hidden owner/, 'a sentence with no invented number is kept');
+  // A score the deterministic scoring did return is allowed.
+  assert.match(guardExplanation('The risk score is 65 out of 100.', { evidenceText: '{"score":65}', anyUnavailable: false }).text, /65/);
 });
 
 test('Critical needs at least one confirmed finding, and one fact has one severity', () => {
@@ -197,4 +202,98 @@ test('v1 is unchanged: version, weights and ranges are still the original ones',
   const r = runV1([build({ k: 'address', ref: 'W', o: 'potential_risk', c: 'medium', s: 'critical', flagged: ['sanctioned'] })]);
   assert.deepEqual([r.score, r.category, r.explanation.scoringVersion], [85, 'critical', 'v1-provisional']);
   assert.equal(r.explanation.engine, undefined, 'a v1 explanation carries no v2 fields');
+});
+
+test('expiry boundary: age equal to the window counts, one millisecond more does not, and nothing completed plus only expired gives no assessment', () => {
+  const clean = build({ k: 'address', ref: 'W', o: 'no_issue_detected', c: 'medium' });
+  const at = (ms) => {
+    const c = build({ k: 'token', ref: 'T9', o: 'confirmed_finding', c: 'high', s: 'high', risks: ['is_honeypot'] });
+    const last = new Date(ASOF.getTime() - ms);
+    return { ...c, securityCheckId: c.id, findingId: 'f', firstSeenAt: new Date(last.getTime() - DAY_MS), lastSeenAt: last, evidenceRetrievedAt: last };
+  };
+  const exact = runV2([clean], [at(30 * DAY_MS)]);
+  assert.equal(exact.score, 65);
+  assert.equal(exact.explanation.expiredContributions.length, 0);
+  const past = runV2([clean], [at(30 * DAY_MS + 1)]);
+  assert.equal(past.score, 0);
+  assert.equal(past.explanation.carriedForwardCount, 0);
+  assert.equal(past.explanation.expiredContributions.length, 1);
+  assert.equal(past.explanation.expiredContributions[0].status, 'open');
+  const down = build({ k: 'address', ref: 'W', unavailable: 'provider_timeout' });
+  assert.equal(runV2([down], [at(31 * DAY_MS)]), null, 'only an expired finding and nothing completed: not assessed');
+  // A shorter window from the parameters expires sooner. The engine reads it from the version, not from a constant.
+  const short = scoreV2([clean], [at(8 * DAY_MS)], { parameters: { ...PARAMS, carryForwardMaxAgeDays: 7 }, ranges: RANGES, versionId: 'x', asOf: ASOF });
+  assert.equal(short.score, 0);
+  assert.match(short.explanation.expiredContributions[0].reason, /more than 7 days/);
+});
+
+// T27: the labelled set. Labels are engineering judgments (not calibration-owner labels, not approved).
+// The measured agreement is recorded in the fixture. If scoring changes, this test fails until the record is updated on purpose.
+function measureLabelled() {
+  const rows = fx.labelled.scenarios.map((sc) => {
+    const { checks, carried } = expand(sc);
+    const r = runV2(checks, carried);
+    const v1 = runV1(checks);
+    const held = sc.tokens?.held ?? checks.filter((c) => c.checkId === 'held_token_security').length;
+    const cov = coverageOf(checks, { tokensHeld: held, tokensChecked: sc.tokens?.checked ?? checks.filter((c) => c.checkId === 'held_token_security').length });
+    return { id: sc.id, label: sc.label_category, v2: r?.category ?? null, score: r?.score ?? null, v1: v1?.category ?? null, coverage: cov.level };
+  });
+  const v2 = rows.filter((r) => r.v2 === r.label).length;
+  const v1 = rows.filter((r) => r.v1 === r.label).length;
+  return { total: rows.length, v2Agree: v2, v1Agree: v1, v2Disagreements: rows.filter((r) => r.v2 !== r.label).map((r) => `${r.id}:${r.label}->${r.v2}`), v1Disagreements: rows.filter((r) => r.v1 !== r.label).map((r) => `${r.id}:${r.label}->${r.v1}`), rows };
+}
+
+test('T27: the labelled set has 30 or more scenarios, is engineering-owned, and approval is not claimed', () => {
+  const l = fx.labelled;
+  assert.ok(l.scenarios.length >= 30, `${l.scenarios.length} labelled scenarios`);
+  assert.equal(l.owner, 'engineering');
+  assert.equal(l.calibrationOwnerLabels, 'not provided');
+  assert.equal(l.approval.status, 'pending');
+  assert.equal(l.approval.by, null);
+  assert.equal(l.approval.approvedAt, null);
+  assert.equal(new Set(l.scenarios.map((s) => s.id)).size, l.scenarios.length, 'unique ids');
+  for (const s of l.scenarios) assert.ok(['informational', 'low', 'medium', 'high', 'critical'].includes(s.label_category), s.id);
+});
+
+test('T27: measured category agreement is recorded and matches the engine, never tuned silently', () => {
+  const m = measureLabelled();
+  const rec = fx.labelled.measured;
+  assert.ok(rec, 'the measured record exists in the fixture');
+  assert.deepEqual({ total: m.total, v2Agree: m.v2Agree, v1Agree: m.v1Agree, v2Disagreements: m.v2Disagreements, v1Disagreements: m.v1Disagreements }, rec);
+  console.log(`# T27 measured: v2 ${m.v2Agree}/${m.total} agree with engineering labels, v1 ${m.v1Agree}/${m.total}. v2 disagreements: ${m.v2Disagreements.join(', ') || 'none'}`);
+});
+
+test('T27: unlabelled behaviour is covered by the zero rule. A zero is never full coverage unless every check ran', () => {
+  const m = measureLabelled();
+  for (const r of m.rows.filter((x) => x.score === 0)) {
+    const sc = fx.labelled.scenarios.find((s) => s.id === r.id);
+    const { checks } = expand(sc);
+    const allRan = checks.every((c) => c.status === 'completed' || c.unavailableReason === 'unsupported_capability');
+    const held = sc.tokens?.held ?? checks.filter((c) => c.checkId === 'held_token_security').length;
+    const lvl = coverageOf(checks, { tokensHeld: held, tokensChecked: sc.tokens?.checked ?? held }).level;
+    assert.equal(lvl === 'full', allRan, `${r.id}: full coverage only when every applicable check completed`);
+  }
+});
+
+test('T21 through the real rule: an unread allowance gives low confidence and the penalty applies in v2', () => {
+  const sigs = (o) => Object.entries(o).map(([name, value]) => ({ name, value, raw: value ? '1' : '0' }));
+  const item = {
+    token: { address: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48', symbol: 'USDC', signals: sigs({ malicious_address: false }), maliciousBehavior: [] },
+    spender: { address: '0x68b3465833fb72a70ecdf485e0e4c7bd8665fc45', name: 'R', signals: sigs({ is_contract: true, is_open_source: true, doubt_list: true }), maliciousBehavior: [] },
+    amountAsReported: 'Unlimited',
+  };
+  const unread = approvalSpenderRisk({ token: item.token.address, spender: item.spender.address }, item, null, { retrievedAt: ASOF.toISOString(), providerId: 'fake' });
+  assert.equal(unread.outcome, 'potential_risk');
+  assert.equal(unread.confidence, 'low');
+  const r2 = runV2([{ ...unread, id: 'x' }], []);
+  assert.equal(r2.score, 60, '65 minus the low-confidence penalty of 5');
+  assert.equal(r2.explanation.contributions[0].factor, 'spender_on_doubt_list');
+});
+
+test('T22 for v2: category boundaries follow the v2 ranges, and reordering carried findings changes nothing (T25)', () => {
+  const cat = (s) => RANGES.find((r) => s >= r.min && s <= r.max).category;
+  assert.deepEqual([0, 1, 34, 35, 59, 60, 79, 80, 100].map(cat), ['informational', 'low', 'low', 'medium', 'medium', 'high', 'high', 'critical', 'critical']);
+  const a = expand({ carried: [{ k: 'token', ref: 'T1', o: 'potential_risk', c: 'medium', s: 'high', risks: ['is_honeypot'] }, { k: 'token', ref: 'T2', o: 'confirmed_finding', c: 'high', s: 'low', risks: ['is_blacklisted'] }] }).carried;
+  const clean = build({ k: 'address', ref: 'W', o: 'no_issue_detected', c: 'medium' });
+  assert.equal(JSON.stringify(runV2([clean], a)), JSON.stringify(runV2([clean], [...a].reverse())));
 });

@@ -154,8 +154,3 @@ test('validation: an invalid version cannot be activated, a valid unactivated ve
     await assert.rejects(activateVersion(tx, { versionId: 'vt-missing', by: 'ops.one', approvedBy: 'ops.two', reason: 'does not exist at all' }), /does not exist/);
   });
 });
-
-test('notification preferences: the default is medium for new accounts and stored choices are kept', { skip }, async () => {
-  const none = await owner.$queryRawUnsafe(`SELECT count(*)::int AS n FROM notification_preference WHERE channel = 'in_app' AND NOT (settings ? 'minSeverity')`).catch(() => null);
-  if (none) assert.equal(none[0].n, 0, 'every in_app preference states its minimum severity after the migration');
-});

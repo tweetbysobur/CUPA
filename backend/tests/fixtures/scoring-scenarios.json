@@ -1,46 +1,1869 @@
 {
-  "note": "Labelled scenarios from D23_SCORING_AUDIT.md section I. `expect` holds the outcome engineering derived from the approved rules. Product and security approval of each expected outcome is recorded in `approval` and is still pending, so these are regression anchors, not calibration sign-off (D-19 decision 11).",
-  "approval": { "status": "pending", "owner": "product and security", "approvedAt": null },
-  "ranges": [["informational",0,0],["low",1,34],["medium",35,59],["high",60,79],["critical",80,100]],
-  "scenarios": [
-    { "id": "T01", "label": "confirmed high: permanent delegate", "checks": [{ "k": "mint", "ref": "M1", "o": "confirmed_finding", "c": "high", "s": "high", "risks": ["permanent_delegate"] }], "expect": { "v1": [65, "high"], "v2": [65, "high"], "coverage": "full" } },
-    { "id": "T02", "label": "confirmed medium: delegate over full balance", "checks": [{ "k": "delegate", "ref": "A1", "o": "confirmed_finding", "c": "high", "s": "medium", "risks": ["delegate_covers_full_balance"], "delegate": "D1" }], "expect": { "v1": [45, "medium"], "v2": [45, "medium"] } },
-    { "id": "T03", "label": "potential critical: provider sanction, medium confidence", "checks": [{ "k": "address", "ref": "W1", "o": "potential_risk", "c": "medium", "s": "critical", "flagged": ["sanctioned"] }], "expect": { "v1": [85, "critical"], "v2": [79, "high"], "cap": true } },
-    { "id": "T03b", "label": "confirmed critical stays critical", "checks": [{ "k": "address", "ref": "W1", "o": "confirmed_finding", "c": "high", "s": "critical", "flagged": ["sanctioned"] }], "expect": { "v1": [85, "critical"], "v2": [85, "critical"] } },
-    { "id": "T04a", "label": "low confidence potential low", "checks": [{ "k": "token", "ref": "T1", "o": "potential_risk", "c": "low", "s": "low", "risks": ["is_blacklisted"] }], "expect": { "v1": [15, "low"], "v2": [15, "low"] } },
-    { "id": "T04b", "label": "low confidence potential medium", "checks": [{ "k": "token", "ref": "T1", "o": "potential_risk", "c": "low", "s": "medium", "risks": ["hidden_owner"] }], "expect": { "v1": [40, "medium"], "v2": [40, "medium"] } },
-    { "id": "T04c", "label": "low confidence potential high", "checks": [{ "k": "token", "ref": "T1", "o": "potential_risk", "c": "low", "s": "high", "risks": ["is_honeypot"] }], "expect": { "v1": [60, "high"], "v2": [60, "high"] } },
-    { "id": "T04d", "label": "low confidence potential critical", "checks": [{ "k": "address", "ref": "W1", "o": "potential_risk", "c": "low", "s": "critical", "flagged": ["sanctioned"] }], "expect": { "v1": [80, "critical"], "v2": [79, "high"], "cap": true } },
-    { "id": "T05", "label": "five tokens to one spender", "checks": [
-      { "k": "approval", "ref": "A|S", "o": "potential_risk", "c": "medium", "s": "low", "risks": ["unlimited_to_unverified_contract"] },
-      { "k": "approval", "ref": "B|S", "o": "potential_risk", "c": "medium", "s": "low", "risks": ["unlimited_to_unverified_contract"] },
-      { "k": "approval", "ref": "C|S", "o": "potential_risk", "c": "medium", "s": "low", "risks": ["unlimited_to_unverified_contract"] },
-      { "k": "approval", "ref": "D|S", "o": "potential_risk", "c": "medium", "s": "low", "risks": ["unlimited_to_unverified_contract"] },
-      { "k": "approval", "ref": "E|S", "o": "potential_risk", "c": "medium", "s": "low", "risks": ["unlimited_to_unverified_contract"] }], "expect": { "v1": [20, "low"], "v2": [20, "low"] } },
-    { "id": "T06", "label": "five token accounts, one delegate", "checks": [
-      { "k": "delegate", "ref": "A1", "o": "confirmed_finding", "c": "high", "s": "low", "risks": ["delegate_covers_part_of_balance"], "delegate": "D" },
-      { "k": "delegate", "ref": "A2", "o": "confirmed_finding", "c": "high", "s": "low", "risks": ["delegate_covers_part_of_balance"], "delegate": "D" },
-      { "k": "delegate", "ref": "A3", "o": "confirmed_finding", "c": "high", "s": "low", "risks": ["delegate_covers_part_of_balance"], "delegate": "D" },
-      { "k": "delegate", "ref": "A4", "o": "confirmed_finding", "c": "high", "s": "low", "risks": ["delegate_covers_part_of_balance"], "delegate": "D" },
-      { "k": "delegate", "ref": "A5", "o": "confirmed_finding", "c": "high", "s": "low", "risks": ["delegate_covers_part_of_balance"], "delegate": "D" }], "expect": { "v1": [30, "low"], "v2": [20, "low"] } },
-    { "id": "T07", "label": "same token, approval flag and token check", "checks": [
-      { "k": "approval", "ref": "TOK|S", "o": "potential_risk", "c": "medium", "s": "high", "risks": ["token_flagged_malicious"] },
-      { "k": "token", "ref": "TOK", "o": "potential_risk", "c": "medium", "s": "high", "risks": ["is_honeypot"] }], "expect": { "v1": [68, "high"], "v2": [65, "high"] } },
-    { "id": "T08a", "label": "ten different high tokens", "gen": { "count": 10, "k": "token", "o": "potential_risk", "c": "medium", "s": "high", "risk": "is_honeypot" }, "expect": { "v1": [75, "high"], "v2": [75, "high"] } },
-    { "id": "T08b", "label": "ten different low tokens", "gen": { "count": 10, "k": "token", "o": "potential_risk", "c": "medium", "s": "low", "risk": "is_blacklisted" }, "expect": { "v1": [30, "low"], "v2": [30, "low"] } },
-    { "id": "T08c", "label": "fifty low tokens", "gen": { "count": 50, "k": "token", "o": "potential_risk", "c": "medium", "s": "low", "risk": "is_blacklisted" }, "expect": { "v1": [30, "low"], "v2": [30, "low"] } },
-    { "id": "T09", "label": "one high and ten lows", "checks": [{ "k": "token", "ref": "H", "o": "potential_risk", "c": "medium", "s": "high", "risks": ["is_honeypot"] }], "gen": { "count": 10, "k": "token", "prefix": "L", "o": "potential_risk", "c": "medium", "s": "low", "risk": "is_blacklisted" }, "expect": { "v1": [75, "high"], "v2": [75, "high"] } },
-    { "id": "T10", "label": "one confirmed critical and ten lows", "checks": [{ "k": "address", "ref": "W1", "o": "confirmed_finding", "c": "high", "s": "critical", "flagged": ["sanctioned"] }], "gen": { "count": 10, "k": "token", "prefix": "L", "o": "potential_risk", "c": "medium", "s": "low", "risk": "is_blacklisted" }, "expect": { "v1": [95, "critical"], "v2": [95, "critical"] } },
-    { "id": "T12", "label": "every check unavailable", "checks": [{ "k": "address", "ref": "W1", "unavailable": "provider_timeout" }, { "k": "approval", "ref": "A|S", "unavailable": "provider_error" }], "expect": { "v1": null, "v2": null } },
-    { "id": "T13", "label": "clean but thin", "checks": [{ "k": "address", "ref": "W1", "o": "no_issue_detected", "c": "medium" }, { "k": "approval", "ref": "A|S", "unavailable": "provider_timeout" }, { "k": "token", "ref": "T1", "unavailable": "provider_error" }], "expect": { "v1": [0, "informational"], "v2": [0, "informational"], "coverage": "partial", "state": "no_indicators_partial" } },
-    { "id": "T14", "label": "clean and full", "checks": [{ "k": "address", "ref": "W1", "o": "no_issue_detected", "c": "medium" }, { "k": "token", "ref": "T1", "o": "no_issue_detected", "c": "medium" }], "expect": { "v1": [0, "informational"], "v2": [0, "informational"], "coverage": "full", "state": "no_indicators_full" } },
-    { "id": "T15", "label": "findings and thin coverage", "checks": [{ "k": "token", "ref": "T1", "o": "potential_risk", "c": "medium", "s": "medium", "risks": ["hidden_owner"] }, { "k": "token", "ref": "T2", "unavailable": "provider_timeout" }, { "k": "token", "ref": "T3", "unavailable": "provider_timeout" }], "expect": { "v1": [45, "medium"], "v2": [45, "medium"], "coverage": "partial", "state": "findings", "atLeast": true } },
-    { "id": "T16", "label": "carried forward high token finding", "checks": [{ "k": "address", "ref": "W1", "o": "no_issue_detected", "c": "medium" }], "carried": [{ "k": "token", "ref": "T9", "o": "potential_risk", "c": "medium", "s": "high", "risks": ["is_honeypot"], "daysAgo": 2 }], "expect": { "v1": [0, "informational"], "v2": [65, "high"], "carriedForward": 1 } },
-    { "id": "T17", "label": "carried finding resolved by a completed clean check", "checks": [{ "k": "address", "ref": "W1", "o": "no_issue_detected", "c": "medium" }, { "k": "token", "ref": "T9", "o": "no_issue_detected", "c": "medium" }], "carried": [], "expect": { "v1": [0, "informational"], "v2": [0, "informational"], "carriedForward": 0 } },
-    { "id": "T17b", "label": "carried finding older than the window no longer counts", "checks": [{ "k": "address", "ref": "W1", "o": "no_issue_detected", "c": "medium" }], "carried": [{ "k": "token", "ref": "T9", "o": "potential_risk", "c": "medium", "s": "high", "risks": ["is_honeypot"], "daysAgo": 45 }], "expect": { "v1": [0, "informational"], "v2": [0, "informational"], "carriedForward": 0, "expired": 1 } },
-    { "id": "T18", "label": "Solana token accounts unavailable", "checks": [{ "k": "address", "ref": "W1", "unavailable": "unsupported_capability" }, { "k": "delegate", "ref": "W1", "unavailable": "provider_error" }, { "k": "mint", "ref": "W1", "unavailable": "provider_error" }, { "k": "token", "ref": "T1", "o": "no_issue_detected", "c": "medium" }], "expect": { "v1": [0, "informational"], "v2": [0, "informational"], "coverage": "partial", "state": "no_indicators_partial", "notApplicable": 1 } },
-    { "id": "T19", "label": "Solana complete, address reputation not applicable", "checks": [{ "k": "address", "ref": "W1", "unavailable": "unsupported_capability" }, { "k": "delegate", "ref": "W1", "o": "no_issue_detected", "c": "high" }, { "k": "mint", "ref": "M1", "o": "no_issue_detected", "c": "high" }], "expect": { "v1": [0, "informational"], "v2": [0, "informational"], "coverage": "full", "state": "no_indicators_full", "notApplicable": 1 } },
-    { "id": "T20", "label": "duplicate facts: freezable and freeze_authority on one mint", "checks": [{ "k": "token", "ref": "M1", "o": "potential_risk", "c": "medium", "s": "medium", "risks": ["freezable"] }, { "k": "mint", "ref": "M1", "o": "confirmed_finding", "c": "high", "s": "low", "risks": ["freeze_authority"] }], "expect": { "v1": [45, "medium"], "v2": [20, "low"] } },
-    { "id": "T21", "label": "EVM allowance unread: low confidence penalty", "checks": [{ "k": "approval", "ref": "A|S", "o": "potential_risk", "c": "low", "s": "high", "risks": ["spender_on_doubt_list"] }], "expect": { "v1": [60, "high"], "v2": [60, "high"] } }
+ "note": "Labelled scenarios from D23_SCORING_AUDIT.md section I. `expect` holds the outcome engineering derived from the approved rules. Product and security approval of each expected outcome is recorded in `approval` and is still pending, so these are regression anchors, not calibration sign-off (D-19 decision 11).",
+ "approval": {
+  "status": "pending",
+  "owner": "product and security",
+  "approvedAt": null
+ },
+ "ranges": [
+  [
+   "informational",
+   0,
+   0
+  ],
+  [
+   "low",
+   1,
+   34
+  ],
+  [
+   "medium",
+   35,
+   59
+  ],
+  [
+   "high",
+   60,
+   79
+  ],
+  [
+   "critical",
+   80,
+   100
   ]
+ ],
+ "scenarios": [
+  {
+   "id": "T01",
+   "label": "confirmed high: permanent delegate",
+   "checks": [
+    {
+     "k": "mint",
+     "ref": "M1",
+     "o": "confirmed_finding",
+     "c": "high",
+     "s": "high",
+     "risks": [
+      "permanent_delegate"
+     ]
+    }
+   ],
+   "expect": {
+    "v1": [
+     65,
+     "high"
+    ],
+    "v2": [
+     65,
+     "high"
+    ],
+    "coverage": "full"
+   }
+  },
+  {
+   "id": "T02",
+   "label": "confirmed medium: delegate over full balance",
+   "checks": [
+    {
+     "k": "delegate",
+     "ref": "A1",
+     "o": "confirmed_finding",
+     "c": "high",
+     "s": "medium",
+     "risks": [
+      "delegate_covers_full_balance"
+     ],
+     "delegate": "D1"
+    }
+   ],
+   "expect": {
+    "v1": [
+     45,
+     "medium"
+    ],
+    "v2": [
+     45,
+     "medium"
+    ]
+   }
+  },
+  {
+   "id": "T03",
+   "label": "potential critical: provider sanction, medium confidence",
+   "checks": [
+    {
+     "k": "address",
+     "ref": "W1",
+     "o": "potential_risk",
+     "c": "medium",
+     "s": "critical",
+     "flagged": [
+      "sanctioned"
+     ]
+    }
+   ],
+   "expect": {
+    "v1": [
+     85,
+     "critical"
+    ],
+    "v2": [
+     79,
+     "high"
+    ],
+    "cap": true
+   }
+  },
+  {
+   "id": "T03b",
+   "label": "confirmed critical stays critical",
+   "checks": [
+    {
+     "k": "address",
+     "ref": "W1",
+     "o": "confirmed_finding",
+     "c": "high",
+     "s": "critical",
+     "flagged": [
+      "sanctioned"
+     ]
+    }
+   ],
+   "expect": {
+    "v1": [
+     85,
+     "critical"
+    ],
+    "v2": [
+     85,
+     "critical"
+    ]
+   }
+  },
+  {
+   "id": "T04a",
+   "label": "low confidence potential low",
+   "checks": [
+    {
+     "k": "token",
+     "ref": "T1",
+     "o": "potential_risk",
+     "c": "low",
+     "s": "low",
+     "risks": [
+      "is_blacklisted"
+     ]
+    }
+   ],
+   "expect": {
+    "v1": [
+     15,
+     "low"
+    ],
+    "v2": [
+     15,
+     "low"
+    ]
+   }
+  },
+  {
+   "id": "T04b",
+   "label": "low confidence potential medium",
+   "checks": [
+    {
+     "k": "token",
+     "ref": "T1",
+     "o": "potential_risk",
+     "c": "low",
+     "s": "medium",
+     "risks": [
+      "hidden_owner"
+     ]
+    }
+   ],
+   "expect": {
+    "v1": [
+     40,
+     "medium"
+    ],
+    "v2": [
+     40,
+     "medium"
+    ]
+   }
+  },
+  {
+   "id": "T04c",
+   "label": "low confidence potential high",
+   "checks": [
+    {
+     "k": "token",
+     "ref": "T1",
+     "o": "potential_risk",
+     "c": "low",
+     "s": "high",
+     "risks": [
+      "is_honeypot"
+     ]
+    }
+   ],
+   "expect": {
+    "v1": [
+     60,
+     "high"
+    ],
+    "v2": [
+     60,
+     "high"
+    ]
+   }
+  },
+  {
+   "id": "T04d",
+   "label": "low confidence potential critical",
+   "checks": [
+    {
+     "k": "address",
+     "ref": "W1",
+     "o": "potential_risk",
+     "c": "low",
+     "s": "critical",
+     "flagged": [
+      "sanctioned"
+     ]
+    }
+   ],
+   "expect": {
+    "v1": [
+     80,
+     "critical"
+    ],
+    "v2": [
+     79,
+     "high"
+    ],
+    "cap": true
+   }
+  },
+  {
+   "id": "T05",
+   "label": "five tokens to one spender",
+   "checks": [
+    {
+     "k": "approval",
+     "ref": "A|S",
+     "o": "potential_risk",
+     "c": "medium",
+     "s": "low",
+     "risks": [
+      "unlimited_to_unverified_contract"
+     ]
+    },
+    {
+     "k": "approval",
+     "ref": "B|S",
+     "o": "potential_risk",
+     "c": "medium",
+     "s": "low",
+     "risks": [
+      "unlimited_to_unverified_contract"
+     ]
+    },
+    {
+     "k": "approval",
+     "ref": "C|S",
+     "o": "potential_risk",
+     "c": "medium",
+     "s": "low",
+     "risks": [
+      "unlimited_to_unverified_contract"
+     ]
+    },
+    {
+     "k": "approval",
+     "ref": "D|S",
+     "o": "potential_risk",
+     "c": "medium",
+     "s": "low",
+     "risks": [
+      "unlimited_to_unverified_contract"
+     ]
+    },
+    {
+     "k": "approval",
+     "ref": "E|S",
+     "o": "potential_risk",
+     "c": "medium",
+     "s": "low",
+     "risks": [
+      "unlimited_to_unverified_contract"
+     ]
+    }
+   ],
+   "expect": {
+    "v1": [
+     20,
+     "low"
+    ],
+    "v2": [
+     20,
+     "low"
+    ]
+   }
+  },
+  {
+   "id": "T06",
+   "label": "five token accounts, one delegate",
+   "checks": [
+    {
+     "k": "delegate",
+     "ref": "A1",
+     "o": "confirmed_finding",
+     "c": "high",
+     "s": "low",
+     "risks": [
+      "delegate_covers_part_of_balance"
+     ],
+     "delegate": "D"
+    },
+    {
+     "k": "delegate",
+     "ref": "A2",
+     "o": "confirmed_finding",
+     "c": "high",
+     "s": "low",
+     "risks": [
+      "delegate_covers_part_of_balance"
+     ],
+     "delegate": "D"
+    },
+    {
+     "k": "delegate",
+     "ref": "A3",
+     "o": "confirmed_finding",
+     "c": "high",
+     "s": "low",
+     "risks": [
+      "delegate_covers_part_of_balance"
+     ],
+     "delegate": "D"
+    },
+    {
+     "k": "delegate",
+     "ref": "A4",
+     "o": "confirmed_finding",
+     "c": "high",
+     "s": "low",
+     "risks": [
+      "delegate_covers_part_of_balance"
+     ],
+     "delegate": "D"
+    },
+    {
+     "k": "delegate",
+     "ref": "A5",
+     "o": "confirmed_finding",
+     "c": "high",
+     "s": "low",
+     "risks": [
+      "delegate_covers_part_of_balance"
+     ],
+     "delegate": "D"
+    }
+   ],
+   "expect": {
+    "v1": [
+     30,
+     "low"
+    ],
+    "v2": [
+     20,
+     "low"
+    ]
+   }
+  },
+  {
+   "id": "T07",
+   "label": "same token, approval flag and token check",
+   "checks": [
+    {
+     "k": "approval",
+     "ref": "TOK|S",
+     "o": "potential_risk",
+     "c": "medium",
+     "s": "high",
+     "risks": [
+      "token_flagged_malicious"
+     ]
+    },
+    {
+     "k": "token",
+     "ref": "TOK",
+     "o": "potential_risk",
+     "c": "medium",
+     "s": "high",
+     "risks": [
+      "is_honeypot"
+     ]
+    }
+   ],
+   "expect": {
+    "v1": [
+     68,
+     "high"
+    ],
+    "v2": [
+     65,
+     "high"
+    ]
+   }
+  },
+  {
+   "id": "T08a",
+   "label": "ten different high tokens",
+   "gen": {
+    "count": 10,
+    "k": "token",
+    "o": "potential_risk",
+    "c": "medium",
+    "s": "high",
+    "risk": "is_honeypot"
+   },
+   "expect": {
+    "v1": [
+     75,
+     "high"
+    ],
+    "v2": [
+     75,
+     "high"
+    ]
+   }
+  },
+  {
+   "id": "T08b",
+   "label": "ten different low tokens",
+   "gen": {
+    "count": 10,
+    "k": "token",
+    "o": "potential_risk",
+    "c": "medium",
+    "s": "low",
+    "risk": "is_blacklisted"
+   },
+   "expect": {
+    "v1": [
+     30,
+     "low"
+    ],
+    "v2": [
+     30,
+     "low"
+    ]
+   }
+  },
+  {
+   "id": "T08c",
+   "label": "fifty low tokens",
+   "gen": {
+    "count": 50,
+    "k": "token",
+    "o": "potential_risk",
+    "c": "medium",
+    "s": "low",
+    "risk": "is_blacklisted"
+   },
+   "expect": {
+    "v1": [
+     30,
+     "low"
+    ],
+    "v2": [
+     30,
+     "low"
+    ]
+   }
+  },
+  {
+   "id": "T09",
+   "label": "one high and ten lows",
+   "checks": [
+    {
+     "k": "token",
+     "ref": "H",
+     "o": "potential_risk",
+     "c": "medium",
+     "s": "high",
+     "risks": [
+      "is_honeypot"
+     ]
+    }
+   ],
+   "gen": {
+    "count": 10,
+    "k": "token",
+    "prefix": "L",
+    "o": "potential_risk",
+    "c": "medium",
+    "s": "low",
+    "risk": "is_blacklisted"
+   },
+   "expect": {
+    "v1": [
+     75,
+     "high"
+    ],
+    "v2": [
+     75,
+     "high"
+    ]
+   }
+  },
+  {
+   "id": "T10",
+   "label": "one confirmed critical and ten lows",
+   "checks": [
+    {
+     "k": "address",
+     "ref": "W1",
+     "o": "confirmed_finding",
+     "c": "high",
+     "s": "critical",
+     "flagged": [
+      "sanctioned"
+     ]
+    }
+   ],
+   "gen": {
+    "count": 10,
+    "k": "token",
+    "prefix": "L",
+    "o": "potential_risk",
+    "c": "medium",
+    "s": "low",
+    "risk": "is_blacklisted"
+   },
+   "expect": {
+    "v1": [
+     95,
+     "critical"
+    ],
+    "v2": [
+     95,
+     "critical"
+    ]
+   }
+  },
+  {
+   "id": "T12",
+   "label": "every check unavailable",
+   "checks": [
+    {
+     "k": "address",
+     "ref": "W1",
+     "unavailable": "provider_timeout"
+    },
+    {
+     "k": "approval",
+     "ref": "A|S",
+     "unavailable": "provider_error"
+    }
+   ],
+   "expect": {
+    "v1": null,
+    "v2": null
+   }
+  },
+  {
+   "id": "T13",
+   "label": "clean but thin",
+   "checks": [
+    {
+     "k": "address",
+     "ref": "W1",
+     "o": "no_issue_detected",
+     "c": "medium"
+    },
+    {
+     "k": "approval",
+     "ref": "A|S",
+     "unavailable": "provider_timeout"
+    },
+    {
+     "k": "token",
+     "ref": "T1",
+     "unavailable": "provider_error"
+    }
+   ],
+   "expect": {
+    "v1": [
+     0,
+     "informational"
+    ],
+    "v2": [
+     0,
+     "informational"
+    ],
+    "coverage": "partial",
+    "state": "no_indicators_partial"
+   }
+  },
+  {
+   "id": "T14",
+   "label": "clean and full",
+   "checks": [
+    {
+     "k": "address",
+     "ref": "W1",
+     "o": "no_issue_detected",
+     "c": "medium"
+    },
+    {
+     "k": "token",
+     "ref": "T1",
+     "o": "no_issue_detected",
+     "c": "medium"
+    }
+   ],
+   "expect": {
+    "v1": [
+     0,
+     "informational"
+    ],
+    "v2": [
+     0,
+     "informational"
+    ],
+    "coverage": "full",
+    "state": "no_indicators_full"
+   }
+  },
+  {
+   "id": "T15",
+   "label": "findings and thin coverage",
+   "checks": [
+    {
+     "k": "token",
+     "ref": "T1",
+     "o": "potential_risk",
+     "c": "medium",
+     "s": "medium",
+     "risks": [
+      "hidden_owner"
+     ]
+    },
+    {
+     "k": "token",
+     "ref": "T2",
+     "unavailable": "provider_timeout"
+    },
+    {
+     "k": "token",
+     "ref": "T3",
+     "unavailable": "provider_timeout"
+    }
+   ],
+   "expect": {
+    "v1": [
+     45,
+     "medium"
+    ],
+    "v2": [
+     45,
+     "medium"
+    ],
+    "coverage": "partial",
+    "state": "findings",
+    "atLeast": true
+   }
+  },
+  {
+   "id": "T16",
+   "label": "carried forward high token finding",
+   "checks": [
+    {
+     "k": "address",
+     "ref": "W1",
+     "o": "no_issue_detected",
+     "c": "medium"
+    }
+   ],
+   "carried": [
+    {
+     "k": "token",
+     "ref": "T9",
+     "o": "potential_risk",
+     "c": "medium",
+     "s": "high",
+     "risks": [
+      "is_honeypot"
+     ],
+     "daysAgo": 2
+    }
+   ],
+   "expect": {
+    "v1": [
+     0,
+     "informational"
+    ],
+    "v2": [
+     65,
+     "high"
+    ],
+    "carriedForward": 1
+   }
+  },
+  {
+   "id": "T17",
+   "label": "carried finding resolved by a completed clean check",
+   "checks": [
+    {
+     "k": "address",
+     "ref": "W1",
+     "o": "no_issue_detected",
+     "c": "medium"
+    },
+    {
+     "k": "token",
+     "ref": "T9",
+     "o": "no_issue_detected",
+     "c": "medium"
+    }
+   ],
+   "carried": [],
+   "expect": {
+    "v1": [
+     0,
+     "informational"
+    ],
+    "v2": [
+     0,
+     "informational"
+    ],
+    "carriedForward": 0
+   }
+  },
+  {
+   "id": "T17b",
+   "label": "carried finding older than the window no longer counts",
+   "checks": [
+    {
+     "k": "address",
+     "ref": "W1",
+     "o": "no_issue_detected",
+     "c": "medium"
+    }
+   ],
+   "carried": [
+    {
+     "k": "token",
+     "ref": "T9",
+     "o": "potential_risk",
+     "c": "medium",
+     "s": "high",
+     "risks": [
+      "is_honeypot"
+     ],
+     "daysAgo": 45
+    }
+   ],
+   "expect": {
+    "v1": [
+     0,
+     "informational"
+    ],
+    "v2": [
+     0,
+     "informational"
+    ],
+    "carriedForward": 0,
+    "expired": 1
+   }
+  },
+  {
+   "id": "T18",
+   "label": "Solana token accounts unavailable",
+   "checks": [
+    {
+     "k": "address",
+     "ref": "W1",
+     "unavailable": "unsupported_capability"
+    },
+    {
+     "k": "delegate",
+     "ref": "W1",
+     "unavailable": "provider_error"
+    },
+    {
+     "k": "mint",
+     "ref": "W1",
+     "unavailable": "provider_error"
+    },
+    {
+     "k": "token",
+     "ref": "T1",
+     "o": "no_issue_detected",
+     "c": "medium"
+    }
+   ],
+   "expect": {
+    "v1": [
+     0,
+     "informational"
+    ],
+    "v2": [
+     0,
+     "informational"
+    ],
+    "coverage": "partial",
+    "state": "no_indicators_partial",
+    "notApplicable": 1
+   }
+  },
+  {
+   "id": "T19",
+   "label": "Solana complete, address reputation not applicable",
+   "checks": [
+    {
+     "k": "address",
+     "ref": "W1",
+     "unavailable": "unsupported_capability"
+    },
+    {
+     "k": "delegate",
+     "ref": "W1",
+     "o": "no_issue_detected",
+     "c": "high"
+    },
+    {
+     "k": "mint",
+     "ref": "M1",
+     "o": "no_issue_detected",
+     "c": "high"
+    }
+   ],
+   "expect": {
+    "v1": [
+     0,
+     "informational"
+    ],
+    "v2": [
+     0,
+     "informational"
+    ],
+    "coverage": "full",
+    "state": "no_indicators_full",
+    "notApplicable": 1
+   }
+  },
+  {
+   "id": "T20",
+   "label": "duplicate facts: freezable and freeze_authority on one mint",
+   "checks": [
+    {
+     "k": "token",
+     "ref": "M1",
+     "o": "potential_risk",
+     "c": "medium",
+     "s": "medium",
+     "risks": [
+      "freezable"
+     ]
+    },
+    {
+     "k": "mint",
+     "ref": "M1",
+     "o": "confirmed_finding",
+     "c": "high",
+     "s": "low",
+     "risks": [
+      "freeze_authority"
+     ]
+    }
+   ],
+   "expect": {
+    "v1": [
+     45,
+     "medium"
+    ],
+    "v2": [
+     20,
+     "low"
+    ]
+   }
+  },
+  {
+   "id": "T21",
+   "label": "EVM allowance unread: low confidence penalty",
+   "checks": [
+    {
+     "k": "approval",
+     "ref": "A|S",
+     "o": "potential_risk",
+     "c": "low",
+     "s": "high",
+     "risks": [
+      "spender_on_doubt_list"
+     ]
+    }
+   ],
+   "expect": {
+    "v1": [
+     60,
+     "high"
+    ],
+    "v2": [
+     60,
+     "high"
+    ]
+   }
+  }
+ ],
+ "labelled": {
+  "note": "T27 set. Each category label is an engineering judgment written before the engine was run, from what a user should be told for that situation. It is not a calibration-owner label and carries no product or security approval. Agreement is measured and recorded in `measured`. A change in scoring must change this record on purpose; scoring is never tuned to match a label.",
+  "owner": "engineering",
+  "calibrationOwnerLabels": "not provided",
+  "approval": {
+   "status": "pending",
+   "by": null,
+   "approvedAt": null
+  },
+  "measured": {
+   "total": 30,
+   "v2Agree": 30,
+   "v1Agree": 28,
+   "v2Disagreements": [],
+   "v1Disagreements": [
+    "L08:high->critical",
+    "L17:high->informational"
+   ]
+  },
+  "scenarios": [
+   {
+    "id": "L01",
+    "label": "clean wallet, every check completed",
+    "checks": [
+     {
+      "k": "address",
+      "ref": "W1",
+      "o": "no_issue_detected",
+      "c": "medium"
+     },
+     {
+      "k": "token",
+      "ref": "T1",
+      "o": "no_issue_detected",
+      "c": "medium"
+     }
+    ],
+    "label_category": "informational"
+   },
+   {
+    "id": "L02",
+    "label": "one unlimited approval to an unverified contract",
+    "checks": [
+     {
+      "k": "address",
+      "ref": "W1",
+      "o": "no_issue_detected",
+      "c": "medium"
+     },
+     {
+      "k": "approval",
+      "ref": "A|S",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "low",
+      "risks": [
+       "unlimited_to_unverified_contract"
+      ]
+     }
+    ],
+    "label_category": "low"
+   },
+   {
+    "id": "L03",
+    "label": "one held token the provider calls a honeypot",
+    "checks": [
+     {
+      "k": "address",
+      "ref": "W1",
+      "o": "no_issue_detected",
+      "c": "medium"
+     },
+     {
+      "k": "token",
+      "ref": "T1",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "high",
+      "risks": [
+       "is_honeypot"
+      ]
+     }
+    ],
+    "label_category": "high"
+   },
+   {
+    "id": "L04",
+    "label": "approval to a spender on the provider doubt list",
+    "checks": [
+     {
+      "k": "address",
+      "ref": "W1",
+      "o": "no_issue_detected",
+      "c": "medium"
+     },
+     {
+      "k": "approval",
+      "ref": "A|S",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "high",
+      "risks": [
+       "spender_on_doubt_list"
+      ]
+     }
+    ],
+    "label_category": "high"
+   },
+   {
+    "id": "L05",
+    "label": "confirmed permanent delegate on a held mint",
+    "checks": [
+     {
+      "k": "mint",
+      "ref": "M1",
+      "o": "confirmed_finding",
+      "c": "high",
+      "s": "high",
+      "risks": [
+       "permanent_delegate"
+      ]
+     }
+    ],
+    "label_category": "high"
+   },
+   {
+    "id": "L06",
+    "label": "delegate can move the whole balance of a token account",
+    "checks": [
+     {
+      "k": "delegate",
+      "ref": "A1",
+      "o": "confirmed_finding",
+      "c": "high",
+      "s": "medium",
+      "risks": [
+       "delegate_covers_full_balance"
+      ],
+      "delegate": "D1"
+     }
+    ],
+    "label_category": "medium"
+   },
+   {
+    "id": "L07",
+    "label": "close authority is not the owner, nothing else",
+    "checks": [
+     {
+      "k": "delegate",
+      "ref": "A1",
+      "o": "confirmed_finding",
+      "c": "high",
+      "s": "low",
+      "risks": [
+       "close_authority_not_owner"
+      ]
+     }
+    ],
+    "label_category": "low"
+   },
+   {
+    "id": "L08",
+    "label": "provider sanctions flag only, medium confidence",
+    "checks": [
+     {
+      "k": "address",
+      "ref": "W1",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "critical",
+      "flagged": [
+       "sanctioned"
+      ]
+     },
+     {
+      "k": "token",
+      "ref": "T1",
+      "o": "no_issue_detected",
+      "c": "medium"
+     }
+    ],
+    "label_category": "high"
+   },
+   {
+    "id": "L09",
+    "label": "sanctions flag plus a confirmed full-balance delegate",
+    "checks": [
+     {
+      "k": "address",
+      "ref": "W1",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "critical",
+      "flagged": [
+       "sanctioned"
+      ]
+     },
+     {
+      "k": "delegate",
+      "ref": "A1",
+      "o": "confirmed_finding",
+      "c": "high",
+      "s": "medium",
+      "risks": [
+       "delegate_covers_full_balance"
+      ],
+      "delegate": "D1"
+     }
+    ],
+    "label_category": "critical"
+   },
+   {
+    "id": "L10",
+    "label": "mixer flag only",
+    "checks": [
+     {
+      "k": "address",
+      "ref": "W1",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "medium",
+      "flagged": [
+       "mixer"
+      ]
+     }
+    ],
+    "label_category": "medium"
+   },
+   {
+    "id": "L11",
+    "label": "ten dust tokens each with a blacklist flag",
+    "checks": [
+     {
+      "k": "address",
+      "ref": "W1",
+      "o": "no_issue_detected",
+      "c": "medium"
+     },
+     {
+      "k": "token",
+      "ref": "D0",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "low",
+      "risks": [
+       "is_blacklisted"
+      ]
+     },
+     {
+      "k": "token",
+      "ref": "D1",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "low",
+      "risks": [
+       "is_blacklisted"
+      ]
+     },
+     {
+      "k": "token",
+      "ref": "D2",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "low",
+      "risks": [
+       "is_blacklisted"
+      ]
+     },
+     {
+      "k": "token",
+      "ref": "D3",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "low",
+      "risks": [
+       "is_blacklisted"
+      ]
+     },
+     {
+      "k": "token",
+      "ref": "D4",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "low",
+      "risks": [
+       "is_blacklisted"
+      ]
+     },
+     {
+      "k": "token",
+      "ref": "D5",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "low",
+      "risks": [
+       "is_blacklisted"
+      ]
+     },
+     {
+      "k": "token",
+      "ref": "D6",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "low",
+      "risks": [
+       "is_blacklisted"
+      ]
+     },
+     {
+      "k": "token",
+      "ref": "D7",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "low",
+      "risks": [
+       "is_blacklisted"
+      ]
+     },
+     {
+      "k": "token",
+      "ref": "D8",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "low",
+      "risks": [
+       "is_blacklisted"
+      ]
+     },
+     {
+      "k": "token",
+      "ref": "D9",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "low",
+      "risks": [
+       "is_blacklisted"
+      ]
+     }
+    ],
+    "label_category": "low"
+   },
+   {
+    "id": "L12",
+    "label": "two different medium tokens: hidden owner and high sell tax",
+    "checks": [
+     {
+      "k": "address",
+      "ref": "W1",
+      "o": "no_issue_detected",
+      "c": "medium"
+     },
+     {
+      "k": "token",
+      "ref": "T1",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "medium",
+      "risks": [
+       "hidden_owner"
+      ]
+     },
+     {
+      "k": "token",
+      "ref": "T2",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "medium",
+      "risks": [
+       "high_sell_tax"
+      ]
+     }
+    ],
+    "label_category": "medium"
+   },
+   {
+    "id": "L13",
+    "label": "phishing flag, low confidence",
+    "checks": [
+     {
+      "k": "address",
+      "ref": "W1",
+      "o": "potential_risk",
+      "c": "low",
+      "s": "high",
+      "flagged": [
+       "phishing_activities"
+      ]
+     }
+    ],
+    "label_category": "high"
+   },
+   {
+    "id": "L14",
+    "label": "phishing flag, a honeypot token and a doubt-list spender",
+    "checks": [
+     {
+      "k": "address",
+      "ref": "W1",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "high",
+      "flagged": [
+       "phishing_activities"
+      ]
+     },
+     {
+      "k": "token",
+      "ref": "T1",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "high",
+      "risks": [
+       "is_honeypot"
+      ]
+     },
+     {
+      "k": "approval",
+      "ref": "A|S",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "high",
+      "risks": [
+       "spender_on_doubt_list"
+      ]
+     }
+    ],
+    "label_category": "high"
+   },
+   {
+    "id": "L15",
+    "label": "address clean, every token and approval check unavailable",
+    "checks": [
+     {
+      "k": "address",
+      "ref": "W1",
+      "o": "no_issue_detected",
+      "c": "medium"
+     },
+     {
+      "k": "approval",
+      "ref": "A|S",
+      "unavailable": "provider_timeout"
+     },
+     {
+      "k": "token",
+      "ref": "T1",
+      "unavailable": "provider_error"
+     }
+    ],
+    "label_category": "informational"
+   },
+   {
+    "id": "L16",
+    "label": "one medium finding while 25 held tokens were skipped by the token limit",
+    "checks": [
+     {
+      "k": "address",
+      "ref": "W1",
+      "o": "no_issue_detected",
+      "c": "medium"
+     },
+     {
+      "k": "token",
+      "ref": "T1",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "medium",
+      "risks": [
+       "hidden_owner"
+      ]
+     }
+    ],
+    "label_category": "medium",
+    "tokens": {
+     "held": 26,
+     "checked": 1
+    }
+   },
+   {
+    "id": "L17",
+    "label": "open honeypot finding carried forward, everything else clean",
+    "checks": [
+     {
+      "k": "address",
+      "ref": "W1",
+      "o": "no_issue_detected",
+      "c": "medium"
+     },
+     {
+      "k": "approval",
+      "ref": "A|S",
+      "o": "no_issue_detected",
+      "c": "high"
+     }
+    ],
+    "label_category": "high",
+    "carried": [
+     {
+      "k": "token",
+      "ref": "T9",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "high",
+      "risks": [
+       "is_honeypot"
+      ],
+      "daysAgo": 3
+     }
+    ]
+   },
+   {
+    "id": "L18",
+    "label": "open honeypot finding last seen 60 days ago, everything else clean",
+    "checks": [
+     {
+      "k": "address",
+      "ref": "W1",
+      "o": "no_issue_detected",
+      "c": "medium"
+     }
+    ],
+    "label_category": "informational",
+    "carried": [
+     {
+      "k": "token",
+      "ref": "T9",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "high",
+      "risks": [
+       "is_honeypot"
+      ],
+      "daysAgo": 60
+     }
+    ]
+   },
+   {
+    "id": "L19",
+    "label": "mint transfers are paused",
+    "checks": [
+     {
+      "k": "mint",
+      "ref": "M1",
+      "o": "confirmed_finding",
+      "c": "high",
+      "s": "medium",
+      "risks": [
+       "transfers_paused"
+      ]
+     }
+    ],
+    "label_category": "medium"
+   },
+   {
+    "id": "L20",
+    "label": "permanent delegate and a freeze authority on one mint",
+    "checks": [
+     {
+      "k": "mint",
+      "ref": "M1",
+      "o": "confirmed_finding",
+      "c": "high",
+      "s": "high",
+      "risks": [
+       "permanent_delegate",
+       "freeze_authority"
+      ]
+     }
+    ],
+    "label_category": "high"
+   },
+   {
+    "id": "L21",
+    "label": "approved token flagged malicious and the spender is not a contract",
+    "checks": [
+     {
+      "k": "approval",
+      "ref": "A|S",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "high",
+      "risks": [
+       "token_flagged_malicious",
+       "spender_not_a_contract"
+      ]
+     }
+    ],
+    "label_category": "high"
+   },
+   {
+    "id": "L22",
+    "label": "gas abuse flag only",
+    "checks": [
+     {
+      "k": "address",
+      "ref": "W1",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "low",
+      "flagged": [
+       "gas_abuse"
+      ]
+     }
+    ],
+    "label_category": "low"
+   },
+   {
+    "id": "L23",
+    "label": "fake KYC flag and one blacklisted token",
+    "checks": [
+     {
+      "k": "address",
+      "ref": "W1",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "medium",
+      "flagged": [
+       "fake_kyc"
+      ]
+     },
+     {
+      "k": "token",
+      "ref": "T1",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "low",
+      "risks": [
+       "is_blacklisted"
+      ]
+     }
+    ],
+    "label_category": "medium"
+   },
+   {
+    "id": "L24",
+    "label": "confirmed sanctions finding alone",
+    "checks": [
+     {
+      "k": "address",
+      "ref": "W1",
+      "o": "confirmed_finding",
+      "c": "high",
+      "s": "critical",
+      "flagged": [
+       "sanctioned"
+      ]
+     }
+    ],
+    "label_category": "critical"
+   },
+   {
+    "id": "L25",
+    "label": "five different medium tokens",
+    "checks": [
+     {
+      "k": "token",
+      "ref": "M0",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "medium",
+      "risks": [
+       "hidden_owner"
+      ]
+     },
+     {
+      "k": "token",
+      "ref": "M1",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "medium",
+      "risks": [
+       "hidden_owner"
+      ]
+     },
+     {
+      "k": "token",
+      "ref": "M2",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "medium",
+      "risks": [
+       "hidden_owner"
+      ]
+     },
+     {
+      "k": "token",
+      "ref": "M3",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "medium",
+      "risks": [
+       "hidden_owner"
+      ]
+     },
+     {
+      "k": "token",
+      "ref": "M4",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "medium",
+      "risks": [
+       "hidden_owner"
+      ]
+     }
+    ],
+    "label_category": "medium"
+   },
+   {
+    "id": "L26",
+    "label": "three different high tokens and ten low ones",
+    "checks": [
+     {
+      "k": "token",
+      "ref": "H0",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "high",
+      "risks": [
+       "is_honeypot"
+      ]
+     },
+     {
+      "k": "token",
+      "ref": "H1",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "high",
+      "risks": [
+       "is_honeypot"
+      ]
+     },
+     {
+      "k": "token",
+      "ref": "H2",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "high",
+      "risks": [
+       "is_honeypot"
+      ]
+     },
+     {
+      "k": "token",
+      "ref": "L0",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "low",
+      "risks": [
+       "is_blacklisted"
+      ]
+     },
+     {
+      "k": "token",
+      "ref": "L1",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "low",
+      "risks": [
+       "is_blacklisted"
+      ]
+     },
+     {
+      "k": "token",
+      "ref": "L2",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "low",
+      "risks": [
+       "is_blacklisted"
+      ]
+     },
+     {
+      "k": "token",
+      "ref": "L3",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "low",
+      "risks": [
+       "is_blacklisted"
+      ]
+     },
+     {
+      "k": "token",
+      "ref": "L4",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "low",
+      "risks": [
+       "is_blacklisted"
+      ]
+     },
+     {
+      "k": "token",
+      "ref": "L5",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "low",
+      "risks": [
+       "is_blacklisted"
+      ]
+     },
+     {
+      "k": "token",
+      "ref": "L6",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "low",
+      "risks": [
+       "is_blacklisted"
+      ]
+     },
+     {
+      "k": "token",
+      "ref": "L7",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "low",
+      "risks": [
+       "is_blacklisted"
+      ]
+     },
+     {
+      "k": "token",
+      "ref": "L8",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "low",
+      "risks": [
+       "is_blacklisted"
+      ]
+     },
+     {
+      "k": "token",
+      "ref": "L9",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "low",
+      "risks": [
+       "is_blacklisted"
+      ]
+     }
+    ],
+    "label_category": "high"
+   },
+   {
+    "id": "L27",
+    "label": "three low-confidence potential mediums on different tokens",
+    "checks": [
+     {
+      "k": "token",
+      "ref": "M0",
+      "o": "potential_risk",
+      "c": "low",
+      "s": "medium",
+      "risks": [
+       "hidden_owner"
+      ]
+     },
+     {
+      "k": "token",
+      "ref": "M1",
+      "o": "potential_risk",
+      "c": "low",
+      "s": "medium",
+      "risks": [
+       "hidden_owner"
+      ]
+     },
+     {
+      "k": "token",
+      "ref": "M2",
+      "o": "potential_risk",
+      "c": "low",
+      "s": "medium",
+      "risks": [
+       "hidden_owner"
+      ]
+     }
+    ],
+    "label_category": "medium"
+   },
+   {
+    "id": "L28",
+    "label": "everything unavailable except one clean token check",
+    "checks": [
+     {
+      "k": "address",
+      "ref": "W1",
+      "unavailable": "provider_error"
+     },
+     {
+      "k": "approval",
+      "ref": "A|S",
+      "unavailable": "rate_limited"
+     },
+     {
+      "k": "token",
+      "ref": "T1",
+      "o": "no_issue_detected",
+      "c": "medium"
+     }
+    ],
+    "label_category": "informational"
+   },
+   {
+    "id": "L29",
+    "label": "Solana wallet, delegate and mint checks clean, address check not applicable",
+    "checks": [
+     {
+      "k": "address",
+      "ref": "W1",
+      "unavailable": "unsupported_capability"
+     },
+     {
+      "k": "delegate",
+      "ref": "A1",
+      "o": "no_issue_detected",
+      "c": "high"
+     },
+     {
+      "k": "mint",
+      "ref": "M1",
+      "o": "no_issue_detected",
+      "c": "high"
+     }
+    ],
+    "label_category": "informational"
+   },
+   {
+    "id": "L30",
+    "label": "approval to a spender with malicious behaviour reported",
+    "checks": [
+     {
+      "k": "approval",
+      "ref": "A|S",
+      "o": "potential_risk",
+      "c": "medium",
+      "s": "high",
+      "risks": [
+       "spender_malicious_behavior"
+      ]
+     }
+    ],
+    "label_category": "high"
+   }
+  ]
+ }
 }
