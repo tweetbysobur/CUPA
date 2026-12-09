@@ -264,3 +264,17 @@ test('guard note: names only the superseded networks, and is absent when all sco
   const unknown = buildReport({ entities: {}, calls: [secCall([net('base', 'v1-provisional', null)])] });
   assert.equal(staleScoreNote(unknown), null);
 });
+
+test('wallet_approvals is read-only, owner scoped and absent without the protection service', async () => {
+  const calls = [];
+  const protection = { approvals: async (auth, id) => { calls.push([auth.userId, id]); return { walletId: id, networks: [] }; } };
+  const ID = '11111111-1111-4111-8111-111111111111';
+  const withIt = createToolRegistry({ prisma: {}, portfolio: {}, security: {}, tokenIntel: {}, safeTrade: {}, protection });
+  const ctx = { userId: 'u1', auth: { userId: 'u1' } };
+  assert.equal((await withIt.execute('wallet_approvals', { walletId: ID }, ctx)).status, 'completed');
+  assert.deepEqual(calls, [['u1', ID]]);
+  assert.equal((await withIt.execute('wallet_approvals', { walletId: ID, userId: 'other' }, ctx)).status, 'rejected');
+  assert.equal((await withIt.execute('wallet_approvals', { walletId: 'nope' }, ctx)).status, 'rejected');
+  const without = createToolRegistry({ prisma: {}, portfolio: {}, security: {}, tokenIntel: {}, safeTrade: {} });
+  assert.equal((await without.execute('wallet_approvals', { walletId: ID }, ctx)).status, 'rejected');
+});

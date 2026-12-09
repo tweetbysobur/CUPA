@@ -423,3 +423,35 @@ No change. The Docker daemon is not running in this session, so the image was no
 
 - Backend unit: 397 of 397. Backend DB: 176 of 176. Frontend: 50 of 50. Lint clean.
 - All 17 migrations apply to an empty Postgres 16 database and a second deploy is a no-op.
+
+## 19. Final completion sprint (9 December 2026, local only)
+
+Starting point: branch `phase5-11-implementation`, HEAD `ad3e849`, working tree clean, 40 commits ahead of `origin/main` (`c96bf44`).
+
+### 19.1 Changes in this sprint
+
+- Investigator: new read-only tool `wallet_approvals` (token approvals and Solana delegates for the user's own wallet, allowances read on-chain). It closes the "suspicious approvals" gap. It reuses the Guardian service and reaches nothing the user cannot already reach.
+- Retention: `.github/workflows/retention.yml`, manual only, dry run by default. It needs the secret `RETENTION_DATABASE_URL` (role `cupa_retention`). Nothing was run.
+
+### 19.2 Production database
+
+Read-only check on 9 December 2026: `/api/health/ready` returned `ready`, database `up`, 1694 ms. The earlier `database: unavailable` has cleared. The cause was never observed. Vercel env var access still returns 403, so the cause cannot be named. `/api/health/worker` still returns 404 because production runs `main`, which lacks that route. Production still has 3 migrations. The branch needs 14 more (see DEPLOYMENT.md, "Production database recovery and release runbook"). The Neon PG 18.7 migration run is not verified.
+
+### 19.3 CoinGecko decision
+
+Already used: token market data by contract (`/coins/{platform}/contract/{address}`), DEX derived price (`/onchain/.../tokens/{address}`), wallet balances, wallet trades and transfers. Holder distribution and pool data come from GoPlus and on-chain reads, which are the authoritative sources. OHLCV and pool discovery are not required by the PRD for security assessment. No new CoinGecko integration was added. Market data never replaces on-chain security checks.
+
+### 19.4 Final production checklist (every step needs your explicit approval unless marked read-only)
+
+A. Database connectivity. Read-only: `/api/health/ready`. If it fails after deploying this branch, read the `causes` field in the warn log line (`authentication_failed`, `unreachable`, `timeout`, `database_missing`, `tls_failed`, `permission_denied`).
+B. Environment variables. API: `API_DATABASE_URL`, `SESSION_SECRET`, `GOOGLE_CLIENT_ID`, `ALCHEMY_API_KEY`, `COINGECKO_API_KEY`, `COINGECKO_BASE_URL`, `NEXT_PUBLIC_PROJECT_ID`. Worker: `WORKER_DATABASE_URL`, the provider keys, the `INVESTIGATOR_*` set, `EMAIL_*`, `TELEGRAM_*`.
+C. Migrations and grants. Apply the 14 outstanding migrations as `cupa_migrate` in the order in DEPLOYMENT.md, then run the grants files (`npm run provision-roles`). Approval required.
+D. Application deployment of this branch to Vercel. Approval required.
+E. Worker deployment from `backend/Dockerfile`. Approval required.
+F. FortyTwo and DeepSeek: section 18.1.
+G. Slither: the worker image needs outbound HTTPS to `binaries.soliditylang.org` and Sourcify. Run `node src/modules/contract-analysis/selftest.js` in the image.
+H. Reown: add the production domain to the allow-list of the CUPA Reown project in the Reown dashboard. Your action.
+I. Email and Telegram: section 18.2.
+J. Real wallet testing: section 18.3.
+K. D-19: T27 calibration owner approval, then `node scripts/scoring-config.js activate v2-provisional` with the approval flags. Approval required.
+L. Final health checks: `/api/health`, `/api/health/ready`, `/api/health/worker` (status ok, `failedJobsLastHour` 0), one investigation, one monitored wallet check.

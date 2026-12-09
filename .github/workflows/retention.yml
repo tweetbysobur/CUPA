@@ -1,0 +1,48 @@
+name: Retention pruning
+
+# Manual only. Dry run by default: it counts and deletes nothing.
+# Needs the production environment secret RETENTION_DATABASE_URL (the cupa_retention role).
+# Periods come from the RETENTION_*_DAYS variables. Balance snapshots default to 90 days (D-10).
+# Run it with apply set to APPLY only after reading a dry run.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Dry run counts only. APPLY deletes.
+        required: true
+        type: choice
+        default: dry-run
+        options:
+          - dry-run
+          - APPLY
+
+permissions:
+  contents: read
+
+jobs:
+  retention:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npx prisma generate
+      - name: Run retention
+        env:
+          RETENTION_DATABASE_URL: ${{ secrets.RETENTION_DATABASE_URL }}
+          RETENTION_JOB_DAYS: ${{ vars.RETENTION_JOB_DAYS }}
+          RETENTION_RATE_LIMIT_DAYS: ${{ vars.RETENTION_RATE_LIMIT_DAYS }}
+          RETENTION_SESSION_DAYS: ${{ vars.RETENTION_SESSION_DAYS }}
+          RETENTION_AUTH_TOKEN_DAYS: ${{ vars.RETENTION_AUTH_TOKEN_DAYS }}
+          RETENTION_NOTIFICATION_DAYS: ${{ vars.RETENTION_NOTIFICATION_DAYS }}
+        run: |
+          if [ "${{ inputs.mode }}" = "APPLY" ]; then node scripts/retention.js --apply; else node scripts/retention.js; fi

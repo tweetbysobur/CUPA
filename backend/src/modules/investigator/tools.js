@@ -18,7 +18,7 @@ function check(schema, input) {
   }
 }
 
-export function createToolRegistry({ prisma, portfolio, security, tokenIntel, safeTrade, txLookup }) {
+export function createToolRegistry({ prisma, portfolio, security, tokenIntel, safeTrade, txLookup, protection }) {
   const tools = [
     {
       name: 'list_my_wallets',
@@ -46,6 +46,12 @@ export function createToolRegistry({ prisma, portfolio, security, tokenIntel, sa
       schema: { type: 'object', properties: { walletId: { type: 'string', uuid: true } }, required: ['walletId'] },
       run: ({ auth }, i) => portfolio.portfolio(auth, { walletId: i.walletId }),
     },
+    ...(protection ? [{
+      name: 'wallet_approvals',
+      description: 'Token approvals and Solana delegates for one of the user\'s wallets, each allowance read on-chain now. Read-only. Reports unavailable reads as such.',
+      schema: { type: 'object', properties: { walletId: { type: 'string', uuid: true } }, required: ['walletId'] },
+      run: ({ auth }, i) => protection.approvals(auth, i.walletId),
+    }] : []),
     {
       name: 'token_lookup',
       description: 'Security evidence for a token or contract on one network: provider data plus an on-chain read.',
