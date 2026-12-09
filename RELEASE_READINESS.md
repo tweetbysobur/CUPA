@@ -316,3 +316,14 @@ Limitations:
 - Not cryptographic immutability. The table owner can disable the trigger.
 - Security settings coverage is the assessment request only, because no other security setting exists.
 - The production migration and grants are not applied.
+
+## 19. Monitoring event retention (9 December 2026, local)
+
+What was built: retention class `monitoring_event` (default 90 days, `RETENTION_MONITORING_EVENT_DAYS`, minimum 90) in the existing retention job. Migration `20261209000006_monitoring_event_retention` adds a trigger that refuses any `cupa_retention` delete of an event younger than 90 days. `grants_monitoring_retention.sql` gives that role SELECT and DELETE on `monitoring_event` only. The cleanup skips events of a wallet network that has a `monitoring.check` job pending or running. Runs are not pruned. No finding, evidence or protective action row references a monitoring event, so required protective action evidence is untouched.
+
+Evidence (DB, real cupa_retention and cupa_api roles, 6 new tests): default and minimum, dry run counts then apply deletes only events older than 90 days in batches, an app period of one day is raised to 90, the database trigger refuses a direct young delete, events kept while a check is pending or running and released once it succeeds, the role cannot update events or delete runs, findings, evidence or protective actions, and other classes leave events alone.
+
+Limitations:
+- The 90 days run from when CUPA recorded the event, not from the on-chain time.
+- A check reads back at most 30 days, so a pruned event is never read again and cannot be recorded twice.
+- The production migration and grant are not applied.

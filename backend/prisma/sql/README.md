@@ -18,6 +18,7 @@ These scripts are run by an operator, not by the application. They are not Prism
 | 12 | `grants_contract_analysis.sql` | `cupa_migrate` (table owner) | After the contract_analysis migration |
 | 13 | `grants_balance_snapshots.sql` | `cupa_migrate` (table owner) | After the balance_snapshots migration. Run before `grants_retention.sql` |
 | 14 | `grants_audit_log.sql` | `cupa_migrate` (table owner) | After the audit_log migration. `cupa_api` and `cupa_worker` get SELECT and INSERT only. `cupa_retention` gets SELECT and DELETE. Nobody gets UPDATE or TRUNCATE |
+| 14a | `grants_monitoring_retention.sql` | `cupa_migrate` (table owner) | After the monitoring_event_retention migration. `cupa_retention` gets SELECT and DELETE on `monitoring_event`. A trigger refuses deletes of events younger than 90 days |
 | 15 | `grants_retention.sql` | `cupa_migrate` (table owner) | After the external_notifications migration and its grants. Gives `cupa_retention` SELECT and DELETE on operational tables only |
 
 Set passwords outside these scripts, for example with `\password cupa_api` in `psql`. Never commit passwords.

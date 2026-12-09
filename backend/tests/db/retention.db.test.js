@@ -31,9 +31,9 @@ after(async () => Promise.all([owner?.$disconnect(), ret?.$disconnect()]));
 const retention = () => createRetention({ prisma: ret, now: () => NOW, batchSize: 2 });
 
 test('policy: unset means keep, bad values are refused', () => {
-  assert.deepEqual(policyFromEnv({}), { balance_snapshot: 90, audit_log: 365 });
-  assert.deepEqual(policyFromEnv({ RETENTION_JOB_DAYS: '30' }), { balance_snapshot: 90, audit_log: 365, job: 30 });
-  assert.deepEqual(policyFromEnv({ RETENTION_BALANCE_SNAPSHOT_DAYS: '30' }), { balance_snapshot: 30, audit_log: 365 });
+  assert.deepEqual(policyFromEnv({}), { balance_snapshot: 90, audit_log: 365, monitoring_event: 90 });
+  assert.deepEqual(policyFromEnv({ RETENTION_JOB_DAYS: '30' }), { balance_snapshot: 90, audit_log: 365, monitoring_event: 90, job: 30 });
+  assert.deepEqual(policyFromEnv({ RETENTION_BALANCE_SNAPSHOT_DAYS: '30' }), { balance_snapshot: 30, audit_log: 365, monitoring_event: 90 });
   assert.throws(() => policyFromEnv({ RETENTION_JOB_DAYS: '0' }), /RETENTION_JOB_DAYS/);
   assert.throws(() => policyFromEnv({ RETENTION_JOB_DAYS: 'abc' }), /RETENTION_JOB_DAYS/);
   assert.throws(() => policyFromEnv({ RETENTION_JOB_DAYS: '99999' }), /RETENTION_JOB_DAYS/);
@@ -90,8 +90,8 @@ test('investigations: old finished ones go with their tool calls, parents wait f
   assert.equal(await owner.investigationToolCall.count(), 0);
 });
 
-test('the retention role cannot touch findings, assessments, wallets, monitoring or protective actions, and cannot insert or update anything', { skip }, async () => {
-  for (const t of ['security_finding', 'security_check', 'risk_assessment', 'evidence', 'wallet', 'wallet_network', 'monitoring_event', 'protective_action', 'protective_action_event', 'approval', 'app_user']) {
+test('the retention role cannot touch findings, assessments, wallets or protective actions, and cannot insert or update anything', { skip }, async () => {
+  for (const t of ['security_finding', 'security_check', 'risk_assessment', 'evidence', 'wallet', 'wallet_network', 'protective_action', 'protective_action_event', 'approval', 'app_user']) {
     await assert.rejects(() => ret.$executeRawUnsafe(`DELETE FROM ${t}`), /permission denied/, `${t} delete`);
   }
   await assert.rejects(() => ret.$executeRawUnsafe(`INSERT INTO rate_limit_bucket (key, window_start) VALUES ('x', now())`), /permission denied/);

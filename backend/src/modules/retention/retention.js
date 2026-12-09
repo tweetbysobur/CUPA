@@ -1,8 +1,8 @@
 // Retention and pruning (capability 24, D-10 pending).
 // D-10 decided the balance snapshot period (90 days). It sets no other period, so no other class
 // has a default. A class is pruned only when it has a period. It runs as the dedicated cupa_retention role, never as the API or worker.
-// It prunes operational and expired records only. Findings, evidence, assessments, monitoring
-// events, protective actions and their events are never touched here: they wait for D-10.
+// It prunes operational and expired records, balance snapshots, audit events and monitoring events. Findings, evidence,
+// assessments, protective actions and their events are never touched here: they wait for D-10.
 // Default is a dry run that only counts. Deleting needs apply: true.
 
 const DAY = 86400000;
@@ -46,6 +46,13 @@ export const CLASSES = {
     table: 'audit_log',
     where: '"occurred_at" < $1',
   },
+  monitoring_event: {
+    describe: 'Monitoring events older than the period, except for a wallet network with a check queued or running',
+    table: 'monitoring_event',
+    // Events are observations, not findings. Nothing references them. The window a check reads back is 30 days,
+    // far inside the 90 day minimum, so a pruned event is never read again. An active check keeps its events anyway.
+    where: `"created_at" < $1 AND NOT EXISTS (SELECT 1 FROM job j WHERE j.job_type = 'monitoring.check' AND j.status IN ('pending', 'running') AND j.payload->>'walletNetworkId' = monitoring_event.wallet_network_id::text)`,
+  },
   contract_analysis: {
     describe: 'Contract analysis results older than the period',
     table: 'contract_analysis',
@@ -76,15 +83,16 @@ export const POLICY_ENV = {
   balance_snapshot: 'RETENTION_BALANCE_SNAPSHOT_DAYS',
   investigation: 'RETENTION_INVESTIGATION_DAYS',
   audit_log: 'RETENTION_AUDIT_LOG_DAYS',
+  monitoring_event: 'RETENTION_MONITORING_EVENT_DAYS',
 };
 
 // D-10 decided one period: detailed balance snapshots are kept for 90 days. That is the default for that
 // class. The environment can change it. Every other class has no default.
-export const DEFAULT_DAYS = Object.freeze({ balance_snapshot: 90, audit_log: 365 });
+export const DEFAULT_DAYS = Object.freeze({ balance_snapshot: 90, audit_log: 365, monitoring_event: 90 });
 
-// A class cannot be shortened below its minimum. The audit log's minimum is also enforced by the database
-// trigger audit_log_guard, so a wrong value here cannot delete a record early.
-export const MIN_DAYS = Object.freeze({ audit_log: 365 });
+// A class cannot be shortened below its minimum. The audit log and monitoring event minimums are also enforced by database
+// triggers (audit_log_guard, monitoring_event_retention_guard), so a wrong value here cannot delete a record early.
+export const MIN_DAYS = Object.freeze({ audit_log: 365, monitoring_event: 90 });
 
 // Reads days from the environment. Unset means keep forever, except where D-10 set a default. Anything else must be a whole number of 1 to 3650.
 export function policyFromEnv(env = process.env) {

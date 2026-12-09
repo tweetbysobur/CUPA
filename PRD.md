@@ -849,7 +849,7 @@ None of these may become an implementation assumption until resolved and recorde
 | D-6 | Which security checks are implemented internally and which use external providers? |
 | D-7 | Which email provider is used? |
 | D-8 | Is Telegram included in the initial release? |
-| D-10 | What data retention and deletion policies apply? Decided for balance snapshots: daily snapshots kept 90 days, then pruned by `scripts/retention.js` as `cupa_retention` (override `RETENTION_BALANCE_SNAPSHOT_DAYS`). Partial snapshots (top 500 holdings) are approved and follow the same 90 days. Account audit history is kept one year (365 days), enforced by a database trigger that only `cupa_retention` can pass, and only for older rows. Other data classes stay open. |
+| D-10 | What data retention and deletion policies apply? Decided for balance snapshots: daily snapshots kept 90 days, then pruned by `scripts/retention.js` as `cupa_retention` (override `RETENTION_BALANCE_SNAPSHOT_DAYS`). Partial snapshots (top 500 holdings) are approved and follow the same 90 days. Account audit history is kept one year (365 days), enforced by a database trigger that only `cupa_retention` can pass, and only for older rows. Monitoring events are kept 90 days (approved), enforced by a database trigger. Other data classes stay open. |
 | D-11 | Which transaction simulation provider is used? |
 | D-12 | Which capabilities are release blockers? |
 
