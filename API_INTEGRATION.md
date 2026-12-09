@@ -93,7 +93,7 @@ Status values: **Proposed** (named in the PRD, not evaluated), **Under evaluatio
 | F1 | Notifications | In-app notifications | Delivering incidents and alerts inside CUPA | Threat Centre and Notifications | Internal service, part of the initial release scope (PRD 14). No external provider. | D-23 |
 | F2 | Notifications | Email provider | Email alerts | Threat Centre and Notifications | Proposed. Not named. | D-7 |
 | F3 | Notifications | Telegram Bot API | Telegram alerts | Threat Centre and Notifications | Proposed. Inclusion is open. | D-8 |
-| G1 | AI model | Model provider | Powers the AI Security Investigator | AI Security Investigator | Deferred, outside the initial release (D-4, 8 December 2026). | D-4, D-5 |
+| G1 | AI model | Model provider | Powers the AI Security Investigator | AI Security Investigator | In scope (D-4 reversed, 9 December 2026). Disabled until you supply a provider, model and key. | D-4, D-5 |
 
 No other static-analysis or contract-security tool is proposed. One is added only through D-6 and the evaluation in PRD 9.3.
 
@@ -720,7 +720,7 @@ This register lists what this document depends on. It does not replace the PRD d
 | D-1 | Wallet providers | Resolved (8 December 2026): Solana wallets through the Wallet Standard, Phantom, Solflare and Backpack unverified. EVM: injected wallets, WalletConnect waits for a project ID. | PRD 18 | Supported EVM and Solana wallets | WalletConnect scope |
 | D-2 | RPC and indexing providers | Resolved (8 December 2026): Alchemy for EVM and Solana RPC, CoinGecko for indexed wallet data, polling for monitoring. | PRD 18 | Provider per network, monitoring method | All blockchain adapters |
 | D-3 | CoinGecko coverage | Resolved for wallet data (7 December 2026). Approved: native and token balances, USD valuation, balance timestamps, token transfers, DEX trades on all six networks. Deferred: PnL, native transfers. Market data endpoints not evaluated. | PRD 18, A-2 | Endpoints and chains in the Analyst plan | CoinGecko adapter, valuation coverage |
-| D-4, D-5 | Model provider and capabilities | Resolved (8 December 2026): Phase 7 deferred, outside the initial release. | PRD 18 | Provider, model, tool calling | Investigator integration |
+| D-4, D-5 | Model provider and capabilities | Reversed (9 December 2026): Phase 7 in scope. Provider, model and key are your configuration. | PRD 18 | Provider, model, tool calling | Investigator integration |
 | D-6 | Internal vs external checks | Open | PRD 18 | Which checks use GoPlus, Slither or internal rules | Security adapters, Slither hosting |
 | D-7 | Email provider | Open. Google-only sign-in accepted for release (8 December 2026). | PRD 18 | Provider choice | Email adapter not built before resolution |
 | D-8 | Telegram | Resolved (8 December 2026): not in this release. | PRD 18 | Inclusion | Telegram adapter not built before resolution |

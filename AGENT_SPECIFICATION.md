@@ -631,7 +631,7 @@ When model output conflicts with application rules, the backend is authoritative
 
 ## 16. Model Provider Independence
 
-The Investigator runs behind a provider-independent integration boundary. The model provider is configurable without changing CUPA's core security logic. The initial provider and model are open (D-4).
+The Investigator runs behind a provider-independent integration boundary. The model provider is configurable without changing CUPA's core security logic. The initial provider and model are your configuration (D-4, reversed 9 December 2026: the Investigator is in scope). It stays disabled until configured.
 
 Provider-specific functionality stays isolated from:
 

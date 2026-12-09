@@ -124,7 +124,7 @@ Classes: A required before release, B before branding and UI/UX, C later release
 |---|---|---|---|---|---|---|
 | Portfolio Intelligence (7.2) | FR-005 Must, FR-019 Should | Built 9 December. Combined and per-wallet valued holdings, by network and wallet, concentration (largest asset, top three, largest network, Herfindahl, insights), unpriced and unavailable shown, links to token lookup. Browser 40 of 40 with real providers | Balance changes (needs stored snapshots, a migration and a worker job). Allocation is per asset, not per asset class | Yes, read-only, 60 calls an hour per user | Done for the above. Balance changes open | A built, one item E (balance changes) |
 | Token and Contract Intelligence (7.3) | FR-006 Must | Built 9 December. Lookup by network and address on all six networks. GoPlus flags, holders, pools and contract powers. On-chain: deployed code, EIP-1167, EIP-1967 and OpenZeppelin slot proxies, EIP-7702 accounts, decimals and supply (EVM), mint and freeze authorities and Token-2022 extensions (Solana). Every row names its source | Market price and market cap of a token that is not held. CUPA's own code analysis (Slither, D-6). Verified source is a GoPlus signal only | Yes, read-only, 60 calls an hour per user | Done for the above. Price and code analysis open | A built, two items D and C |
-| AI Security Investigator (7.7) | FR-012 Must | Nothing | Everything | Not without D-4, D-5 | Not applicable this release | C (D-4) |
+| AI Security Investigator (7.7) | FR-012 Must | Nothing | Everything | Needs model configuration | In scope since 9 December | C (model access) |
 | Email notifications | FR-015 Should | Email interface with unavailable provider | Provider, templates, preferences | Yes once a provider is set | Delivery test to a test inbox | D (no provider, D-7) |
 | Telegram notifications | FR-015 Should | Nothing | Bot, linking, delivery | Yes, later | Linking and delivery tests | C (D-8) |
 | Transaction simulation | FR-018 Must, allows unavailable | Always reported unavailable | Provider | Yes, current honest state | Provider integration tests | D (D-11) |
@@ -135,7 +135,7 @@ Classes: A required before release, B before branding and UI/UX, C later release
 Notes:
 
 - Portfolio and Token and Contract Intelligence were built on 9 December after you approved them (FR-005 and FR-006 stay Must). Two PRD items inside them are not met: balance changes (7.2) and market price and market cap for a token that is not held (7.3). They need your decision before release, see below.
-- The AI Investigator conflicts with FR-012 Must. The PRD now records FR-012 as out of the initial release under D-4.
+- The AI Investigator is in scope again (D-4 reversed, 9 December). FR-012 is a release requirement.
 
 ## 7. Completion gate
 

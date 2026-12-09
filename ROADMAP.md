@@ -21,7 +21,7 @@ Code existing is never enough for Verified.
 | 4 | Continuous Monitoring | Verified | Polling worker, checkpoints, append-only events, honest statuses. Solana token account delegates monitored (S2). Off by default. | Push or webhook monitoring (D-18, D-22). Production worker hosting not confirmed. |
 | 5 | Threat Detection | Verified | Deterministic checks: address reputation, approval spender risk, held token security (EVM). Solana: token account delegates and mint authorities as confirmed findings (S1). | Solana address reputation (no provider). Contract analysis (Slither). |
 | 6 | Risk Assessment | Verified | Deterministic scoring `v1-provisional`, no assessment when nothing completed, unavailable checks shown. | Scoring thresholds are provisional (D-23). |
-| 7 | AI Security Investigator | Deferred | Nothing. No model is called anywhere. | Everything. Deferred by D-4 (confirmed 8 December). |
+| 7 | AI Security Investigator | In scope, in progress (D-4 reversed 9 December) | See section 5, capability 6. | Everything until built. Model access needs your configuration. |
 | 8 | Autonomous Response Engine (Approval Guardian, Wallet Guardian, Safe Trade) | Partial, not live-verified for sent transactions | User-approved protective actions only, never autonomous. EVM `approve(spender, 0)`: built, browser-tested with a test key signing the ownership message, verifier tested with recorded receipts, not sent on-chain. Solana SPL Revoke (S3): built, verification and UI tested, live transaction not sent. Safe Trade: EVM calldata and Solana legacy and v0 transactions decoded (S4), with on-chain lookup table resolution. | Simulation. Solana Revoke sent from a real wallet. Any automatic response (out of scope by the security model). |
 | 9 | Threat Centre | Verified | Open and resolved findings across wallets, worst first, with target type (fixed 8 December). | None for this release. |
 | 10 | Notifications | Partial | In-app notifications on finding open, escalate and resolve, with preferences. | Email (D-7) and Telegram (D-8). |
@@ -48,7 +48,7 @@ Recorded in PRD.md section 18 (version 1.3) on 8 December 2026.
 | D-1 (Solana) | Approved: any Wallet Standard wallet with `solana:mainnet`, `solana:signMessage`, `solana:signAndSendTransaction`. | Phantom, Solflare and Backpack stay unverified until each is tested with its real extension. | Built, tested with a Wallet Standard test wallet only |
 | D-2 | Approved: Alchemy for EVM and Solana RPC, CoinGecko for indexed wallet data, polling for monitoring. | Polling delay, no push monitoring. | Built, verified live |
 | D-16 | Approved: SPL Token and Token-2022 delegate revocation only. | No issuer authority or permanent delegate changes. These stay findings with no action. | Built, not sent on-chain |
-| D-4 | Confirmed: AI Security Investigator deferred, outside this release. FR-012 out. | None in this release. | Not built |
+| D-4 | Reversed 9 December: AI Security Investigator in scope. FR-012 in the initial release. | Model provider is user-supplied configuration. | In progress |
 | D-7 | Accepted: Google-only sign-in for release. | Password accounts cannot verify email in production. Must be disclosed upfront on sign-up. | Google live. Disclosure shown only after sign-up today. |
 
 Approved 9 December: build Portfolio Intelligence and Token and Contract Intelligence before release. FR-005 and FR-006 stay Must. Still open: D-6, D-10, D-11, D-23, and whether to store balance snapshots (RELEASE_READINESS.md section 6).
@@ -75,6 +75,45 @@ Not verified:
 - A Solana Revoke or an EVM revocation signed and sent from a real wallet, then verified on-chain. Needs a funded disposable wallet. You chose to skip the Solana one.
 - Phantom, Solflare and Backpack themselves.
 - The production worker daemon.
+
+## 4a. Direction (9 December 2026)
+
+Every agreed capability is completed before branding, visual design system and UI/UX work starts. Phase 7 is no longer deferred. No push, merge, deploy, production database change or real transaction without your approval.
+
+## 5. Completion matrix (26 capabilities)
+
+Status keys: Done (verified locally with evidence), Partial, Gap (not built), Blocked (needs your configuration).
+
+| # | Capability | Status | Exists | Genuine gap |
+|---|---|---|---|---|
+| 1 | Wallet Intelligence | Done | Watch-only wallets on 5 EVM networks and Solana, balances, transfers, trades | Balance history and changes (needs snapshots) |
+| 2 | Portfolio Intelligence | Done | Combined and per-wallet holdings, concentration | Balance changes |
+| 3 | Token and Contract Intelligence | Done | GoPlus plus on-chain read, EVM and Solana | Market price and cap for non-held tokens |
+| 4 | Threat Detection | Partial | Address reputation, approvals, held tokens, Solana delegates and mint authorities | Solana address reputation, Slither |
+| 5 | Risk Assessment | Partial | Scoring v1-provisional | Thresholds provisional (D-23), configuration surface |
+| 6 | AI Security Investigator | Gap | Nothing | Everything. Model access Blocked on your configuration |
+| 7 | Approval Guardian | Partial | EVM approvals revoke flow | Live send not verified |
+| 8 | Wallet Guardian | Partial | Combined guardian view and Solana delegates | Live send not verified |
+| 9 | Safe Trade Engine | Partial | EVM and Solana decoding | Simulation |
+| 10 | Autonomous Response Engine | Partial | User-approved protective actions with lifecycle | Live lifecycle evidence |
+| 11 | EVM and Solana protective actions | Partial | approve(0) and SPL Revoke | Live broadcast and confirmation evidence |
+| 12 | Transaction simulation | Gap | Reported unavailable | Provider adapter (Alchemy simulation) |
+| 13 | WalletConnect | Blocked | Injected EVM wallet and Wallet Standard | Project ID from you |
+| 14 | Slither contract analysis | Gap | Nothing | Runtime in the worker image, source retrieval |
+| 15 | Solana address reputation | Blocked | Nothing | No reliable provider chosen. Research in EXTERNAL_DEPENDENCIES.md |
+| 16 | Continuous Monitoring | Partial | Polling worker, off by default | Production worker unconfirmed |
+| 17 | Threat Centre | Done | Open and resolved findings | None |
+| 18 | In-app Notifications | Done | Events and preferences | None |
+| 19 | Email Notifications | Blocked | Nothing | Provider and credentials from you |
+| 20 | Telegram Notifications | Blocked | Nothing | Bot token from you |
+| 21 | User Access and Authentication | Partial | Password, Google, sessions | Email verification needs an email provider |
+| 22 | Provider Integrations | Partial | CoinGecko, Alchemy, GoPlus | Retry values (V-7) |
+| 23 | Risk scoring and configuration | Partial | Versioned scoring tables | Review of thresholds |
+| 24 | Retention and pruning | Gap | Role exists, no grants, no job | Rules (D-10), job, grants |
+| 25 | Production worker reliability | Partial | Queue, backoff, dedup | Heartbeat, health, runtime evidence |
+| 26 | Security controls and audit history | Partial | CSRF, rate limits, append-only events | Account audit history |
+
+Exact configuration needed from you: EXTERNAL_DEPENDENCIES.md.
 
 ## 4. Release checklist
 
