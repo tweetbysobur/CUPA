@@ -338,9 +338,9 @@ Simulation never sends a transaction to a live network. Safe Trade remains analy
 | Data received | Connected address, chain, and the transaction hash if the user signs and the wallet submits. |
 | Validation | Connected address and chain match the wallet record. Returned hash is checked on-chain before any status update. |
 | Authority | The user's wallet signs and submits. CUPA never signs, submits or holds keys. CUPA never requests seed phrases or private keys. |
-| Authentication | Project identifier and whether it must be treated as a secret: requires verification (V-6). It is never a CUPA provider credential and grants no signing authority. |
+| Authentication | The Reown project ID (NEXT_PUBLIC_PROJECT_ID) is public browser configuration. It identifies the app to the relay, is limited by the dashboard domain allow-list, and grants no signing authority. It is never a CUPA provider credential. |
 | Errors | User rejection, session expiry, chain mismatch, wallet unsupported. A rejection is recorded as the owner's decision. It is never retried automatically. |
-| Networks | Not verified (D-1). |
+| Networks | Ethereum, Base, Arbitrum, Polygon and BNB Smart Chain. The wallet's approved chains are read from the session. A wallet that approves none of them is refused before anything is signed. Only EOA wallets work: the server recovers the signer with ecrecover, so smart-contract wallets (EIP-1271) fail closed. |
 
 Watch-only addresses never use this integration. They cannot start protective actions.
 
@@ -757,7 +757,7 @@ This register lists what this document depends on. It does not replace the PRD d
 
 | ID | Subject | Status | Reference | What must be confirmed | Implementation impact |
 |---|---|---|---|---|---|
-| D-1 | Wallet providers | Resolved (8 December 2026): Solana wallets through the Wallet Standard, Phantom, Solflare and Backpack unverified. EVM: injected wallets, WalletConnect waits for a project ID. | PRD 18 | Supported EVM and Solana wallets | WalletConnect scope |
+| D-1 | Wallet providers | Resolved (8 December 2026): Solana wallets through the Wallet Standard, Phantom, Solflare and Backpack unverified. EVM: injected wallets and WalletConnect through Reown AppKit (9 December 2026). | PRD 18 | Supported EVM and Solana wallets | WalletConnect scope |
 | D-2 | RPC and indexing providers | Resolved (8 December 2026): Alchemy for EVM and Solana RPC, CoinGecko for indexed wallet data, polling for monitoring. | PRD 18 | Provider per network, monitoring method | All blockchain adapters |
 | D-3 | CoinGecko coverage | Resolved for wallet data (7 December 2026). Approved: native and token balances, USD valuation, balance timestamps, token transfers, DEX trades on all six networks. Deferred: PnL, native transfers. Market data endpoints not evaluated. | PRD 18, A-2 | Endpoints and chains in the Analyst plan | CoinGecko adapter, valuation coverage |
 | D-4, D-5 | Model provider and capabilities | Reversed (9 December 2026): Phase 7 in scope. Provider, model and key are your configuration. | PRD 18 | Provider, model, tool calling | Investigator integration |
@@ -778,7 +778,7 @@ This register lists what this document depends on. It does not replace the PRD d
 | V-3 | GoPlus contract | Verified 7 December 2026 for token, address and approval endpoints (5.5). Rate limits undocumented. | 5.5, D-6 | Rate limits under load | Signal mapping |
 | V-4 | Slither execution | Requires verification | 5.6, D-6 | Source retrieval, compiler support, isolation | Worker job design |
 | V-5 | Simulation contract | Requires verification | 5.7, D-11, D-24 | Request, response, networks, limits | Adapter contract |
-| V-6 | WalletConnect configuration | Requires verification | 5.8, D-1 | Project identifier handling, supported chains | Frontend integration |
+| V-6 | WalletConnect configuration | Project ID handled as public config. Dashboard allow-list and a real mobile wallet still to verify | 5.8, D-1 | Project identifier handling, supported chains | Frontend integration |
 | V-7 | Retry, timeout and budget values | Requires decision | 8.1, 10 | Values per provider | Adapter configuration |
 
 V-1 to V-7 are verification items for this document only. They are not product decisions.

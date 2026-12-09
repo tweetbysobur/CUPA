@@ -10,7 +10,8 @@ import { Panel } from "@/components/ui/panel";
 import { Status } from "@/components/ui/status";
 import { VerifyEmailNotice } from "@/components/wallets/verify-email-notice";
 import { apiGet, apiRequest } from "@/lib/api";
-import { ensureChain, isUserRejection, provider, sendTransaction } from "@/lib/evm-wallet";
+import { currentWalletConnect } from "@/lib/appkit";
+import { connectedAccounts, ensureChain, isUserRejection, provider, sendTransaction, setWalletConnectProvider } from "@/lib/evm-wallet";
 import * as sol from "@/lib/solana-wallet";
 import { actionStatus, allowanceText, APPROVAL_STATE, newIdempotencyKey, TERMINAL, unitsText } from "@/lib/guardian";
 import { formatDateTime, reasonText, shortAddress, walletFailure } from "@/lib/wallets";
@@ -27,7 +28,7 @@ function Row({ label, children }) {
 }
 
 // Step 5 to 9 for one approval: preview, explicit confirmation, the user's wallet, verification.
-function RevokeFlow({ approval, walletAddress, onDone }) {
+function RevokeFlow({ approval, walletAddress, connector, onDone }) {
   const session = useSession();
   const key = useRef(newIdempotencyKey());
   const [action, setAction] = useState(null);
@@ -111,7 +112,19 @@ function RevokeFlow({ approval, walletAddress, onDone }) {
   async function openInWallet() {
     setMessage(null);
     if (approval.kind === "delegate") return openInSolanaWallet();
+    // Use the route that proved ownership. A WalletConnect session is restored by AppKit. If it has ended, the user reconnects.
+    if (connector === "walletconnect") {
+      const wc = await currentWalletConnect().catch(() => null);
+      if (!wc) return setMessage({ tone: "danger", text: "Your WalletConnect session has ended. Reconnect this wallet in Wallet Intelligence, then try again. Nothing was sent." });
+      setWalletConnectProvider(wc.provider);
+    } else {
+      setWalletConnectProvider(null);
+    }
     if (!provider()) return setMessage({ tone: "danger", text: "No browser wallet was found. Open CUPA in a browser with your wallet extension." });
+    // The wallet that will send must be the wallet that proved ownership.
+    if (!(await connectedAccounts().catch(() => [])).includes(String(walletAddress).toLowerCase())) {
+      return setMessage({ tone: "danger", text: `Your wallet is not on ${walletAddress}. Switch to that account in your wallet and try again. Nothing was sent.` });
+    }
     setBusy("Opening in your wallet");
     const p = await post(`/v1/actions/${action.id}/present`);
     if (p.kind !== "ok") {
@@ -220,7 +233,7 @@ function RevokeFlow({ approval, walletAddress, onDone }) {
   );
 }
 
-function ApprovalItem({ a, connected, walletAddress, onDone }) {
+function ApprovalItem({ a, connected, walletAddress, connector, onDone }) {
   const [open, setOpen] = useState(false);
   const s = APPROVAL_STATE[a.state];
   return (
@@ -262,7 +275,7 @@ function ApprovalItem({ a, connected, walletAddress, onDone }) {
           <Button onClick={() => setOpen(true)}>{a.openAction ? "Continue" : "Revoke"}</Button>
         )}
       </div>
-      {open && <RevokeFlow approval={a} walletAddress={walletAddress} onDone={onDone} />}
+      {open && <RevokeFlow approval={a} walletAddress={walletAddress} connector={connector} onDone={onDone} />}
     </li>
   );
 }
@@ -361,7 +374,7 @@ export function ApprovalGuardian() {
           ) : (
             <ul className="divide-y divide-border">
               {n.items.map((a) => (
-                <ApprovalItem key={a.id} a={a} connected={d.connected} walletAddress={current?.address} onDone={load} />
+                <ApprovalItem key={a.id} a={a} connected={d.connected} walletAddress={current?.address} connector={current?.connection?.connector} onDone={load} />
               ))}
             </ul>
           )}

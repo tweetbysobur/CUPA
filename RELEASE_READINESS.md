@@ -129,7 +129,7 @@ Classes: A required before release, B before branding and UI/UX, C later release
 | Telegram notifications | FR-015 Should | Nothing | Bot, linking, delivery | Yes, later | Linking and delivery tests | C (D-8) |
 | Transaction simulation | FR-018 Must, allows unavailable | Always reported unavailable | Provider | Yes, current honest state | Provider integration tests | D (D-11) |
 | Slither | Section 9 | Image with pinned Slither, run limits, selftest (section 17) | Deploy of the new image | Built locally, not deployed | Analysis of known contracts | C (D-6) |
-| WalletConnect | FR-001 via D-1 | Injected wallets only, UI says WalletConnect is not available | Project ID, connector | Yes once ID exists | Connect and sign with a mobile wallet | D (no project ID) |
+| WalletConnect | FR-001 via D-1 | Reown AppKit for EVM, injected wallet kept. Hidden when no project ID is set | NEXT_PUBLIC_PROJECT_ID in the host, Reown dashboard domain allow-list | Yes | Connect and sign with a real mobile wallet | C (built and browser-tested with a disposable key, not deployed) |
 | Solana address reputation | 7.3, 7.6 | Reported unavailable | Provider | Yes, current honest state | Provider tests | D (no provider) |
 
 Notes:
