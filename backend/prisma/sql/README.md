@@ -17,7 +17,8 @@ These scripts are run by an operator, not by the application. They are not Prism
 | 11 | `grants_external_notifications.sql` | `cupa_migrate` (table owner) | After the external_notifications migration. Run before `grants_retention.sql` |
 | 12 | `grants_contract_analysis.sql` | `cupa_migrate` (table owner) | After the contract_analysis migration |
 | 13 | `grants_balance_snapshots.sql` | `cupa_migrate` (table owner) | After the balance_snapshots migration. Run before `grants_retention.sql` |
-| 14 | `grants_retention.sql` | `cupa_migrate` (table owner) | After the external_notifications migration and its grants. Gives `cupa_retention` SELECT and DELETE on operational tables only |
+| 14 | `grants_audit_log.sql` | `cupa_migrate` (table owner) | After the audit_log migration. `cupa_api` and `cupa_worker` get SELECT and INSERT only. `cupa_retention` gets SELECT and DELETE. Nobody gets UPDATE or TRUNCATE |
+| 15 | `grants_retention.sql` | `cupa_migrate` (table owner) | After the external_notifications migration and its grants. Gives `cupa_retention` SELECT and DELETE on operational tables only |
 
 Set passwords outside these scripts, for example with `\password cupa_api` in `psql`. Never commit passwords.
 
@@ -25,4 +26,4 @@ Covered: the section 20.3 rows for `job`, the wallet tables (`app_user`, `networ
 
 `roles.sql` now also runs `GRANT cupa_event_writer TO cupa_migrate`. The protective_actions migration needs that membership to hand the two event-writing functions (and their helper) to `cupa_event_writer`. The migration grants `cupa_event_writer` CREATE on the schema only for the three ownership statements and revokes it straight after. On an environment where `roles.sql` already ran, run that one GRANT as the administrator before `prisma migrate deploy`. Running `roles.sql` again does the same, because existing roles are kept.
 
-Not covered yet: every grant in the section 20.3 matrix for tables that do not exist (incidents, investigations, transaction analysis, audit log), and the `cupa_retention` grants (D-10). The ownership-transfer sequence passed locally on PostgreSQL 16 and earlier on Neon (V-11). It must still be re-verified on PostgreSQL 15 (V-3) and on the production Neon branch.
+Not covered yet: every grant in the section 20.3 matrix for tables that do not exist (incidents, investigations, transaction analysis), and the `cupa_retention` grants (D-10). The ownership-transfer sequence passed locally on PostgreSQL 16 and earlier on Neon (V-11). It must still be re-verified on PostgreSQL 15 (V-3) and on the production Neon branch.

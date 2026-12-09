@@ -13,12 +13,12 @@ import { createContractAnalysisService } from '../contract-analysis/contract-ana
 import { apiQueue } from '../security/security.routes.js';
 
 // /api/v1/wallets. Every route requires a signed-in user with a verified email (D-17).
-const serviceFor = ({ prisma, walletService, providerAdapters = [] }) =>
-  walletService ?? createWalletService({ prisma, retrieval: createWalletDataRetrieval({ registry: createProviderRegistry(providerAdapters) }) });
+const serviceFor = ({ prisma, walletService, providerAdapters = [], audit }) =>
+  walletService ?? createWalletService({ prisma, audit, retrieval: createWalletDataRetrieval({ registry: createProviderRegistry(providerAdapters) }) });
 
 export function createWalletRouter(deps) {
   const service = serviceFor(deps);
-  const monitoring = deps.monitoringService ?? createMonitoringService({ prisma: deps.prisma });
+  const monitoring = deps.monitoringService ?? createMonitoringService({ prisma: deps.prisma, audit: deps.audit });
   const router = Router();
   router.use(requireVerifiedUser());
 

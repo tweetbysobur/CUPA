@@ -27,7 +27,7 @@ export function apiQueue(prisma) {
   return createJobQueue({ prisma, registry });
 }
 
-const serviceFor = (deps) => deps.securityService ?? createSecurityService({ prisma: deps.prisma, queue: deps.queue ?? apiQueue(deps.prisma) });
+const serviceFor = (deps) => deps.securityService ?? createSecurityService({ prisma: deps.prisma, audit: deps.audit, queue: deps.queue ?? apiQueue(deps.prisma) });
 
 export function mountWalletSecurityRoutes(router, deps) {
   const service = serviceFor(deps);

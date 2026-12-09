@@ -5,6 +5,7 @@
 //   findings          confirmed findings and potential risks, from security_finding
 //   unavailableChecks the unavailable checks linked to the latest assessment
 //   score             from risk_assessment, never computed here
+import { noopAudit } from '../audit/audit.js';
 import { AuthenticationRequiredError, NotFoundError, ValidationError } from '../../utils/errors.js';
 import { enqueueAssessment, securityAssessKey } from './jobs.js';
 
@@ -55,7 +56,7 @@ function checkDto(c) {
   };
 }
 
-export function createSecurityService({ prisma, queue }) {
+export function createSecurityService({ prisma, queue, audit = noopAudit }) {
   async function ownedWallet(userId, walletId) {
     const wallet = await prisma.wallet.findFirst({
       where: { id: walletId, userId, removedAt: null },
@@ -118,6 +119,7 @@ export function createSecurityService({ prisma, queue }) {
       if (!queue) throw new Error('security service needs a queue to request assessments');
       let queued = 0;
       for (const wn of wallet.walletNetworks) if (await enqueueAssessment(queue, wn.id, { force: true })) queued += 1;
+      await audit.record({ action: 'security.assessment_requested', subjectUserId: wallet.userId, target: { type: 'wallet', id: walletId }, detail: { networks: wallet.walletNetworks.map((wn) => wn.networkId) } });
       return { walletId, queued, networks: wallet.walletNetworks.length };
     },
 

@@ -11,8 +11,8 @@ const noBody = (b) => {
 };
 
 export function createNotificationsRouter(deps) {
-  const service = deps.notificationsService ?? createNotificationsService({ prisma: deps.prisma, config: deps.config });
-  const telegram = deps.telegramLinks ?? createTelegramLinks({ prisma: deps.prisma, config: deps.config });
+  const service = deps.notificationsService ?? createNotificationsService({ prisma: deps.prisma, config: deps.config, audit: deps.audit });
+  const telegram = deps.telegramLinks ?? createTelegramLinks({ prisma: deps.prisma, config: deps.config, audit: deps.audit });
   const router = Router();
   router.use(requireVerifiedUser());
   router.get('/', async (req, res) => sendSuccess(res, await service.list(req.auth, parseListQuery(req.query))));
@@ -38,7 +38,7 @@ export function createNotificationsRouter(deps) {
 
 // Public. Telegram calls this with its secret header. Only the secret authenticates the request.
 export function createTelegramWebhookRouter(deps) {
-  const telegram = deps.telegramLinks ?? createTelegramLinks({ prisma: deps.prisma, config: deps.config });
+  const telegram = deps.telegramLinks ?? createTelegramLinks({ prisma: deps.prisma, config: deps.config, audit: deps.audit });
   const router = Router();
   router.post('/webhook', async (req, res) => {
     const out = await telegram.handleUpdate(req.body, req.get('x-telegram-bot-api-secret-token'));

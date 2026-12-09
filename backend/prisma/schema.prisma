@@ -905,3 +905,23 @@ model BalanceSnapshotItem {
   @@unique([snapshotId, assetKey], map: "balance_snapshot_item_key")
   @@map("balance_snapshot_item")
 }
+
+model AuditLog {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  occurredAt       DateTime @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  actorType        String   @map("actor_type")
+  actorId          String?  @map("actor_id")
+  subjectUserId    String?  @map("subject_user_id") @db.Uuid
+  action           String
+  category         String
+  targetType       String?  @map("target_type")
+  targetId         String?  @map("target_id")
+  outcome          String
+  detail           Json     @default("{}")
+  isModelGenerated Boolean  @default(false) @map("is_model_generated")
+
+  @@index([subjectUserId, occurredAt(sort: Desc), id(sort: Desc)], map: "audit_log_subject_idx")
+  @@index([subjectUserId, category, occurredAt(sort: Desc), id(sort: Desc)], map: "audit_log_subject_category_idx")
+  @@index([occurredAt], map: "audit_log_occurred_idx")
+  @@map("audit_log")
+}

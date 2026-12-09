@@ -176,6 +176,16 @@ Balance snapshots (9 December). The daily job `portfolio.snapshot.schedule` enqu
 - Portfolio totals and percentages use networks whose two snapshots are both complete (`totals.scope: complete_networks_only`). Partial networks appear in `changes.partial` as compared assets only, marked not a portfolio total. With no complete network, `totals` is null.
 - Wallets with no native balance row get no snapshot. In local testing 21 of 25 wallet networks stored one: 13 complete and 8 partial.
 - Endpoint: `GET /v1/portfolio/history?days=1|7|30|90&walletId=`. It returns changes, per network coverage and snapshot timestamps.
+
+### Account audit history
+
+- Endpoints: `GET /v1/account/audit` and `GET /v1/account/audit/types`. Verified users only. Read only. Rate limit `audit_user` (120 an hour). `Cache-Control: no-store`.
+- Query: `category`, `action`, `outcome` (`success`, `failure`, `refused`), `from`, `to` (ISO 8601), `cursor`, `limit` (1 to 100, default 25). Unknown parameters and any user id parameter return 400. The user is always the signed-in user.
+- Response: `items` (id, occurredAt, action, label, category, categoryLabel, actorType, outcome, resource, detail, isModelGenerated), `nextCursor`, `retentionDays` (365). Pages are keyset, newest first. Actor and subject ids are never returned.
+- Event groups: authentication (`auth.*`), session (`session.signed_out`), wallet (`wallet.added`, `label_changed`, `networks_added`, `network_deselected`, `disconnected`, `removed`), ownership (`ownership.challenge_issued`, `verified`, `verification_failed`), monitoring (`monitoring.enabled`, `disabled`), protective action (`prepared`, `presented`, `submission_recorded`, `rejected`, `cancelled`, `verified`, `failed`), notification (preferences, Telegram link started, linked, unlinked) and security settings (`security.assessment_requested`).
+- Each event stores type, actor type, actor id, timestamp, target type and id, outcome and a small detail object. Detail keys are allow-listed per event type. Addresses, labels, emails, tokens, signatures and secrets are never stored. A transaction hash is stored only as `txHash` on protective action events.
+- Storage: table `audit_log`. A trigger refuses every UPDATE and TRUNCATE. Only `cupa_retention` may DELETE, and only rows older than 365 days (checked by the database clock). This guards against application faults. It is not cryptographic immutability, because the table owner can disable triggers.
+- Recording is best effort. A failed write is logged and never blocks the action, so an event can be missing. The page says so.
 - Value change splits into a balance effect (amount change at the start price) and a price effect (end amount times price change). Missing price or unknown decimals makes the USD effect unavailable. The raw change still shows.
 - Fewer than two usable snapshots gives unavailable (`insufficient_history`), never zero.
 - Snapshots are kept 90 days.
@@ -290,7 +300,7 @@ A GoPlus signal is an evidence input. It can support a confirmed finding or a po
 |---|---|
 | Responsibility | Static analysis of supported Solidity source code (PRD 9.3). |
 | Request | Verified Solidity source and compiler settings. How source is obtained: requires verification. |
-| Execution | Runs as a worker job in an isolated environment with timeouts and resource limits. Contract source is untrusted input. Whether Slither is used at all depends on D-6. Hosting and isolation method: requires verification (V-4). |
+| Execution | Runs as a worker job inside the backend Docker image (Python 3.11 virtualenv, pinned `slither-analyzer` 0.11.6 and `solc-select` 1.2.0). Each run is wrapped in `timeout` and `prlimit` (150 s CPU, 3 GiB memory, 64 MiB files, 512 open files) with a reduced environment. Compilers are downloaded at run time. Contract source is untrusted input. Whether Slither is used at all depends on D-6. |
 | Validation | Tool version recorded. Output parsed against the expected report structure for that version. |
 | Normalised output | Static-analysis results attached to a check record. Detector output maps to potential risks unless a deterministic rule confirms the issue. |
 | Evidence | Tool version, detector, location, source hash, run time. |

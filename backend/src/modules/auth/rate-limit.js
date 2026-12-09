@@ -16,6 +16,7 @@ export const LIMITS = {
   guardian_user: { limit: 60, windowSec: 3600 },
   // Portfolio and token lookups spend provider quota per call.
   portfolio_user: { limit: 60, windowSec: 3600 },
+  audit_user: { limit: 120, windowSec: 3600 },
   token_lookup_user: { limit: 60, windowSec: 3600 },
   // Each investigation can spend provider quota and model tokens.
   contract_analysis_user: { limit: 10, windowSec: 3600 },

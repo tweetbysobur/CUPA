@@ -11,4 +11,15 @@ export const DEPENDENT_TABLES = [
 
 export async function clearDependents(owner) {
   for (const t of DEPENDENT_TABLES) await owner.$executeRawUnsafe(`DELETE FROM ${t}`);
+  await clearAuditLog(owner);
+}
+
+// The audit log refuses deletes from every role but retention, and only after a year. Tests clear it as the table
+// owner by switching the guard off inside one transaction.
+export async function clearAuditLog(owner) {
+  await owner.$transaction([
+    owner.$executeRawUnsafe('ALTER TABLE audit_log DISABLE TRIGGER audit_log_row_guard'),
+    owner.$executeRawUnsafe('DELETE FROM audit_log'),
+    owner.$executeRawUnsafe('ALTER TABLE audit_log ENABLE TRIGGER audit_log_row_guard'),
+  ]);
 }

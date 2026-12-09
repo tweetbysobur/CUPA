@@ -558,6 +558,8 @@ Before a user signs, CUPA must display:
 
 ### 10.4 Audit trail
 
+Built 9 December 2026: an account audit history the user can read at Settings, Account activity (`GET /v1/account/audit`). It records authentication and session events, wallet connection, disconnection and removal, ownership verification, monitoring changes, protective action preparation and outcomes, notification configuration and the security assessment request. Events are append-only, kept one year and never hold secrets or wallet addresses. Recording is best effort.
+
 Record:
 
 - Investigation requests.
@@ -847,7 +849,7 @@ None of these may become an implementation assumption until resolved and recorde
 | D-6 | Which security checks are implemented internally and which use external providers? |
 | D-7 | Which email provider is used? |
 | D-8 | Is Telegram included in the initial release? |
-| D-10 | What data retention and deletion policies apply? Decided for balance snapshots: daily snapshots kept 90 days, then pruned by `scripts/retention.js` as `cupa_retention` (override `RETENTION_BALANCE_SNAPSHOT_DAYS`). Partial snapshots (top 500 holdings) are approved and follow the same 90 days. Other data classes stay open. |
+| D-10 | What data retention and deletion policies apply? Decided for balance snapshots: daily snapshots kept 90 days, then pruned by `scripts/retention.js` as `cupa_retention` (override `RETENTION_BALANCE_SNAPSHOT_DAYS`). Partial snapshots (top 500 holdings) are approved and follow the same 90 days. Account audit history is kept one year (365 days), enforced by a database trigger that only `cupa_retention` can pass, and only for older rows. Other data classes stay open. |
 | D-11 | Which transaction simulation provider is used? |
 | D-12 | Which capabilities are release blockers? |
 

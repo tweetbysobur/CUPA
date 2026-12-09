@@ -41,6 +41,11 @@ export const CLASSES = {
     where: '"taken_at" < $1',
     children: [{ table: 'balance_snapshot_item', fk: 'snapshot_id' }],
   },
+  audit_log: {
+    describe: 'Account audit events older than one year',
+    table: 'audit_log',
+    where: '"occurred_at" < $1',
+  },
   contract_analysis: {
     describe: 'Contract analysis results older than the period',
     table: 'contract_analysis',
@@ -70,11 +75,16 @@ export const POLICY_ENV = {
   contract_analysis: 'RETENTION_CONTRACT_ANALYSIS_DAYS',
   balance_snapshot: 'RETENTION_BALANCE_SNAPSHOT_DAYS',
   investigation: 'RETENTION_INVESTIGATION_DAYS',
+  audit_log: 'RETENTION_AUDIT_LOG_DAYS',
 };
 
 // D-10 decided one period: detailed balance snapshots are kept for 90 days. That is the default for that
 // class. The environment can change it. Every other class has no default.
-export const DEFAULT_DAYS = Object.freeze({ balance_snapshot: 90 });
+export const DEFAULT_DAYS = Object.freeze({ balance_snapshot: 90, audit_log: 365 });
+
+// A class cannot be shortened below its minimum. The audit log's minimum is also enforced by the database
+// trigger audit_log_guard, so a wrong value here cannot delete a record early.
+export const MIN_DAYS = Object.freeze({ audit_log: 365 });
 
 // Reads days from the environment. Unset means keep forever, except where D-10 set a default. Anything else must be a whole number of 1 to 3650.
 export function policyFromEnv(env = process.env) {
@@ -84,7 +94,8 @@ export function policyFromEnv(env = process.env) {
   for (const [cls, name] of Object.entries(POLICY_ENV)) {
     const raw = env[name];
     if (raw === undefined || raw === '') continue;
-    if (!/^\d+$/.test(raw) || Number(raw) < 1 || Number(raw) > 3650) problems.push(`${name} must be a whole number of days from 1 to 3650`);
+    const min = MIN_DAYS[cls] ?? 1;
+    if (!/^\d+$/.test(raw) || Number(raw) < min || Number(raw) > 3650) problems.push(`${name} must be a whole number of days from ${min} to 3650`);
     else policy[cls] = Number(raw);
   }
   if (problems.length) throw new Error(problems.join('; '));
@@ -127,7 +138,8 @@ export function createRetention({ prisma, now = () => new Date(), batchSize = 10
     async run({ policy, apply = false }) {
       const report = [];
       for (const cls of Object.keys(CLASSES)) {
-        const days = policy[cls];
+        // A period below the class minimum is raised to it. The audit log is never pruned before one year.
+        const days = policy[cls] ? Math.max(policy[cls], MIN_DAYS[cls] ?? 0) : policy[cls];
         if (!days) { report.push({ class: cls, describe: CLASSES[cls].describe, days: null, action: 'kept', matched: null, deleted: 0 }); continue; }
         const cutoff = new Date(now().getTime() - days * DAY);
         const matched = await countOf(cls, cutoff);

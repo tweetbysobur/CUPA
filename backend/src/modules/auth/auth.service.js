@@ -1,6 +1,7 @@
 // Accounts and authentication (D-9, D-17). Routes handle cookies; this service
 // handles identity. It never returns password hashes, token hashes or tokens
 // other than the ones it must hand to the browser (the session cookie value).
+import { noopAudit } from '../audit/audit.js';
 import { AuthenticationRequiredError, ConflictError, ForbiddenError, ValidationError } from '../../utils/errors.js';
 import { randomToken, sha256Hex } from './crypto.js';
 import { EmailUnavailableError, templates } from './email.js';
@@ -29,7 +30,7 @@ export function toUserDto(user, { hasPassword, google }) {
   };
 }
 
-export function createAuthService({ prisma, config, sessions, email, google, logger, now = () => new Date() }) {
+export function createAuthService({ prisma, config, sessions, email, google, logger, audit = noopAudit, now = () => new Date() }) {
   const log = (fields, msg) => logger?.info({ module: 'auth', ...fields }, msg);
 
   async function issueToken(client, userId, purpose, ttlMs) {
@@ -80,9 +81,11 @@ export function createAuthService({ prisma, config, sessions, email, google, log
       }
       const passwordHash = await hashPassword(password);
       let token;
+      let createdId;
       try {
         token = await prisma.$transaction(async (tx) => {
           const user = await tx.user.create({ data: { name, email: address } });
+          createdId = user.id;
           await tx.userPassword.create({ data: { userId: user.id, passwordHash } });
           return issueToken(tx, user.id, 'email_verification', VERIFICATION_TTL_MS);
         });
@@ -92,6 +95,7 @@ export function createAuthService({ prisma, config, sessions, email, google, log
         throw err;
       }
       log({ event: 'user_registered' }, 'user registered');
+      await audit.record({ action: 'auth.registered', subjectUserId: createdId, detail: { method: 'password' } });
       return { emailDelivery: await deliver(address, templates.verification(config.appUrl, token)) };
     },
 
@@ -99,25 +103,31 @@ export function createAuthService({ prisma, config, sessions, email, google, log
       const user = await prisma.user.findUnique({ where: { email: address }, include: { password: true } });
       const ok = await verifyPassword(user?.password?.passwordHash, password);
       if (!user || !ok || user.status !== 'active') {
+        if (user) await audit.record({ action: 'auth.sign_in_failed', subjectUserId: user.id, outcome: 'failure', detail: { method: 'password', reason: ok ? 'account_inactive' : 'invalid_credentials' } });
         const err = new AuthenticationRequiredError('The email or password is incorrect.');
         err.code = 'INVALID_CREDENTIALS';
         throw err;
       }
       if (!user.emailVerifiedAt) {
+        await audit.record({ action: 'auth.sign_in_failed', subjectUserId: user.id, outcome: 'refused', detail: { method: 'password', reason: 'email_not_verified' } });
         const err = new ForbiddenError('Verify your email address before signing in.');
         err.code = 'EMAIL_NOT_VERIFIED';
         throw err;
       }
       const session = await sessions.create(user.id, { replacing });
       log({ event: 'login', userId: user.id }, 'signed in with password');
+      await audit.record({ action: 'auth.sign_in', subjectUserId: user.id, detail: { method: 'password' } });
       return { session, user: await userDto(user.id) };
     },
 
     async verifyEmail(token) {
+      let verifiedId;
       await prisma.$transaction(async (tx) => {
         const userId = await consumeToken(tx, token, 'email_verification');
+        verifiedId = userId;
         await tx.user.updateMany({ where: { id: userId, emailVerifiedAt: null }, data: { emailVerifiedAt: now(), updatedAt: now() } });
       });
+      await audit.record({ action: 'auth.email_verified', subjectUserId: verifiedId });
       return { verified: true };
     },
 
@@ -132,6 +142,7 @@ export function createAuthService({ prisma, config, sessions, email, google, log
       const user = await prisma.user.findUnique({ where: { email: address } });
       if (!user || user.status !== 'active') return { emailDelivery: email.configured ? 'accepted' : 'unavailable' };
       const token = await issueToken(prisma, user.id, 'password_reset', RESET_TTL_MS);
+      await audit.record({ action: 'auth.password_reset_requested', subjectUserId: user.id });
       return { emailDelivery: await deliver(address, templates.passwordReset(config.appUrl, token)) };
     },
 
@@ -139,8 +150,10 @@ export function createAuthService({ prisma, config, sessions, email, google, log
     // is revoked; the user signs in again with the new password.
     async resetPassword(token, password) {
       const passwordHash = await hashPassword(password);
+      let resetId;
       await prisma.$transaction(async (tx) => {
         const userId = await consumeToken(tx, token, 'password_reset');
+        resetId = userId;
         const at = now();
         await tx.userPassword.upsert({ where: { userId }, create: { userId, passwordHash }, update: { passwordHash, updatedAt: at } });
         await tx.user.updateMany({ where: { id: userId, emailVerifiedAt: null }, data: { emailVerifiedAt: at, updatedAt: at } });
@@ -148,6 +161,7 @@ export function createAuthService({ prisma, config, sessions, email, google, log
         await sessions.revokeAll(userId, tx);
         log({ event: 'password_reset', userId }, 'password reset; sessions revoked');
       });
+      await audit.record({ action: 'auth.password_reset', subjectUserId: resetId });
       return { reset: true };
     },
 
@@ -158,6 +172,7 @@ export function createAuthService({ prisma, config, sessions, email, google, log
       if (linked) {
         if (linked.user.status !== 'active') throw new GoogleAuthError('account_disabled');
         if (linked.email !== identity.email) await prisma.oAuthIdentity.update({ where: { id: linked.id }, data: { email: identity.email } });
+        await audit.record({ action: 'auth.sign_in', subjectUserId: linked.userId, detail: { method: 'google' } });
         return { session: await sessions.create(linked.userId, { replacing }), created: false };
       }
       if (await prisma.user.findUnique({ where: { email: identity.email } })) throw new GoogleAuthError('account_exists');
@@ -175,6 +190,7 @@ export function createAuthService({ prisma, config, sessions, email, google, log
         throw err;
       }
       log({ event: 'user_registered_google', userId }, 'user registered with Google');
+      await audit.record({ action: 'auth.registered', subjectUserId: userId, detail: { method: 'google' } });
       return { session: await sessions.create(userId, { replacing }), created: true };
     },
 
@@ -188,6 +204,7 @@ export function createAuthService({ prisma, config, sessions, email, google, log
         throw err;
       }
       log({ event: 'google_linked', userId }, 'Google linked');
+      await audit.record({ action: 'auth.google_linked', subjectUserId: userId });
     },
 
     // Unlinking is refused when it would leave the account with no way to sign in.
@@ -197,6 +214,7 @@ export function createAuthService({ prisma, config, sessions, email, google, log
       const done = await prisma.oAuthIdentity.updateMany({ where: { userId, provider: 'google', unlinkedAt: null }, data: { unlinkedAt: now() } });
       if (done.count === 0) throw new ConflictError('Google is not linked to this account.', 'NOT_LINKED');
       log({ event: 'google_unlinked', userId }, 'Google unlinked');
+      await audit.record({ action: 'auth.google_unlinked', subjectUserId: userId });
       return userDto(userId);
     },
   };

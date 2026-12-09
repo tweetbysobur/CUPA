@@ -31,9 +31,9 @@ after(async () => Promise.all([owner?.$disconnect(), ret?.$disconnect()]));
 const retention = () => createRetention({ prisma: ret, now: () => NOW, batchSize: 2 });
 
 test('policy: unset means keep, bad values are refused', () => {
-  assert.deepEqual(policyFromEnv({}), { balance_snapshot: 90 });
-  assert.deepEqual(policyFromEnv({ RETENTION_JOB_DAYS: '30' }), { balance_snapshot: 90, job: 30 });
-  assert.deepEqual(policyFromEnv({ RETENTION_BALANCE_SNAPSHOT_DAYS: '30' }), { balance_snapshot: 30 });
+  assert.deepEqual(policyFromEnv({}), { balance_snapshot: 90, audit_log: 365 });
+  assert.deepEqual(policyFromEnv({ RETENTION_JOB_DAYS: '30' }), { balance_snapshot: 90, audit_log: 365, job: 30 });
+  assert.deepEqual(policyFromEnv({ RETENTION_BALANCE_SNAPSHOT_DAYS: '30' }), { balance_snapshot: 30, audit_log: 365 });
   assert.throws(() => policyFromEnv({ RETENTION_JOB_DAYS: '0' }), /RETENTION_JOB_DAYS/);
   assert.throws(() => policyFromEnv({ RETENTION_JOB_DAYS: 'abc' }), /RETENTION_JOB_DAYS/);
   assert.throws(() => policyFromEnv({ RETENTION_JOB_DAYS: '99999' }), /RETENTION_JOB_DAYS/);

@@ -111,6 +111,11 @@ export function AccountSettings() {
           <p className="mt-3 text-xs text-fg-2">Set a password before unlinking Google, so you can still sign in.</p>
         )}
       </Panel>
+      <Panel id="activity" title="Account activity" description="Sign-ins, wallet changes, monitoring and protective actions recorded for your account.">
+        <Link href="/settings/activity" className="rounded text-sm text-fg underline decoration-border underline-offset-4 hover:decoration-fg">
+          View account activity
+        </Link>
+      </Panel>
     </div>
   );
 }

@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import { errorHandler } from './middleware/error-handler.js';
 import { csrfProtection, resolveIdentity } from './middleware/auth.js';
 import { createAuthService } from './modules/auth/auth.service.js';
+import { createAudit } from './modules/audit/audit.js';
 import { createEmailProvider } from './modules/auth/email.js';
 import { createGoogleClient } from './modules/auth/google.js';
 import { createRateLimiter } from './modules/auth/rate-limit.js';
@@ -22,7 +23,8 @@ export function createApp({ config, logger, prisma, emailProvider, googleFetch, 
   const limiter = createRateLimiter({ prisma });
   const email = emailProvider ?? createEmailProvider(config);
   const google = createGoogleClient({ config, ...(googleFetch ? { fetchImpl: googleFetch } : {}) });
-  const auth = createAuthService({ prisma, config, sessions, email, google, logger });
+  const audit = createAudit({ prisma, logger });
+  const auth = createAuthService({ prisma, config, sessions, email, google, logger, audit });
   // Each capability is served by the first adapter covering it; coverage does not overlap today.
   const adapters = providerAdapters ?? createProviderAdapters(config);
 
@@ -42,7 +44,7 @@ export function createApp({ config, logger, prisma, emailProvider, googleFetch, 
   app.use(resolveIdentity({ sessions, config }));
   app.use('/api', csrfProtection(config));
 
-  app.use('/api', createApiRouter({ config, logger, prisma, sessions, limiter, google, auth, providerAdapters: adapters }));
+  app.use('/api', createApiRouter({ config, logger, prisma, sessions, limiter, google, auth, audit, providerAdapters: adapters }));
 
   app.use(notFound());
   app.use(errorHandler(logger, config));

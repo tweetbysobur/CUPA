@@ -99,7 +99,7 @@ Status keys: Done (verified locally with evidence), Partial, Gap (not built), Bl
 | 11 | EVM and Solana protective actions | Partial | approve(0) and SPL Revoke | Live broadcast and confirmation evidence |
 | 12 | Transaction simulation | Partial, verified live | Alchemy adapter. Solana: `simulateTransaction` (success, error, logs, compute units). EVM: asset change simulation with a plain `eth_call` fallback (success or revert message, no asset changes). Safe Trade shows the result apart from the evidence. Verified against real Alchemy on 5 EVM networks and Solana. | EVM asset changes: the configured key got an Alchemy internal error from `alchemy_simulateAssetChanges` on every network. Confirm the plan or choose another provider (EXTERNAL_DEPENDENCIES.md). |
 | 13 | WalletConnect | Blocked | Injected EVM wallet and Wallet Standard | Project ID from you |
-| 14 | Slither contract analysis | Built, live run verified locally | Sourcify source fetch, Slither runner and parser, job, API, token page panel. Results are Potential risks | Your approval to add Python, slither-analyzer and solc-select to backend/Dockerfile. Until then production reports slither_not_installed |
+| 14 | Slither contract analysis | Built. Production image built and run locally | Sourcify source fetch, Slither runner and parser, job, API, token page panel. Results are Potential risks | Deploy the new image. Production reports slither_not_installed until then. Compilers download at run time, so the worker needs outbound HTTPS |
 | 15 | Solana address reputation | Blocked | Nothing | No reliable provider chosen. Research in EXTERNAL_DEPENDENCIES.md |
 | 16 | Continuous Monitoring | Partial | Polling worker, off by default | Production worker unconfirmed |
 | 17 | Threat Centre | Done | Open and resolved findings | None |
@@ -109,9 +109,9 @@ Status keys: Done (verified locally with evidence), Partial, Gap (not built), Bl
 | 21 | User Access and Authentication | Partial | Password, Google, sessions | Email verification needs an email provider |
 | 22 | Provider Integrations | Partial | CoinGecko, Alchemy, GoPlus | Retry values (V-7) |
 | 23 | Risk scoring and configuration | Partial | Versioned scoring tables | Review of thresholds |
-| 24 | Retention and pruning | Built for operational data. D-10 set for balance snapshots (90 days), other periods not set | `scripts/retention.js` as `cupa_retention`, dry run by default, one `RETENTION_*_DAYS` per class, grants for 7 operational tables only. DB tests with the real role. | D-10 periods (your decision). Findings, evidence, audit and monitoring history stay untouched until D-10 defines them. |
+| 24 | Retention and pruning | Built for operational data. D-10 set for balance snapshots (90 days), other periods not set | `scripts/retention.js` as `cupa_retention`, dry run by default, one `RETENTION_*_DAYS` per class, grants for 7 operational tables only. DB tests with the real role. | D-10 periods (your decision). Audit history is kept 365 days (trigger enforced). Findings, evidence and monitoring history stay untouched until D-10 defines them. |
 | 25 | Production worker reliability | Partial | Queue, backoff, dedup, `GET /api/health/worker` (running, behind, stalled, unconfirmed, unknown) read from the job table, shown in System Health | Evidence that the daemon runs in production. |
-| 26 | Security controls and audit history | Partial | CSRF, rate limits, append-only events | Account audit history |
+| 26 | Security controls and audit history | Built locally | CSRF, rate limits, append-only events. Account audit history: `audit_log` with a database guard, 32 event types, `GET /v1/account/audit`, Settings page, 365 day retention by `cupa_retention` | Production migration and grants. Audit recording is best effort |
 
 Exact configuration needed from you: EXTERNAL_DEPENDENCIES.md.
 

@@ -33,6 +33,7 @@ const serviceFor = (deps) =>
     prisma: deps.prisma,
     retrieval: createWalletDataRetrieval({ registry: createProviderRegistry(deps.providerAdapters ?? []) }),
     queue: deps.queue ?? apiQueue(deps.prisma),
+    audit: deps.audit,
     appUrl: deps.config?.appUrl ?? 'http://localhost:3000',
   });
 

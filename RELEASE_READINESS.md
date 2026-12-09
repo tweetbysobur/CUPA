@@ -128,7 +128,7 @@ Classes: A required before release, B before branding and UI/UX, C later release
 | Email notifications | FR-015 Should | Email interface with unavailable provider | Provider, templates, preferences | Yes once a provider is set | Delivery test to a test inbox | D (no provider, D-7) |
 | Telegram notifications | FR-015 Should | Nothing | Bot, linking, delivery | Yes, later | Linking and delivery tests | C (D-8) |
 | Transaction simulation | FR-018 Must, allows unavailable | Always reported unavailable | Provider | Yes, current honest state | Provider integration tests | D (D-11) |
-| Slither | Section 9 | Nothing | Verified source retrieval, Python runtime, job | Not in current runtime | Analysis of known contracts | C (D-6) |
+| Slither | Section 9 | Image with pinned Slither, run limits, selftest (section 17) | Deploy of the new image | Built locally, not deployed | Analysis of known contracts | C (D-6) |
 | WalletConnect | FR-001 via D-1 | Injected wallets only, UI says WalletConnect is not available | Project ID, connector | Yes once ID exists | Connect and sign with a mobile wallet | D (no project ID) |
 | Solana address reputation | 7.3, 7.6 | Reported unavailable | Provider | Yes, current honest state | Provider tests | D (no provider) |
 
@@ -227,7 +227,7 @@ Evidence:
 - DB tests with the real cupa_api and cupa_worker roles: queue and reuse, 24 hour reuse, unavailable reasons, failed and stale runs, grants. Pass.
 - Live run, no mocks, local machine: Sourcify returned verified WETH9 source for Ethereum. solc-select installed 0.4.19. Slither 0.11.6 returned 3 informational results. An unverified address returned unavailable (source_not_verified). Run through the API and worker on cupa_e2e: POST queued, worker completed, GET returned the stored result. Solana returned 400. Anonymous returned 401.
 
-Not done: backend/Dockerfile has no Python or Slither yet. This needs your approval. Until then production reports slither_not_installed. No browser run of the new token page panel yet.
+Superseded by section 17 for the production runtime. No browser run of the token page panel yet.
 
 ## 13. Token market data evidence (9 December 2026, local)
 
@@ -283,3 +283,36 @@ Limitations:
 - Holdings below the capture floor are unknown. A top-500 cut can move between days, so many assets show "not compared".
 - A merged asset across wallets is not compared if any wallet did not capture it.
 - The history table shows the 25 largest changes and 10 not-compared assets, with a button for the rest.
+
+## 17. Slither production runtime (9 December 2026, local Docker)
+
+What was built: `backend/Dockerfile` now has a Python 3.11 virtualenv with `slither-analyzer` 0.11.6 and `solc-select` 1.2.0, and every transitive package pinned in `docker/slither-constraints.txt`. The worker runs Slither under `timeout` and `prlimit` (150 s CPU, 3 GiB memory, 64 MiB files, 512 open files, wall clock from the job) with a reduced environment. A timeout gives `analysis_timeout`. An uninstallable compiler gives `compiler_unavailable`. Missing JSON output gives `compile_failed`. Missing source gives `source_not_verified`. All of these are unavailable checks. Every finding is a Potential risk. No finding is never reported as safe.
+
+Evidence:
+- Image built from the committed Dockerfile through the sandbox proxy (CA injected by a wrapper outside the repo). Size 1.07 GB, virtualenv 116 MB.
+- `node src/modules/contract-analysis/selftest.js` inside the image: 10 of 10. It covers a real tx.origin finding, potential-only findings, a clean compile that is not proof of safety, compile failure, bad compiler version, malformed version, wall-clock timeout, memory limit and a path escape.
+- Live in the image: WETH9 (compiler 0.4.19) returned `solc-version` x2 and `reentrancy-unlimited-gas`. A zero address returned `source_not_verified`.
+- Backend unit: `limitedCommand` and timeout tests added.
+
+Limitations:
+- The memory limit surfaces as `compiler_unavailable` because the interpreter fails to start. It is unavailable, not clean.
+- Compilers download at run time. A worker without outbound HTTPS reports `compiler_unavailable`.
+- The image is large. A compiler cache volume is not set up.
+- The image has not been deployed.
+
+## 18. Account audit history (9 December 2026, local)
+
+What was built: table `audit_log` (migration `20261209000005_audit_log`), a trigger that refuses UPDATE and TRUNCATE and refuses DELETE unless the role is `cupa_retention` and the row is older than 365 days by the database clock, grants for `cupa_api` and `cupa_worker` (SELECT, INSERT) and `cupa_retention` (SELECT, DELETE), 32 event types with allow-listed detail, `GET /v1/account/audit` with filters and keyset pagination, and Settings, Account activity. Hooks cover authentication, session, wallet, ownership, monitoring, protective actions (including the worker's verification outcome), notification configuration and the security assessment request.
+
+Evidence:
+- Backend unit: 336 pass (audit module 8, route tests 6, retention clamp). The 401 route table includes both new routes.
+- DB tests with the real cupa_api, cupa_worker and cupa_retention roles: 150 pass in total, 9 new. API and worker cannot UPDATE, DELETE or TRUNCATE. The trigger stops the table owner too. Retention deletes only rows older than 365 days and a one-day request is refused by the database. Isolation between users, filters, keyset pages with no duplicates or gaps, forged cursors, no addresses or labels in detail, and size and shape constraints.
+- Frontend: 43 pass. Lint clean.
+- Browser against the local backend and e2e database: 14 of 14 (25 events, load more, outcome, category and date filters, empty state, phone width, other user's row never shown, user id header ignored, userId parameter refused).
+
+Limitations:
+- Recording is best effort. A failed write is logged and not retried, so an event can be missing.
+- An attacker can create failed sign-in events for a known email. The login rate limit bounds this.
+- Not cryptographic immutability. The table owner can disable the trigger.
+- Security settings coverage is the assessment request only, because no other security setting exists.
+- The production migration and grants are not applied.

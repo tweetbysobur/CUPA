@@ -6,9 +6,10 @@ import { cookieNames, oauthCookieOptions, sessionCookieOptions } from './cookies
 import { randomToken, safeEqual, seal, unseal } from './crypto.js';
 import { GoogleAuthError } from './google.js';
 import * as v from './auth.validation.js';
+import { noopAudit } from '../audit/audit.js';
 
 // /api/v1/auth
-export function createAuthRouter({ config, auth, sessions, google, limiter, logger }) {
+export function createAuthRouter({ config, auth, sessions, google, limiter, logger, audit = noopAudit }) {
   const router = Router();
   const names = cookieNames(config);
   const clientIp = (req) => (config.clientIpHeader && String(req.headers[config.clientIpHeader] ?? '').split(',')[0].trim()) || req.ip || 'unknown';
@@ -36,6 +37,7 @@ export function createAuthRouter({ config, auth, sessions, google, limiter, logg
 
   router.post('/logout', async (req, res) => {
     await sessions.revoke(req.sessionToken);
+    if (req.auth?.userId) await audit.record({ action: 'session.signed_out', subjectUserId: req.auth.userId });
     clearSession(res);
     res.status(204).end();
   });

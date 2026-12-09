@@ -8,6 +8,7 @@ import { createActionRouter } from '../modules/protection/protection.routes.js';
 import { createPortfolioRouter } from '../modules/portfolio/portfolio.routes.js';
 import { createInvestigatorRouter } from '../modules/investigator/investigator.routes.js';
 import { createSafeTradeRouter } from '../modules/safe-trade/safe-trade.routes.js';
+import { createAuditRouter } from '../modules/audit/audit.routes.js';
 
 // Central route registration. Product modules are added here once built.
 export function createApiRouter(deps) {
@@ -25,5 +26,6 @@ export function createApiRouter(deps) {
   router.use('/v1/actions', createActionRouter(deps));
   router.use('/v1/investigations', createInvestigatorRouter(deps));
   router.use('/v1/safe-trade', createSafeTradeRouter(deps));
+  router.use('/v1/account/audit', createAuditRouter(deps));
   return router;
 }

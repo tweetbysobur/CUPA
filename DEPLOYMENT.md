@@ -160,7 +160,7 @@ Release order for a commit that adds a migration (Phase 4 adds `20261208000001_c
 3. Verify. `prisma migrate status` reports the database is up to date. Check the runtime roles' grants on `monitoring_run`, `monitoring_event` and the `wallet_network` columns, for example in `information_schema.table_privileges` and `information_schema.column_privileges`.
 4. Only then push to `main`.
 
-Release order for Phases 5 to 11 (branch `phase5-11-implementation`, not yet released). Ten migrations: `20261208000002_security_assessment`, `20261208000003_notifications`, `20261208000004_protective_actions`, `20261208000005_solana_security`, `20261208000006_solana_protective_actions` `20261209000000_investigator` and `20261209000001_external_notifications` and `20261209000002_contract_analysis` `20261209000003_balance_snapshots` and `20261209000004_balance_snapshot_partial`. The two Solana migrations need no new grants: `approval.token_mint` is covered by the table-level INSERT, and it is immutable.
+Release order for Phases 5 to 11 (branch `phase5-11-implementation`, not yet released). Eleven migrations: `20261208000002_security_assessment`, `20261208000003_notifications`, `20261208000004_protective_actions`, `20261208000005_solana_security`, `20261208000006_solana_protective_actions` `20261209000000_investigator` and `20261209000001_external_notifications` and `20261209000002_contract_analysis` `20261209000003_balance_snapshots`, `20261209000004_balance_snapshot_partial` and `20261209000005_audit_log`. The audit migration needs `grants_audit_log.sql` after it and before `grants_retention.sql` (`npm run provision-roles` runs them in that order). The two Solana migrations need no new grants: `approval.token_mint` is covered by the table-level INSERT, and it is immutable.
 
 1. As the administrator: `GRANT cupa_event_writer TO cupa_migrate;` (or re-run `roles.sql`).
 2. As `cupa_migrate`, direct connection, from a checkout of the release commit: `prisma migrate deploy`.
@@ -189,7 +189,17 @@ Preview deployments: Neon creates a branch per preview with owner credentials. R
 
 ## Retention (D-10 pending)
 
-Balance snapshots default to 90 days (`RETENTION_BALANCE_SNAPSHOT_DAYS` overrides). No other period is set by default. Run `npm run retention` in `backend` with `RETENTION_DATABASE_URL` (the `cupa_retention` role) for a dry run that only counts. Add `-- --apply` to delete. Set periods with `RETENTION_RATE_LIMIT_DAYS`, `RETENTION_JOB_DAYS`, `RETENTION_SESSION_DAYS`, `RETENTION_AUTH_TOKEN_DAYS`, `RETENTION_NOTIFICATION_DAYS` and `RETENTION_INVESTIGATION_DAYS`. A class with no period is kept. The role can delete from those seven tables and nothing else. Apply `grants_retention.sql` first.
+Balance snapshots default to 90 days (`RETENTION_BALANCE_SNAPSHOT_DAYS` overrides). Account audit history defaults to 365 days (`RETENTION_AUDIT_LOG_DAYS`). The audit period cannot go below 365. The app refuses a lower value, and a trigger on `audit_log` refuses any delete of a row younger than 365 days, whatever the app asks. No other period is set by default. Run `npm run retention` in `backend` with `RETENTION_DATABASE_URL` (the `cupa_retention` role) for a dry run that only counts. Add `-- --apply` to delete. Set periods with `RETENTION_RATE_LIMIT_DAYS`, `RETENTION_JOB_DAYS`, `RETENTION_SESSION_DAYS`, `RETENTION_AUTH_TOKEN_DAYS`, `RETENTION_NOTIFICATION_DAYS` and `RETENTION_INVESTIGATION_DAYS`. A class with no period is kept. The role can delete from those seven tables and `audit_log`, and nothing else. Apply `grants_retention.sql` first.
+
+## Slither runtime in the backend image
+
+`backend/Dockerfile` is two stages. The first builds a Python 3.11 virtualenv at `/opt/slither` from `docker/slither-requirements.txt` (`slither-analyzer==0.11.6`, `solc-select==1.2.0`) with every transitive package pinned in `docker/slither-constraints.txt`. The second stage copies only the virtualenv and runs as the `node` user with `CMD ["node","src/worker.js"]`. The image is about 1.07 GB. The virtualenv is 116 MB.
+
+Compilers are not in the image. solc-select downloads the exact compiler a contract asks for from `binaries.soliditylang.org` into the `node` user's home at run time. The worker host needs outbound HTTPS to that host and to Sourcify. Without it a run reports `compiler_unavailable`, which is an unavailable check and never a clean result.
+
+Each Slither run is wrapped in `timeout -k 5 <wall>` and `prlimit` with a 150 second CPU limit, 3 GiB address space, 64 MiB file size and 512 open files. The child sees only PATH, HOME, proxy and CA variables. A limit hit is recorded as `analysis_timeout` or an unavailable reason.
+
+Check the image after every build: `docker run --rm <image> node src/modules/contract-analysis/selftest.js`. It must print `10 of 10 passed`. Behind a TLS-inspecting proxy, mount the proxy CA and set `SSL_CERT_FILE` and `REQUESTS_CA_BUNDLE`. Do not pass proxy build arguments to apt.
 
 ## Worker heartbeat
 

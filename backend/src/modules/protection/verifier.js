@@ -1,6 +1,7 @@
 // Verification worker (step 9). Only this code, as cupa_worker, records the comparison.
 // The database computes both hashes and the mismatch flag from the stored canonical
 // strings, and its checks allow exactly one outcome for each comparison and result.
+import { noopAudit } from '../audit/audit.js';
 import { canonicalIntent, IntentError } from './intent.js';
 import { intentFromTransaction } from './solana.js';
 import { withActor } from './protection.service.js';
@@ -12,7 +13,7 @@ export class RetryLater extends Error {
   }
 }
 
-export function createVerifier({ prisma, retrieval, onVerified = null, now = () => new Date(), log = null }) {
+export function createVerifier({ prisma, retrieval, onVerified = null, audit = noopAudit, now = () => new Date(), log = null }) {
   async function finish(action, { status, submittedPayload = null, onchainStatus = null, details }) {
     const at = now();
     const updated = await withActor(prisma, 'system', { outcome: status, reason: details.reason ?? null }, (tx) =>
@@ -29,6 +30,18 @@ export function createVerifier({ prisma, retrieval, onVerified = null, now = () 
         },
       }),
     );
+    const wn = await prisma.walletNetwork.findUnique({ where: { id: action.walletNetworkId }, select: { wallet: { select: { userId: true } } } });
+    if (wn) {
+      const ok = status === 'verified_successful';
+      await audit.record({
+        action: ok ? 'protective_action.verified' : 'protective_action.failed',
+        subjectUserId: wn.wallet.userId,
+        actorType: 'worker',
+        target: { type: 'protective_action', id: action.id },
+        outcome: ok ? 'success' : 'failure',
+        detail: { ...(ok ? {} : { reason: status }), txHash: action.txHash },
+      });
+    }
     if (onVerified) await onVerified(updated);
     return updated;
   }

@@ -4,6 +4,7 @@
 // status, checkpoints and events (grants_monitoring.sql). Until the worker
 // has acted on a new choice, the status is reported as `not_started` or
 // `off`, never as active.
+import { noopAudit } from '../audit/audit.js';
 import { AuthenticationRequiredError, NotFoundError, ValidationError } from '../../utils/errors.js';
 
 const DEFAULT_LIMIT = 25;
@@ -73,7 +74,7 @@ function decodeCursor(cursor) {
 }
 const encodeCursor = (e) => Buffer.from(`${e.createdAt.toISOString()}|${e.id}`).toString('base64url');
 
-export function createMonitoringService({ prisma, now = () => new Date() }) {
+export function createMonitoringService({ prisma, audit = noopAudit, now = () => new Date() }) {
   async function ownedWallet(userId, walletId) {
     const wallet = await prisma.wallet.findFirst({
       where: { id: walletId, userId, removedAt: null },
@@ -114,6 +115,7 @@ export function createMonitoringService({ prisma, now = () => new Date() }) {
       }
       const ids = wallet.walletNetworks.filter((wn) => chosen.includes(wn.networkId)).map((wn) => wn.id);
       await prisma.walletNetwork.updateMany({ where: { id: { in: ids }, walletId, monitoringSelected: true }, data: { monitoringEnabled: enabled, updatedAt: now() } });
+      await audit.record({ action: enabled ? 'monitoring.enabled' : 'monitoring.disabled', subjectUserId: userId, target: { type: 'wallet', id: walletId }, detail: { networks: chosen } });
       return status(auth, walletId);
     },
 

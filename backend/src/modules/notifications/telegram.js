@@ -4,6 +4,7 @@
 //                          handles the bot's webhook.
 // A chat is linked only by the user opening a link CUPA gave them while signed in. The webhook
 // is accepted only with the secret Telegram echoes back. Messages are plain text.
+import { noopAudit } from '../audit/audit.js';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { AuthenticationRequiredError, ServiceUnavailableError } from '../../utils/errors.js';
 
@@ -52,7 +53,7 @@ function safeEq(a, b) {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-export function createTelegramLinks({ prisma, config, now = () => new Date() }) {
+export function createTelegramLinks({ prisma, config, audit = noopAudit, now = () => new Date() }) {
   const tg = config.telegram;
   const requireUser = (auth) => {
     if (!auth?.userId) throw new AuthenticationRequiredError();
@@ -75,6 +76,7 @@ export function createTelegramLinks({ prisma, config, now = () => new Date() }) 
       const code = randomBytes(24).toString('base64url');
       const expiresAt = new Date(now().getTime() + CODE_TTL_MS);
       await prisma.telegramLinkCode.create({ data: { userId, codeHash: sha256(code), expiresAt, createdAt: now() } });
+      await audit.record({ action: 'notification.telegram_link_started', subjectUserId: userId });
       return { url: `https://t.me/${tg.botUsername}?start=${code}`, expiresAt: expiresAt.toISOString() };
     },
 
@@ -82,6 +84,7 @@ export function createTelegramLinks({ prisma, config, now = () => new Date() }) 
       const userId = requireUser(auth);
       await prisma.telegramLink.deleteMany({ where: { userId } });
       await prisma.notificationPreference.updateMany({ where: { userId, channel: 'telegram' }, data: { enabled: false } });
+      await audit.record({ action: 'notification.telegram_unlinked', subjectUserId: userId });
       return { linked: false };
     },
 
@@ -105,6 +108,7 @@ export function createTelegramLinks({ prisma, config, now = () => new Date() }) 
       } catch {
         return send('This Telegram chat is already linked to another CUPA account.');
       }
+      await audit.record({ action: 'notification.telegram_linked', subjectUserId: row.userId, actorType: 'system' });
       return send('Linked. CUPA will send your alerts here once you turn Telegram on in settings.');
     },
   };

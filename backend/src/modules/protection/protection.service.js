@@ -9,6 +9,7 @@
 // Every status change runs in a transaction that sets cupa.actor locally, so the
 // database writes the lifecycle event (section 11.2). The database also enforces
 // the lifecycle, eligibility, immutability and the intent hashes.
+import { noopAudit } from '../audit/audit.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { AuthenticationRequiredError, ConflictError, NotFoundError, ServiceUnavailableError, ValidationError } from '../../utils/errors.js';
 import { canonicalIntent, revokeCalldata } from './intent.js';
@@ -99,7 +100,8 @@ function approvalDto(a, openAction = null) {
   };
 }
 
-export function createProtectionService({ prisma, retrieval, queue = null, appUrl, now = () => new Date() }) {
+export function createProtectionService({ prisma, retrieval, queue = null, appUrl, audit = noopAudit, now = () => new Date() }) {
+  const rec = (userId, action, actionId, detail, outcome) => audit.record({ action, subjectUserId: userId, target: { type: 'protective_action', id: actionId }, outcome, detail });
   async function ownedWallet(userId, walletId) {
     const wallet = await prisma.wallet.findFirst({
       where: { id: walletId, userId, removedAt: null },
@@ -206,8 +208,14 @@ export function createProtectionService({ prisma, retrieval, queue = null, appUr
     return new Map(rows.map((r) => [r.approvalId, r]));
   }
 
-  async function createAction(data, approvalId, idempotencyKey) {
-    return withActor(prisma, 'user', { step: 'prepared' }, (tx) => tx.protectiveAction.create({ data })).catch(async (err) => {
+  async function createAction(data, approvalId, idempotencyKey, userId) {
+    return withActor(prisma, 'user', { step: 'prepared' }, async (tx) => {
+      const created = await tx.protectiveAction.create({ data });
+      return created;
+    }).then(async (created) => {
+      await rec(userId, 'protective_action.prepared', created.id, { kind: data.actionType, networkId: String(data.preview?.network?.id ?? '').replace(/[^a-z0-9-]/g, '') || undefined });
+      return created;
+    }).catch(async (err) => {
       // A concurrent request with the same key or for the same approval won the race.
       if (err?.code === 'P2002') {
         const winner = (await prisma.protectiveAction.findUnique({ where: { idempotencyKey } })) ?? (await prisma.protectiveAction.findFirst({ where: { approvalId, status: { in: OPEN } } }));
@@ -262,6 +270,7 @@ export function createProtectionService({ prisma, retrieval, queue = null, appUr
       { walletNetworkId: wn.id, approvalId: approval.id, actionType: SOLANA_ACTION, status: 'prepared', payload, payloadHash: sha256(stableJson(payload)), preview, idempotencyKey, preparedIntent },
       approval.id,
       idempotencyKey,
+      wallet.userId,
     );
     return actionDto(action);
   }
@@ -287,6 +296,7 @@ export function createProtectionService({ prisma, retrieval, queue = null, appUr
       const expires = new Date(issued.getTime() + CHALLENGE_TTL_MS);
       const message = challengeMessage({ appUrl, address: wallet.address, nonce: randomBytes(16).toString('hex'), issuedAt: issued.toISOString(), expiresAt: expires.toISOString() });
       const c = await prisma.walletOwnershipChallenge.create({ data: { userId, walletId: wallet.id, address: wallet.address, message, expiresAt: expires, createdAt: issued } });
+      await audit.record({ action: 'ownership.challenge_issued', subjectUserId: userId, target: { type: 'wallet', id: wallet.id } });
       return { challengeId: c.id, message, expiresAt: expires.toISOString() };
     },
 
@@ -296,6 +306,7 @@ export function createProtectionService({ prisma, retrieval, queue = null, appUr
       const wallet = await ownedWallet(userId, id(walletId, 'walletId'));
       const connectors = wallet.ecosystem === 'solana' ? ['wallet_standard'] : ['injected', 'walletconnect'];
       if (!connectors.includes(connector)) throw new ValidationError(`connector must be ${connectors.join(' or ')}.`, [{ field: 'connector', code: 'INVALID_CONNECTOR' }]);
+      const failed = (reason) => audit.record({ action: 'ownership.verification_failed', subjectUserId: userId, target: { type: 'wallet', id: wallet.id }, outcome: 'failure', detail: { reason } });
       const c = await prisma.walletOwnershipChallenge.findUnique({ where: { id: id(challengeId, 'challengeId') } });
       if (!c || c.walletId !== wallet.id || c.userId !== userId) throw new NotFoundError('Challenge not found.');
       if (c.usedAt) throw new ConflictError('This challenge was already used. Ask for a new one.', 'CHALLENGE_USED');
@@ -303,12 +314,19 @@ export function createProtectionService({ prisma, retrieval, queue = null, appUr
       if (wallet.ecosystem === 'solana') {
         // ed25519: a valid signature by this wallet's own key over this exact message.
         if (!verifySolanaSignature(c.message, signature, wallet.address)) {
+          await failed('invalid_signature');
           throw new ValidationError('The signature is not a valid signature of this message by this wallet.', [{ field: 'signature', code: 'INVALID_SIGNATURE' }]);
         }
       } else {
         const signer = recoverSigner(c.message, signature);
-        if (!signer) throw new ValidationError('The signature could not be read.', [{ field: 'signature', code: 'INVALID_SIGNATURE' }]);
-        if (signer !== wallet.address) throw new ValidationError('The signature was made by a different wallet.', [{ field: 'signature', code: 'SIGNER_MISMATCH' }]);
+        if (!signer) {
+          await failed('unreadable_signature');
+          throw new ValidationError('The signature could not be read.', [{ field: 'signature', code: 'INVALID_SIGNATURE' }]);
+        }
+        if (signer !== wallet.address) {
+          await failed('signer_mismatch');
+          throw new ValidationError('The signature was made by a different wallet.', [{ field: 'signature', code: 'SIGNER_MISMATCH' }]);
+        }
       }
       const at = now();
       await prisma.$transaction(async (tx) => {
@@ -319,6 +337,7 @@ export function createProtectionService({ prisma, retrieval, queue = null, appUr
           await tx.walletConnection.create({ data: { walletId: wallet.id, connector, status: 'connected', connectedAt: at, updatedAt: at } });
         }
       });
+      await audit.record({ action: 'ownership.verified', subjectUserId: userId, target: { type: 'wallet', id: wallet.id }, detail: { connector } });
       return { walletId: wallet.id, accessType: 'connected', connector, connectedAt: at.toISOString() };
     },
 
@@ -427,6 +446,7 @@ export function createProtectionService({ prisma, retrieval, queue = null, appUr
         { walletNetworkId: wn.id, approvalId: approval.id, actionType: 'evm_approval_revocation', status: 'prepared', payload, payloadHash: sha256(stableJson(payload)), preview, idempotencyKey, preparedIntent },
         approval.id,
         idempotencyKey,
+        userId,
       );
       return actionDto(action);
     },
@@ -443,6 +463,7 @@ export function createProtectionService({ prisma, retrieval, queue = null, appUr
       const transaction = solana ? await solanaTransaction(action, wn) : action.payload;
       const detail = solana ? { blockhash: transaction.blockhash, lastValidBlockHeight: transaction.lastValidBlockHeight } : null;
       const updated = await withActor(prisma, 'user', detail, (tx) => tx.protectiveAction.update({ where: { id: action.id }, data: { status: 'presented', updatedAt: now() } }));
+      await rec(userId, 'protective_action.presented', action.id);
       return { ...actionDto(updated), transaction };
     },
 
@@ -462,21 +483,28 @@ export function createProtectionService({ prisma, retrieval, queue = null, appUr
         await tx.protectiveAction.update({ where: { id: action.id }, data: { status: 'submitted_by_owner', txHash: hash, updatedAt: now() } });
         return tx.protectiveAction.update({ where: { id: action.id }, data: { status: 'verification_pending', updatedAt: now() } });
       });
+      await rec(userId, 'protective_action.submission_recorded', action.id, { txHash: hash });
       if (queue) await enqueueVerification(queue, action.id);
       return actionDto(updated);
     },
 
     /** The owner declined in their wallet. */
     async reject(auth, actionId) {
-      const { action } = await ownedAction(requireUser(auth), actionId);
+      const userId = requireUser(auth);
+      const { action } = await ownedAction(userId, actionId);
       if (action.status !== 'presented') throw new ConflictError('Only an action opened in the wallet can be marked as rejected.', 'INVALID_STATUS');
-      return actionDto(await withActor(prisma, 'user', null, (tx) => tx.protectiveAction.update({ where: { id: action.id }, data: { status: 'rejected', updatedAt: now() } })));
+      const out = actionDto(await withActor(prisma, 'user', null, (tx) => tx.protectiveAction.update({ where: { id: action.id }, data: { status: 'rejected', updatedAt: now() } })));
+      await rec(userId, 'protective_action.rejected', action.id);
+      return out;
     },
 
     async cancel(auth, actionId) {
-      const { action } = await ownedAction(requireUser(auth), actionId);
+      const userId = requireUser(auth);
+      const { action } = await ownedAction(userId, actionId);
       if (!['prepared', 'presented'].includes(action.status)) throw new ConflictError('Only an unsent action can be cancelled.', 'INVALID_STATUS');
-      return actionDto(await withActor(prisma, 'user', null, (tx) => tx.protectiveAction.update({ where: { id: action.id }, data: { status: 'cancelled', updatedAt: now() } })));
+      const out = actionDto(await withActor(prisma, 'user', null, (tx) => tx.protectiveAction.update({ where: { id: action.id }, data: { status: 'cancelled', updatedAt: now() } })));
+      await rec(userId, 'protective_action.cancelled', action.id);
+      return out;
     },
 
     async action(auth, actionId) {

@@ -4,6 +4,7 @@
 // auth middleware and filters by it on the server. A wallet that belongs to
 // another user is reported as not found, so ids cannot be probed.
 // Database constraints are the first boundary; these checks are the second.
+import { noopAudit } from '../audit/audit.js';
 import { AuthenticationRequiredError, ConflictError, DecisionPendingError, NotFoundError, ValidationError } from '../../utils/errors.js';
 import { AddressError, detectEcosystem, normaliseAddress } from './address.js';
 import { toWalletDto } from './wallet.dto.js';
@@ -33,7 +34,8 @@ function decodeCursor(cursor) {
 }
 const encodeCursor = (w) => Buffer.from(`${w.createdAt.toISOString()}|${w.id}`).toString('base64url');
 
-export function createWalletService({ prisma, retrieval, now = () => new Date() }) {
+export function createWalletService({ prisma, retrieval, audit = noopAudit, now = () => new Date() }) {
+  const rec = (userId, action, walletId, detail) => audit.record({ action, subjectUserId: userId, target: { type: 'wallet', id: walletId }, detail });
   async function loadNetworks(ids, ecosystem) {
     const unique = [...new Set(ids)];
     const rows = await prisma.network.findMany({ where: { id: { in: unique } } });
@@ -127,6 +129,7 @@ export function createWalletService({ prisma, retrieval, now = () => new Date() 
           },
           include: INCLUDE,
         });
+        await rec(userId, 'wallet.added', wallet.id, { ecosystem: eco, networks: networkRows.map((n) => n.id) });
         return toWalletDto(wallet);
       } catch (err) {
         if (err?.code === 'P2002') throw new ConflictError('This address is already in your wallets.', 'DUPLICATE_WALLET');
@@ -169,6 +172,7 @@ export function createWalletService({ prisma, retrieval, now = () => new Date() 
       const userId = requireUser(auth);
       await ownedWallet(userId, walletId);
       await prisma.wallet.update({ where: { id: walletId }, data: { label, updatedAt: now() } });
+      await rec(userId, 'wallet.label_changed', walletId);
       return toWalletDto(await ownedWallet(userId, walletId));
     },
 
@@ -189,6 +193,7 @@ export function createWalletService({ prisma, retrieval, now = () => new Date() 
           }
         }
       });
+      await rec(userId, 'wallet.networks_added', walletId, { networks: rows.map((n) => n.id) });
       return toWalletDto(await ownedWallet(userId, walletId));
     },
 
@@ -200,6 +205,7 @@ export function createWalletService({ prisma, retrieval, now = () => new Date() 
       if (!wn) throw new NotFoundError('This wallet is not associated with that network.');
       if (wn.monitoringSelected) {
         await prisma.walletNetwork.update({ where: { id: wn.id }, data: { monitoringSelected: false, updatedAt: now() } });
+        await rec(userId, 'wallet.network_deselected', walletId, { networks: [networkId] });
       }
       return toWalletDto(await ownedWallet(userId, walletId));
     },
@@ -212,6 +218,7 @@ export function createWalletService({ prisma, retrieval, now = () => new Date() 
       if (!open) throw new ConflictError('This wallet has no active connection.', 'NOT_CONNECTED');
       const at = now();
       await prisma.walletConnection.update({ where: { id: open.id }, data: { status: 'disconnected', disconnectedAt: at, updatedAt: at } });
+      await rec(userId, 'wallet.disconnected', walletId);
       return toWalletDto(await ownedWallet(userId, walletId));
     },
 
@@ -229,6 +236,7 @@ export function createWalletService({ prisma, retrieval, now = () => new Date() 
         const done = await tx.wallet.updateMany({ where: { id: walletId, userId, removedAt: null }, data: { removedAt: at, updatedAt: at } });
         if (done.count !== 1) throw new NotFoundError('Wallet not found.');
       });
+      await rec(userId, 'wallet.removed', walletId);
     },
 
     // FR-004, activity and trades. Each selected network is reported separately.

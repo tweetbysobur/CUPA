@@ -1,6 +1,7 @@
 // In-app notifications API (Phase 10). Users read only their own notifications
 // and may only mark them read. Preferences: in-app on or off, and a minimum
 // severity. Other alert thresholds wait for D-23.
+import { noopAudit } from '../audit/audit.js';
 import { AuthenticationRequiredError, NotFoundError, ServiceUnavailableError, ValidationError } from '../../utils/errors.js';
 import { DEFAULT_MIN_SEVERITY } from './notifier.js';
 
@@ -49,7 +50,7 @@ export function parsePreferences(body) {
   return body;
 }
 
-export function createNotificationsService({ prisma, now = () => new Date(), config = null }) {
+export function createNotificationsService({ prisma, now = () => new Date(), config = null, audit = noopAudit }) {
   const emailReady = () => Boolean(config && config.email.provider !== 'none');
   const telegramReady = () => Boolean(config?.telegram.botToken && config.telegram.botUsername && config.telegram.webhookSecret);
 
@@ -126,6 +127,7 @@ export function createNotificationsService({ prisma, now = () => new Date(), con
         create: { userId, channel, enabled, settings: { minSeverity } },
         update: { enabled, settings: { minSeverity }, updatedAt: now() },
       });
+      await audit.record({ action: 'notification.preferences_changed', subjectUserId: userId, detail: { channel, enabled, minSeverity } });
       return preferences(userId);
     },
   };
