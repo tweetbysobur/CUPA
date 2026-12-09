@@ -247,6 +247,7 @@ A GoPlus signal is an evidence input. It can support a confirmed finding or a po
 | Check | Endpoint | Networks | CUPA route |
 |---|---|---|---|
 | Token security | `GET /api/v1/token_security/{chainId}?contract_addresses=` and `GET /api/v1/solana/token_security?contract_addresses=` | All six | `GET /api/v1/tokens/:networkId/:address/security` |
+| Token and contract lookup (GoPlus half) | Same two endpoints, plus the `holders`, `dex` and capability fields they return | All six | `GET /api/v1/tokens/:networkId/:address` |
 | Address security | `GET /api/v1/address_security/{address}?chain_id=` | Five EVM networks. Solana answered `5000 system error` during verification, so it is not claimed. | `GET /api/v1/wallets/:id/address-security` |
 | ERC-20 approvals | `GET /api/v2/token_approval_security/{chainId}?addresses=` | Five EVM networks. No Solana endpoint. | `GET /api/v1/wallets/:id/approvals` |
 
@@ -778,3 +779,19 @@ These hold for every integration:
 11. Watch-only addresses cannot start protective actions.
 12. Every protected action follows the lifecycle in SECURITY_MODEL.md 9.2.
 13. No integration expands product scope.
+
+## 15. Portfolio and Token and Contract Intelligence (9 December 2026)
+
+Two read-only modules, built on the existing adapters. Nothing is stored.
+
+**`GET /api/v1/portfolio[?walletId=]`.** Verified users only, 60 calls an hour per user. Reads `native_balance` and `token_balances` (CoinGecko) for every selected network of every wallet the user owns, then calculates in `portfolio.js`. A total counts only assets with a provider price and value. Unpriced assets and unavailable networks are listed, never counted as zero. Shares and concentration (largest asset, top three, largest network, Herfindahl index, provisional insight thresholds) are over valued assets only. The asset list is cut to the largest 250 and says how many were omitted. A wallet that belongs to another user is a 404. Balance changes are reported as not available, because no balance history is stored.
+
+**`GET /api/v1/tokens/:networkId/:address`.** Verified users only, 60 calls an hour per user. Two reads in parallel:
+
+| Capability | Adapter | Network | What it reads |
+|---|---|---|---|
+| `token_security` | GoPlus | All six | Risk flags, name, symbol, holders, pools |
+| `evm_contract` | Alchemy | Five EVM | `eth_getCode`, the EIP-1967 and OpenZeppelin implementation slots, ERC-20 `decimals()` and `totalSupply()`, all at one block. Detects EIP-1167 minimal proxies and EIP-7702 delegating accounts from the bytecode |
+| `mint_info` | Alchemy | Solana | One finalized mint: authorities and Token-2022 extensions |
+
+Rules: on-chain facts are confirmed findings, GoPlus reports are potential risks at most, anything unread is unavailable with a reason. A clean proxy check is medium confidence and says which patterns it did not look for. If GoPlus says proxy and no known pattern is found on-chain, the result is a low-confidence potential risk. Not covered, and stated on the page: market price and market cap of a token that is not held, and any CUPA analysis of contract code.

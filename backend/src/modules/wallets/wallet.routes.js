@@ -8,6 +8,7 @@ import { createWalletService } from './wallet.service.js';
 import * as v from './wallet.validation.js';
 import { mountWalletSecurityRoutes } from '../security/security.routes.js';
 import { mountWalletProtectionRoutes } from '../protection/protection.routes.js';
+import { createTokenIntelService } from '../token-intel/token-intel.service.js';
 
 // /api/v1/wallets. Every route requires a signed-in user with a verified email (D-17).
 const serviceFor = ({ prisma, walletService, providerAdapters = [] }) =>
@@ -118,6 +119,18 @@ export function createTokenRouter(deps) {
   const service = serviceFor(deps);
   const router = Router();
   router.use(requireVerifiedUser());
+  // Token and Contract Intelligence (PRD 7.3): one token or contract, GoPlus evidence plus an on-chain read.
+  const intel = deps.tokenIntelService ?? createTokenIntelService({
+    prisma: deps.prisma,
+    retrieval: deps.retrieval ?? createWalletDataRetrieval({ registry: createProviderRegistry(deps.providerAdapters ?? []) }),
+  });
+  router.get('/:networkId/:address', async (req, res) => {
+    v.noQuery(req.query);
+    const networkId = v.networkId(req.params.networkId);
+    const address = v.tokenAddress(req.params.address);
+    await deps.limiter?.hit('token_lookup_user', req.auth.userId);
+    sendSuccess(res, await intel.lookup(req.auth, networkId, address));
+  });
   router.get('/:networkId/:address/security', async (req, res) => {
     v.noQuery(req.query);
     sendSuccess(res, await service.tokenSecurity(req.auth, v.networkId(req.params.networkId), v.tokenAddress(req.params.address)));

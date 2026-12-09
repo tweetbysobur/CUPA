@@ -3,8 +3,8 @@
 export const NAVIGATION = [
   { label: "Overview", href: "/", icon: "overview", available: true },
   { label: "Wallet Intelligence", href: "/wallets", icon: "wallet", available: true },
-  { label: "Portfolio Intelligence", icon: "portfolio", available: false },
-  { label: "Token and Contract Intelligence", icon: "contract", available: false },
+  { label: "Portfolio Intelligence", href: "/portfolio", icon: "portfolio", available: true },
+  { label: "Token and Contract Intelligence", href: "/tokens", icon: "contract", available: true },
   { label: "Approval Guardian", href: "/guardian", icon: "approval", available: true },
   { label: "Safe Trade Engine", href: "/safe-trade", icon: "trade", available: true },
   { label: "Wallet Guardian", href: "/actions", icon: "guardian", available: true },

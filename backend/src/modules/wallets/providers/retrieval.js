@@ -18,6 +18,8 @@ const METHOD = {
   solana_tx: 'solanaTx',
   lookup_tables: 'lookupTables',
   latest_blockhash: 'latestBlockhash',
+  evm_contract: 'evmContract',
+  mint_info: 'mintInfo',
 };
 const HISTORY = new Set(['activity', 'dex_trades', 'native_transfers']);
 

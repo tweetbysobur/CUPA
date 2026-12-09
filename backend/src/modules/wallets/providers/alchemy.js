@@ -34,6 +34,26 @@ const HEX_RE = /^0x[0-9a-fA-F]+$/;
 const HASH_RE = /^0x[0-9a-fA-F]{64}$/;
 const ADDR_RE = /^0x[0-9a-fA-F]{40}$/;
 
+
+// Slot defined by EIP-1967: keccak256("eip1967.proxy.implementation") - 1.
+const EIP1967_IMPLEMENTATION_SLOT = '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc';
+// Slot used by the older OpenZeppelin proxies, which Circle's USDC proxies still use: keccak256("org.zeppelinos.proxy.implementation").
+const LEGACY_IMPLEMENTATION_SLOT = '0x7050c9e0f4ca769c69bd3a8ef740bc37934f8e2c036e5a723fd8ee048ed3f8c3';
+const EIP1167_RE = /^0x363d3d373d3d3d363d73([0-9a-f]{40})5af43d82803e903d91602b57fd5bf3$/i;
+
+// A proxy is only reported when its bytecode or its implementation slot proves it.
+export function proxyOf(code, slotValue, legacySlotValue = null) {
+  const m = EIP1167_RE.exec(code);
+  if (m) return { kind: 'eip1167', implementation: `0x${m[1].toLowerCase()}` };
+  for (const [kind, value] of [['eip1967', slotValue], ['legacy_slot', legacySlotValue]]) {
+    if (typeof value === 'string' && /^0x[0-9a-fA-F]{64}$/.test(value)) {
+      const impl = `0x${value.slice(26).toLowerCase()}`;
+      if (impl !== `0x${'0'.repeat(40)}`) return { kind, implementation: impl };
+    }
+  }
+  return null;
+}
+
 const fail = (type, message) => new ProviderError(type, message);
 
 // Cursor: one Alchemy pageKey per direction, or "done" when that direction
@@ -213,6 +233,22 @@ export function createAlchemyAdapter({
     return calls.map((_, i) => unwrap(m, byId.get(i + 1), i + 1));
   }
 
+  // Like rpcBatch, but a failure of one call (for example eth_call on a contract with no such
+  // function) is null for that call. A failure of the whole batch still throws.
+  async function rpcBatchSettled(m, calls, signal) {
+    const body = await post(m, calls.map(([method, params], i) => ({ jsonrpc: '2.0', id: i + 1, method, params })), signal);
+    if (!Array.isArray(body)) {
+      unwrap(m, body, 0);
+      throw fail('invalid_response', 'Alchemy returned an unexpected batch response.');
+    }
+    const byId = new Map(body.map((r) => [r?.id, r]));
+    return calls.map((_, i) => {
+      const r = byId.get(i + 1);
+      if (!r || r.error || !('result' in r)) return null;
+      return r.result;
+    });
+  }
+
   function target(network) {
     if (network?.id === 'solana-mainnet' && network.ecosystem === 'solana') return SOLANA;
     const m = ALCHEMY_NETWORKS[network?.id];
@@ -311,8 +347,8 @@ export function createAlchemyAdapter({
   return {
     id: 'alchemy',
     coverage: Object.fromEntries([
-      ...Object.keys(ALCHEMY_NETWORKS).map((id) => [id, ['native_transfers', 'allowance', 'tx_receipt']]),
-      ['solana-mainnet', ['native_transfers', 'token_accounts', 'solana_tx', 'lookup_tables', 'latest_blockhash']],
+      ...Object.keys(ALCHEMY_NETWORKS).map((id) => [id, ['native_transfers', 'allowance', 'tx_receipt', 'evm_contract']]),
+      ['solana-mainnet', ['native_transfers', 'token_accounts', 'solana_tx', 'lookup_tables', 'latest_blockhash', 'mint_info']],
     ]),
 
     // Solana: every SPL Token and Token-2022 account the wallet owns, with its
@@ -407,6 +443,51 @@ export function createAlchemyAdapter({
         })),
         complete: true,
       };
+    },
+
+    // One EVM address, read on-chain at one block: is code deployed, is it a proxy, and the ERC-20
+    // decimals and total supply when the contract answers them. A call that fails or answers in an
+    // unexpected shape is null, never a guess.
+    async evmContract({ network, address, signal }) {
+      const m = evmTarget(network);
+      if (!ADDR_RE.test(address ?? '')) throw fail('invalid_response', 'Not an EVM address.');
+      const block = await rpc(m, 'eth_blockNumber', [], signal);
+      if (!HEX_RE.test(block ?? '')) throw fail('invalid_response', 'Alchemy returned an unreadable block number.');
+      const calls = [
+        ['eth_getCode', [address, block]],
+        ['eth_getStorageAt', [address, EIP1967_IMPLEMENTATION_SLOT, block]],
+        ['eth_getStorageAt', [address, LEGACY_IMPLEMENTATION_SLOT, block]],
+        ['eth_call', [{ to: address, data: '0x313ce567' }, block]],
+        ['eth_call', [{ to: address, data: '0x18160ddd' }, block]],
+      ];
+      const [code, slot, legacySlot, dec, supply] = await rpcBatchSettled(m, calls, signal);
+      if (typeof code !== 'string' || !HEX_RE.test(code) && code !== '0x') throw fail('invalid_response', 'Alchemy returned unreadable contract code.');
+      // EIP-7702: an ordinary account can carry 0xef0100 followed by a 20 byte address. It is not a deployed contract.
+      const delegation = /^0xef0100([0-9a-f]{40})$/i.exec(code);
+      const isContract = code !== '0x' && !delegation;
+      const proxy = isContract ? proxyOf(code, slot, legacySlot) : null;
+      const word = (v) => (typeof v === 'string' && /^0x[0-9a-fA-F]{64}$/.test(v) ? BigInt(v) : null);
+      const d = word(dec);
+      return {
+        kind: 'evm_contract',
+        blockRef: String(parseInt(block, 16)),
+        isContract,
+        delegatedTo: delegation ? `0x${delegation[1].toLowerCase()}` : null,
+        codeBytes: code === '0x' ? 0 : (code.length - 2) / 2,
+        proxy,
+        decimals: d !== null && d <= 255n ? Number(d) : null,
+        totalSupply: word(supply) === null ? null : word(supply).toString(),
+        complete: true,
+      };
+    },
+
+    // One Solana mint, read at finalized commitment: authorities and Token-2022 extensions.
+    async mintInfo({ network, address, signal }) {
+      if (target(network) !== SOLANA) throw fail('unsupported_network', 'Mint reads are a Solana read.');
+      if (!PUBKEY_RE.test(address ?? '')) throw fail('invalid_response', 'Not a Solana address.');
+      const r = await rpc(SOLANA, 'getMultipleAccounts', [[address], { encoding: 'jsonParsed', commitment: 'finalized' }], signal);
+      if (!Array.isArray(r?.value) || r.value.length !== 1 || !Number.isInteger(r?.context?.slot)) throw fail('invalid_response', 'Alchemy returned an unreadable mint.');
+      return { kind: 'mint_info', slot: r.context.slot, mint: normaliseMint(r.value[0], address), complete: true };
     },
 
     // A transaction and its receipt, as the chain reports them. null fields when not yet mined.

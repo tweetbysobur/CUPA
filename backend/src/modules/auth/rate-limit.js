@@ -14,6 +14,9 @@ export const LIMITS = {
   // Phase 8: per signed-in user. Each call spends provider quota or issues a challenge.
   safe_trade_user: { limit: 30, windowSec: 3600 },
   guardian_user: { limit: 60, windowSec: 3600 },
+  // Portfolio and token lookups spend provider quota per call.
+  portfolio_user: { limit: 60, windowSec: 3600 },
+  token_lookup_user: { limit: 60, windowSec: 3600 },
   ownership_challenge_user: { limit: 20, windowSec: 3600 },
 };
 

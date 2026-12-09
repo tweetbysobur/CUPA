@@ -267,3 +267,70 @@ test('solana: batch errors and rate limits fail the request, never a partial lis
   const g = mockFetch((body) => (Array.isArray(body) ? json(200, { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'bad' } }) : rpc(sigs)));
   await rejectsWith(adapterWith(g).nativeTransfers({ network: SOL_NET, address: SOL_WALLET, window: WINDOW }), 'invalid_response');
 });
+
+// Token and Contract Intelligence reads.
+const batchOf = (answers) => (body) => json(200, body.map((b, i) => (answers[i] instanceof Error ? { jsonrpc: '2.0', id: b.id, error: { code: 3, message: 'execution reverted' } } : { jsonrpc: '2.0', id: b.id, result: answers[i] })));
+const word = (n) => `0x${BigInt(n).toString(16).padStart(64, '0')}`;
+const evmFetch = (answers) => mockFetch((body) => (Array.isArray(body) ? batchOf(answers)(body) : rpc('0x64')));
+
+test('evmContract: code, EIP-1967 proxy, decimals and supply are read at one block', async () => {
+  const impl = '43506849d7c04f9138d1a2050bbf3a0c054402dd';
+  const f = evmFetch(['0x6080604052', `0x${'0'.repeat(24)}${impl}`, word(0), word(6), word(1000000)]);
+  const r = await adapterWith(f).evmContract({ network: NET.ethereum, address: WALLET });
+  assert.equal(r.isContract, true);
+  assert.equal(r.codeBytes, 5);
+  assert.deepEqual(r.proxy, { kind: 'eip1967', implementation: `0x${impl}` });
+  assert.equal(r.decimals, 6);
+  assert.equal(r.totalSupply, '1000000');
+  assert.equal(r.blockRef, '100');
+  const batch = f.calls.at(-1).body;
+  assert.deepEqual(batch.map((c) => c.method), ['eth_getCode', 'eth_getStorageAt', 'eth_getStorageAt', 'eth_call', 'eth_call']);
+  assert.ok(batch.every((c) => c.params.at(-1) === '0x64'));
+});
+
+test('evmContract: an address with no code is not a contract, and a failing eth_call is null, not zero', async () => {
+  const r = await adapterWith(evmFetch(['0x', word(0), word(0), new Error('x'), new Error('x')])).evmContract({ network: NET.ethereum, address: WALLET });
+  assert.equal(r.isContract, false);
+  assert.equal(r.proxy, null);
+  assert.equal(r.decimals, null);
+  assert.equal(r.totalSupply, null);
+  const noAnswer = await adapterWith(evmFetch(['0x6080', null, null, '0x', '0x'])).evmContract({ network: NET.ethereum, address: WALLET });
+  assert.equal(noAnswer.decimals, null);
+});
+
+test('evmContract: unreadable code, a bad address and a Solana network are refused', async () => {
+  await assert.rejects(adapterWith(evmFetch(['nonsense', null, null, null, null])).evmContract({ network: NET.ethereum, address: WALLET }), /unreadable contract code/);
+  await assert.rejects(adapterWith(evmFetch([])).evmContract({ network: NET.ethereum, address: 'abc' }), /Not an EVM address/);
+  await assert.rejects(adapterWith(evmFetch([])).evmContract({ network: { id: 'solana-mainnet', ecosystem: 'solana', chainId: null }, address: WALLET }), /not covered/);
+});
+
+test('mintInfo: reads one finalized mint and decodes its authorities', async () => {
+  const MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+  const f = mockFetch(() => rpc({
+    context: { slot: 777 },
+    value: [{ owner: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', data: { parsed: { type: 'mint', info: { isInitialized: true, decimals: 6, supply: '123', mintAuthority: null, freezeAuthority: 'Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr' } } } }],
+  }));
+  const r = await adapterWith(f).mintInfo({ network: { id: 'solana-mainnet', ecosystem: 'solana', chainId: null }, address: MINT });
+  assert.equal(r.slot, 777);
+  assert.equal(r.mint.status, 'ok');
+  assert.equal(r.mint.freezeAuthority, 'Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr');
+  assert.equal(r.mint.mintAuthority, null);
+  assert.deepEqual(f.calls.at(-1).body.params, [[MINT], { encoding: 'jsonParsed', commitment: 'finalized' }]);
+  const none = await adapterWith(mockFetch(() => rpc({ context: { slot: 1 }, value: [null] }))).mintInfo({ network: { id: 'solana-mainnet', ecosystem: 'solana', chainId: null }, address: MINT });
+  assert.equal(none.mint.status, 'not_found');
+});
+
+test('evmContract: the older OpenZeppelin slot is read too, which Circle USDC proxies use', async () => {
+  const impl = 'a2327a938febf5fec13bacfb16ae10ecbc4cbdcf';
+  const r = await adapterWith(evmFetch(['0x6080', word(0), `0x${'0'.repeat(24)}${impl}`, word(6), word(1)])).evmContract({ network: NET.ethereum, address: WALLET });
+  assert.deepEqual(r.proxy, { kind: 'legacy_slot', implementation: `0x${impl}` });
+});
+
+test('evmContract: an EIP-7702 delegation designator is an account, not a contract', async () => {
+  const target = '63c0c19a282a1b52b07dd5a65b58948a07dae32b';
+  const r = await adapterWith(evmFetch([`0xef0100${target}`, word(0), word(0), new Error('x'), new Error('x')])).evmContract({ network: NET.ethereum, address: WALLET });
+  assert.equal(r.isContract, false);
+  assert.equal(r.delegatedTo, `0x${target}`);
+  assert.equal(r.codeBytes, 23);
+  assert.equal(r.proxy, null);
+});

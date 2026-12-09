@@ -83,6 +83,9 @@ export function SignUpForm() {
         </>
       }
     >
+      <FormMessage tone="info">
+        Sign up with Google. Email and password accounts cannot verify their email yet, because email delivery is not set up, so they cannot add wallets.
+      </FormMessage>
       <GoogleButton>Sign up with Google</GoogleButton>
       <OrDivider />
       <form onSubmit={onSubmit} noValidate className="space-y-4">

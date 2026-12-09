@@ -122,8 +122,8 @@ Classes: A required before release, B before branding and UI/UX, C later release
 
 | Feature | PRD | Implemented | Missing | Safe now | Proof of done | Class |
 |---|---|---|---|---|---|---|
-| Portfolio Intelligence (7.2) | FR-005 Must, FR-019 Should | Per-wallet balances, valuation, pricing gaps marked | Combined view across wallets, grouping by network, allocation and concentration, change highlights, links to token checks. Nav item marked Soon. | Yes, read-only from existing data | Unit tests on aggregation, browser test with 2 wallets on 2 networks, unpriced assets shown as unpriced | E (A per PRD) |
-| Token and Contract Intelligence (7.3) | FR-006 Must | GoPlus token security for held EVM tokens, Solana mint authorities | Address lookup page for any token or contract, metadata, liquidity, holder concentration, proxy detection, source status | Yes, deterministic provider checks | Tests per check incl. unavailable, live lookups on known tokens per network | E (A per PRD) |
+| Portfolio Intelligence (7.2) | FR-005 Must, FR-019 Should | Built 9 December. Combined and per-wallet valued holdings, by network and wallet, concentration (largest asset, top three, largest network, Herfindahl, insights), unpriced and unavailable shown, links to token lookup. Browser 40 of 40 with real providers | Balance changes (needs stored snapshots, a migration and a worker job). Allocation is per asset, not per asset class | Yes, read-only, 60 calls an hour per user | Done for the above. Balance changes open | A built, one item E (balance changes) |
+| Token and Contract Intelligence (7.3) | FR-006 Must | Built 9 December. Lookup by network and address on all six networks. GoPlus flags, holders, pools and contract powers. On-chain: deployed code, EIP-1167, EIP-1967 and OpenZeppelin slot proxies, EIP-7702 accounts, decimals and supply (EVM), mint and freeze authorities and Token-2022 extensions (Solana). Every row names its source | Market price and market cap of a token that is not held. CUPA's own code analysis (Slither, D-6). Verified source is a GoPlus signal only | Yes, read-only, 60 calls an hour per user | Done for the above. Price and code analysis open | A built, two items D and C |
 | AI Security Investigator (7.7) | FR-012 Must | Nothing | Everything | Not without D-4, D-5 | Not applicable this release | C (D-4) |
 | Email notifications | FR-015 Should | Email interface with unavailable provider | Provider, templates, preferences | Yes once a provider is set | Delivery test to a test inbox | D (no provider, D-7) |
 | Telegram notifications | FR-015 Should | Nothing | Bot, linking, delivery | Yes, later | Linking and delivery tests | C (D-8) |
@@ -134,7 +134,7 @@ Classes: A required before release, B before branding and UI/UX, C later release
 
 Notes:
 
-- Portfolio and Token and Contract Intelligence are Must in the PRD and are not built as modules. They are not dropped. Either they are built before release, or you record a PRD change moving them out. Until then they block release.
+- Portfolio and Token and Contract Intelligence were built on 9 December after you approved them (FR-005 and FR-006 stay Must). Two PRD items inside them are not met: balance changes (7.2) and market price and market cap for a token that is not held (7.3). They need your decision before release, see below.
 - The AI Investigator conflicts with FR-012 Must. The PRD now records FR-012 as out of the initial release under D-4.
 
 ## 7. Completion gate
@@ -145,8 +145,8 @@ Legend: Y done, P partial, N not done, NA not applicable.
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | User access | Y | Y | Y | Google Y, email N | Y | Y | Y | Google Y in prod | Y | Y | Y |
 | Wallet intelligence | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y |
-| Portfolio | N | N | NA | Y | N | N | N | N | N | N | P |
-| Token and contract | P | N | Y | P | N | P | N | N | P | P | P |
+| Portfolio | Y | Y | NA (nothing stored) | Y | Y | Y | Y | Y local | Y | Y | Y |
+| Token and contract | Y | Y | NA (nothing stored) | Y | Y | Y | Y | Y local | Y | Y | Y |
 | Monitoring | Y | Y | Y | Y | Y | Y | Y | Y local | Y | Y | Y |
 | Threat detection and risk | Y | Y | Y | P | Y | Y | Y | Y local | Y | Y | Y |
 | Approval Guardian EVM | Y | Y | Y | Y | Y | Y | Y | N | Y | Y | Y |
@@ -157,4 +157,19 @@ Legend: Y done, P partial, N not done, NA not applicable.
 
 "Y local" means verified with real providers against a local API and worker, not production.
 
-Release-critical checks still failing: production worker not confirmed, migrations not applied, no live EVM or Solana revocation, Portfolio and Token and Contract Intelligence not built (or not moved out of scope), no upfront password sign-up disclosure. Release is not ready.
+Evidence for the two new modules (9 December, local, real CoinGecko, Alchemy and GoPlus, no production access):
+
+- Backend unit 250 of 250 (28 new, hand-computed totals, shares and concentration). Database 4 new with the `cupa_api` role. Frontend 18 of 18, lint and build pass. Browser 40 of 40.
+- Browser totals equal the API totals. API totals equal the sum of the network breakdown and the wallet breakdown within rounding. The single-wallet view equals that wallet's share of the combined view.
+- Real data: a 7-wallet, 15-network portfolio (2,641 assets, 633 unpriced, 6 network reads partial, all shown). USDC on Ethereum read as an upgradeable proxy through the OpenZeppelin slot. Solana USDC freeze authority read from the chain. An EIP-7702 account is reported as not a token contract.
+- Two defects found by the live runs and fixed before this evidence: the USDC proxy was missed until the OpenZeppelin slot was added, and an EIP-7702 account was reported as a clean contract.
+- States: loading, API failure and no wallets (API response stubbed, marked MOCK in the suite), network failure, bad and wrong-ecosystem address, phone width.
+- Re-run after the change: EVM end-to-end 36 of 36, security 13 of 13, Guardian 15 of 15.
+- Not tested: production, the PostgreSQL 15 and Neon databases, a user with more than 25 wallets in the browser (the cut is covered by the unit test).
+
+Release-critical checks still failing: production worker not confirmed, migrations not applied, no live EVM or Solana revocation, two PRD 7.2 and 7.3 items not met (balance changes, market price of a token not held). Release is not ready.
+
+Decisions for you:
+
+1. Balance changes (PRD 7.2): store balance snapshots from the worker (needs a migration and a retention rule, D-10), or move that bullet out of the initial release.
+2. Market price and market cap for a token that is not held (PRD 7.3): add a CoinGecko token lookup, or move that bullet out.

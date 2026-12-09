@@ -27,6 +27,7 @@ const ROUTES = [
   ['get', '/api/v1/actions'], ['post', '/api/v1/actions/revocations'], ['get', `/api/v1/actions/${ID}`], ['post', `/api/v1/actions/${ID}/present`],
   ['post', `/api/v1/actions/${ID}/submission`], ['post', `/api/v1/actions/${ID}/reject`], ['post', `/api/v1/actions/${ID}/cancel`],
   ['post', '/api/v1/safe-trade/check'],
+  ['get', '/api/v1/portfolio'], ['get', '/api/v1/tokens/ethereum/0xdac17f958d2ee523a2206206994597c13d831ec7'],
 ];
 
 test('every wallet route answers 401 without a session cookie, and ignores user-id headers', async () => {

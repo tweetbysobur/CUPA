@@ -16,7 +16,7 @@ Code existing is never enough for Verified.
 | # | Phase | Status | What exists | What is missing |
 |---|---|---|---|---|
 | 1 | User Access | Partial | Email and password (Argon2id), Google OpenID Connect, server sessions, CSRF, rate limits, verified email required for wallet features. In production since run #3. | No email provider (D-7), so a password account cannot verify its email in production. Only Google accounts are usable there. |
-| 2 | Wallet Intelligence | Verified (EVM and Solana) | Watch-only wallets on 5 EVM networks and Solana. Balances, valuation, token transfers, DEX trades (CoinGecko), native transfers (Alchemy), pagination. Solana token accounts and mint authorities read on-chain (S1). | Portfolio Intelligence and Token and Contract Intelligence pages (marked Soon). |
+| 2 | Wallet Intelligence, Portfolio Intelligence, Token and Contract Intelligence | Verified locally with real providers (EVM and Solana) | Watch-only wallets on 5 EVM networks and Solana. Balances, valuation, token transfers, DEX trades (CoinGecko), native transfers (Alchemy), pagination. Solana token accounts and mint authorities read on-chain (S1). Portfolio Intelligence (9 December): combined and per-wallet valued holdings, breakdowns by network and wallet, concentration insights. Token and Contract Intelligence (9 December): lookup of any token or contract with GoPlus evidence plus an on-chain read (proxy, EIP-7702, Solana mint authorities), every row naming its source. | Balance history and changes (needs stored snapshots). Market price of a token that is not held. |
 | 3 | Provider Integrations | Verified | CoinGecko, Alchemy (EVM and Solana RPC), GoPlus. Every failure is an unavailable result with a reason. | Simulation provider (D-11). Slither (D-6). WalletConnect (needs a project ID). Retry values per provider (V-7). |
 | 4 | Continuous Monitoring | Verified | Polling worker, checkpoints, append-only events, honest statuses. Solana token account delegates monitored (S2). Off by default. | Push or webhook monitoring (D-18, D-22). Production worker hosting not confirmed. |
 | 5 | Threat Detection | Verified | Deterministic checks: address reputation, approval spender risk, held token security (EVM). Solana: token account delegates and mint authorities as confirmed findings (S1). | Solana address reputation (no provider). Contract analysis (Slither). |
@@ -51,7 +51,7 @@ Recorded in PRD.md section 18 (version 1.3) on 8 December 2026.
 | D-4 | Confirmed: AI Security Investigator deferred, outside this release. FR-012 out. | None in this release. | Not built |
 | D-7 | Accepted: Google-only sign-in for release. | Password accounts cannot verify email in production. Must be disclosed upfront on sign-up. | Google live. Disclosure shown only after sign-up today. |
 
-Still open: Portfolio and Token and Contract Intelligence scope for this release (RELEASE_READINESS.md section 6), D-6, D-10, D-11, D-23.
+Approved 9 December: build Portfolio Intelligence and Token and Contract Intelligence before release. FR-005 and FR-006 stay Must. Still open: D-6, D-10, D-11, D-23, and whether to store balance snapshots (RELEASE_READINESS.md section 6).
 
 ## 3. Verification record (8 December 2026)
 
@@ -66,6 +66,7 @@ Browser, local API and worker, real providers:
 - EVM end-to-end (fresh account): 36 of 36.
 - Monitoring: 13 of 13. Security, Threat Centre, Notifications: 13 of 13. Approval Guardian, Wallet Guardian, Safe Trade (EVM): 15 of 15.
 - Solana wallet (Wallet Standard test wallet, real key, real API): 15 of 15. Covers discovery, rejected signature, wrong account, ownership proof, unknown challenge, Guardian, disconnect, phone layouts.
+- Portfolio Intelligence and Token and Contract Intelligence, 9 December: backend unit 250 of 250 including 28 new, database 4 new (cupa_api role, other user's wallet is a 404), frontend 18 of 18, browser 40 of 40 against the local API with real CoinGecko, Alchemy and GoPlus. Live checks: a 7-wallet, 15-network portfolio, USDC on Ethereum read as an upgradeable proxy through the OpenZeppelin slot, Solana USDC mint freeze authority, and an EIP-7702 account that is not a token contract. Re-run on the same day: EVM end-to-end 36 of 36, security 13 of 13, Guardian 15 of 15.
 - Solana live script: findings on two mainnet wallets, Threat Centre, notifications, Guardian delegate read, watch-only revoke refused, bad signature refused, Safe Trade on 3 mainnet transactions, monitoring on and off.
 - Authorization: another user's wallet returns 404 on read, Guardian, security, challenge and monitoring. A request without the CSRF token returns 403. Unknown body fields return 400.
 
@@ -85,8 +86,8 @@ Blockers:
 2. Confirm the worker daemon runs in production. The image is built and pushed with each deployment. No runtime evidence yet. Procedure in RELEASE_READINESS.md section 1.
 3. Apply migrations `000002` to `000006` and the three grant scripts to production with your approval. Rehearsed locally on 8 December, fresh and upgrade path. Checklist in section 2 there.
 4. Run one EVM revocation and one Solana Revoke from real wallet extensions with funded disposable wallets. Plans in sections 3 and 4 there.
-5. Portfolio Intelligence and Token and Contract Intelligence: build them, or record a PRD change moving them out (FR-005, FR-006 are Must).
-6. Show the Google-only limitation on the sign-up page before a password account is created.
+5. Portfolio Intelligence and Token and Contract Intelligence: built and verified locally (RELEASE_READINESS.md section 7). Two PRD 7.2 and 7.3 items are not met and need your decision: balance changes, and market price and market cap for a token that is not held.
+6. Google-only notice on the sign-up page before account creation: done.
 7. Merge `phase5-11-implementation` to `main`, then run the smoke test (section 5 there).
 
 Should do before release:
