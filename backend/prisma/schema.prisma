@@ -745,3 +745,60 @@ model ProtectiveActionEvent {
   @@index([protectiveActionId, occurredAt], map: "protective_action_event_action_idx")
   @@map("protective_action_event")
 }
+
+enum InvestigationStatus {
+  queued
+  running
+  completed
+  failed
+
+  @@map("investigation_status")
+}
+
+enum InvestigationToolStatus {
+  completed
+  unavailable
+  rejected
+  failed
+
+  @@map("investigation_tool_status")
+}
+
+model Investigation {
+  id                    String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId                String              @map("user_id") @db.Uuid
+  parentInvestigationId String?             @map("parent_investigation_id") @db.Uuid
+  question              String
+  status                InvestigationStatus @default(queued)
+  entities              Json                @default("{}")
+  modelProvider         String?             @map("model_provider")
+  modelName             String?             @map("model_name")
+  report                Json?
+  explanation           String?
+  guardNotes            Json                @default("[]") @map("guard_notes")
+  failureReason         String?             @map("failure_reason")
+  createdAt             DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  startedAt             DateTime?           @map("started_at") @db.Timestamptz(6)
+  completedAt           DateTime?           @map("completed_at") @db.Timestamptz(6)
+  toolCalls             InvestigationToolCall[]
+
+  @@index([userId, createdAt(sort: Desc), id(sort: Desc)], map: "investigation_user_idx")
+  @@map("investigation")
+}
+
+model InvestigationToolCall {
+  id              String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  investigationId String                  @map("investigation_id") @db.Uuid
+  seq             Int
+  tool            String
+  input           Json                    @default("{}")
+  status          InvestigationToolStatus
+  result          Json?
+  error           String?
+  startedAt       DateTime                @default(now()) @map("started_at") @db.Timestamptz(6)
+  finishedAt      DateTime?               @map("finished_at") @db.Timestamptz(6)
+  investigation   Investigation           @relation(fields: [investigationId], references: [id], onDelete: Restrict)
+
+  @@unique([investigationId, seq], map: "investigation_tool_call_seq")
+  @@map("investigation_tool_call")
+}

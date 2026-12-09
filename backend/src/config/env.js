@@ -15,6 +15,10 @@ export class ConfigError extends Error {
   }
 }
 
+function oneOf(raw, allowed) {
+  return allowed.includes(raw) ? raw : null;
+}
+
 function intValue(raw, name, { min, max, fallback }, problems) {
   if (raw === undefined || raw === '') return fallback;
   if (!/^\d+$/.test(raw)) {
@@ -203,6 +207,16 @@ export function loadConfig(env = process.env) {
       overlapMs: intValue(env.MONITORING_OVERLAP_MS, 'MONITORING_OVERLAP_MS', { min: 0, max: 86400000, fallback: 1800000 }, problems),
       scheduleIntervalMs: intValue(env.MONITORING_SCHEDULE_INTERVAL_MS, 'MONITORING_SCHEDULE_INTERVAL_MS', { min: 10000, max: 3600000, fallback: 60000 }, problems),
       maxPagesPerRun: intValue(env.MONITORING_MAX_PAGES_PER_RUN, 'MONITORING_MAX_PAGES_PER_RUN', { min: 1, max: 50, fallback: 5 }, problems),
+    }),
+    // AI Security Investigator. No provider is chosen by default. Without a complete
+    // provider, model and key the Investigator runs deterministic checks only.
+    investigator: Object.freeze({
+      provider: oneOf(env.INVESTIGATOR_MODEL_PROVIDER, ['anthropic', 'openai-compatible']),
+      model: env.INVESTIGATOR_MODEL ? String(env.INVESTIGATOR_MODEL).slice(0, 100) : null,
+      apiKey: env.INVESTIGATOR_API_KEY || null,
+      baseUrl: env.INVESTIGATOR_BASE_URL && /^(https:\/\/|http:\/\/(127\.0\.0\.1|localhost)[:/])/.test(env.INVESTIGATOR_BASE_URL) ? env.INVESTIGATOR_BASE_URL : null,
+      maxSteps: intValue(env.INVESTIGATOR_MAX_STEPS, 'INVESTIGATOR_MAX_STEPS', { min: 1, max: 10, fallback: 6 }, problems),
+      timeoutMs: intValue(env.INVESTIGATOR_TIMEOUT_MS, 'INVESTIGATOR_TIMEOUT_MS', { min: 5000, max: 120000, fallback: 30000 }, problems),
     }),
     security: Object.freeze({
       minIntervalMs: intValue(env.SECURITY_ASSESS_MIN_INTERVAL_MS, 'SECURITY_ASSESS_MIN_INTERVAL_MS', { min: 300000, max: 86400000, fallback: 3600000 }, problems),

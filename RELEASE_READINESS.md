@@ -53,8 +53,8 @@ Production checklist (needs your approval at each step):
 1. Take a Neon branch of `main` as a restore point. Record its name.
 2. As administrator: `GRANT cupa_event_writer TO cupa_migrate;`
 3. Optional dry run: point the steps below at a second Neon branch first.
-4. As `cupa_migrate`, direct connection, from a checkout of the release commit: `npx prisma migrate deploy`. Expect exactly 5 migrations applied.
-5. As `cupa_migrate`: `grants_security.sql`, `grants_notifications.sql`, `grants_protective_actions.sql`, in that order.
+4. As `cupa_migrate`, direct connection, from a checkout of the release commit: `npx prisma migrate deploy`. Expect exactly 6 migrations applied (the sixth is `20261209000000_investigator`).
+5. As `cupa_migrate`: `grants_security.sql`, `grants_notifications.sql`, `grants_protective_actions.sql`, `grants_investigations.sql`, in that order.
 6. Verify: `prisma migrate status`, the event functions are owned by `cupa_event_writer`, `cupa_event_writer` has no CREATE on the schema, and the two `cupa_api` privileges above are false.
 7. Only then merge to `main`.
 
@@ -173,3 +173,17 @@ Decisions for you:
 
 1. Balance changes (PRD 7.2): store balance snapshots from the worker (needs a migration and a retention rule, D-10), or move that bullet out of the initial release.
 2. Market price and market cap for a token that is not held (PRD 7.3): add a CoinGecko token lookup, or move that bullet out.
+
+## 8. AI Security Investigator evidence (9 December 2026, local)
+
+Built after D-4 was reversed. Evidence from a local API, worker and database, real GoPlus and Solana RPC data for the tools. The model in these runs is a MOCK local server that deliberately lies. No real model provider has been called, because none is configured. Live model evidence is still missing and needs your configuration (EXTERNAL_DEPENDENCIES.md).
+
+What was verified:
+
+- Backend unit 260 of 260 pass (10 new, 100 database tests skip without database URLs). Frontend unit 21 of 21. Database 11 of 11 with the real `cupa_api` and `cupa_worker` roles. Frontend unit, lint and build pass.
+- Browser 17 of 17 with the mock model and 15 of 15 with no model. A private key in the question is refused and not stored. The trace lists the real token lookup. The evidence panel keeps confirmed findings, potential risks and unavailable checks apart and cites its tool call. The mock model's invented address and its "completely safe" claim were removed by the guard and noted on screen.
+- Security: a model calling a tool that does not exist is rejected. A model asking for another user's wallet gets a rejection and no data. Tool results reach the model wrapped as data. No investigation wrote a finding, an assessment or an action. The API role cannot update or delete an investigation. The worker role cannot create one.
+- Failure and recovery: model failure before any tool marks the investigation failed. Model failure after a tool keeps the evidence and records no explanation. A run that never finishes shows as failed after 15 minutes and stops counting toward the active limit. A finished investigation is never run twice.
+- No model configured: deterministic checks still run for the entities in the question, and the page says there is no written explanation.
+
+Limits: the model step cannot be proven against a real provider yet. Question understanding is deterministic entity extraction plus model tool choice. Transaction hashes are recognised but need a lookup tool before they can be checked (not built). Search of history and deletion of investigations are not built, and retention for investigation rows follows D-10.

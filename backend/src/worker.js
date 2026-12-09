@@ -15,6 +15,10 @@ import { createAssessor } from './modules/security/assessor.js';
 import { enqueueAssessment, registerSecurityJobs } from './modules/security/jobs.js';
 import { registerProtectionJobs } from './modules/protection/jobs.js';
 import { createVerifier } from './modules/protection/verifier.js';
+import { createInvestigatorTools } from './modules/investigator/wiring.js';
+import { createOrchestrator } from './modules/investigator/orchestrator.js';
+import { createModel } from './modules/investigator/model.js';
+import { registerInvestigationJobs } from './modules/investigator/jobs.js';
 import { notifyFindingChanges } from './modules/notifications/notifier.js';
 
 async function main() {
@@ -55,6 +59,13 @@ async function main() {
     onVerified: (a) => (a.status === 'verified_successful' ? enqueueAssessment(queue, a.walletNetworkId, { force: true }) : null),
   });
   registerProtectionJobs(registry, { verifier });
+  // AI Security Investigator (D-4 reversed). Runs with no model when none is configured.
+  const investigatorTools = createInvestigatorTools({ prisma, retrieval: createWalletDataRetrieval({ registry: providers, timeoutMs: 60000 }), queue });
+  const model = createModel({ ...config.investigator });
+  registerInvestigationJobs(registry, {
+    prisma,
+    orchestrator: createOrchestrator({ prisma, tools: investigatorTools, model, modelConfig: config.investigator, maxSteps: config.investigator.maxSteps, log: logger.child({ module: 'investigator' }) }),
+  });
   // A monitoring check asks for an assessment; the assessor skips it if one ran within the minimum interval.
   registerMonitoringJobs(registry, { monitor, queue, scheduleIntervalMs, afterCheck: (id) => enqueueAssessment(queue, id) });
   const worker = createWorker({ queue, registry, logger, config });

@@ -21,7 +21,7 @@ Code existing is never enough for Verified.
 | 4 | Continuous Monitoring | Verified | Polling worker, checkpoints, append-only events, honest statuses. Solana token account delegates monitored (S2). Off by default. | Push or webhook monitoring (D-18, D-22). Production worker hosting not confirmed. |
 | 5 | Threat Detection | Verified | Deterministic checks: address reputation, approval spender risk, held token security (EVM). Solana: token account delegates and mint authorities as confirmed findings (S1). | Solana address reputation (no provider). Contract analysis (Slither). |
 | 6 | Risk Assessment | Verified | Deterministic scoring `v1-provisional`, no assessment when nothing completed, unavailable checks shown. | Scoring thresholds are provisional (D-23). |
-| 7 | AI Security Investigator | In scope, in progress (D-4 reversed 9 December) | See section 5, capability 6. | Everything until built. Model access needs your configuration. |
+| 7 | AI Security Investigator | In scope, built, not live-verified with a real model | See section 5, capability 6. | Model access needs your configuration. |
 | 8 | Autonomous Response Engine (Approval Guardian, Wallet Guardian, Safe Trade) | Partial, not live-verified for sent transactions | User-approved protective actions only, never autonomous. EVM `approve(spender, 0)`: built, browser-tested with a test key signing the ownership message, verifier tested with recorded receipts, not sent on-chain. Solana SPL Revoke (S3): built, verification and UI tested, live transaction not sent. Safe Trade: EVM calldata and Solana legacy and v0 transactions decoded (S4), with on-chain lookup table resolution. | Simulation. Solana Revoke sent from a real wallet. Any automatic response (out of scope by the security model). |
 | 9 | Threat Centre | Verified | Open and resolved findings across wallets, worst first, with target type (fixed 8 December). | None for this release. |
 | 10 | Notifications | Partial | In-app notifications on finding open, escalate and resolve, with preferences. | Email (D-7) and Telegram (D-8). |
@@ -48,7 +48,7 @@ Recorded in PRD.md section 18 (version 1.3) on 8 December 2026.
 | D-1 (Solana) | Approved: any Wallet Standard wallet with `solana:mainnet`, `solana:signMessage`, `solana:signAndSendTransaction`. | Phantom, Solflare and Backpack stay unverified until each is tested with its real extension. | Built, tested with a Wallet Standard test wallet only |
 | D-2 | Approved: Alchemy for EVM and Solana RPC, CoinGecko for indexed wallet data, polling for monitoring. | Polling delay, no push monitoring. | Built, verified live |
 | D-16 | Approved: SPL Token and Token-2022 delegate revocation only. | No issuer authority or permanent delegate changes. These stay findings with no action. | Built, not sent on-chain |
-| D-4 | Reversed 9 December: AI Security Investigator in scope. FR-012 in the initial release. | Model provider is user-supplied configuration. | In progress |
+| D-4 | Reversed 9 December: AI Security Investigator in scope. FR-012 in the initial release. | Model provider is user-supplied configuration. | Built, mock model only |
 | D-7 | Accepted: Google-only sign-in for release. | Password accounts cannot verify email in production. Must be disclosed upfront on sign-up. | Google live. Disclosure shown only after sign-up today. |
 
 Approved 9 December: build Portfolio Intelligence and Token and Contract Intelligence before release. FR-005 and FR-006 stay Must. Still open: D-6, D-10, D-11, D-23, and whether to store balance snapshots (RELEASE_READINESS.md section 6).
@@ -91,7 +91,7 @@ Status keys: Done (verified locally with evidence), Partial, Gap (not built), Bl
 | 3 | Token and Contract Intelligence | Done | GoPlus plus on-chain read, EVM and Solana | Market price and cap for non-held tokens |
 | 4 | Threat Detection | Partial | Address reputation, approvals, held tokens, Solana delegates and mint authorities | Solana address reputation, Slither |
 | 5 | Risk Assessment | Partial | Scoring v1-provisional | Thresholds provisional (D-23), configuration surface |
-| 6 | AI Security Investigator | Gap | Nothing | Everything. Model access Blocked on your configuration |
+| 6 | AI Security Investigator | Partial, built and verified with a mock model | Tool registry (6 read-only tools), deterministic entity extraction, secret refusal, provider-independent model adapters (Anthropic and OpenAI-compatible), output guard, evidence report, history, follow-ups, job, API, page. RELEASE_READINESS.md section 8. | Live model evidence (Blocked on your provider, model and key). Transaction hash lookup tool. |
 | 7 | Approval Guardian | Partial | EVM approvals revoke flow | Live send not verified |
 | 8 | Wallet Guardian | Partial | Combined guardian view and Solana delegates | Live send not verified |
 | 9 | Safe Trade Engine | Partial | EVM and Solana decoding | Simulation |

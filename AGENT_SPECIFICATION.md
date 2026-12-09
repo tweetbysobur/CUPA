@@ -769,6 +769,13 @@ Agent quality is measured through:
 
 No evaluation score overrides a failed critical security boundary. Target values for success metrics are open (D-20).
 
+## Implementation notes (9 December 2026)
+
+- Evidence is stored as the tool call result in `investigation_tool_call`. There is no separate `investigation_evidence` table.
+- Without a configured model the Investigator runs a fixed plan for the entities found in the question and writes no explanation.
+- The model sees tool results wrapped as data. The output guard removes sentences with an address, hash or score no tool returned, and any "safe" claim while a check was unavailable.
+- A run that never finishes reads as failed after 15 minutes. The API role has no UPDATE grant, so this is a read-time rule.
+
 ## 20. Open Decisions and Dependencies
 
 This specification stays aligned with the current PRD decision register. These decisions affect agent behaviour and are not resolved through assumptions.

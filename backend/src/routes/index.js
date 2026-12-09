@@ -6,6 +6,7 @@ import { createFindingRouter, createThreatRouter } from '../modules/security/sec
 import { createNotificationsRouter } from '../modules/notifications/notifications.routes.js';
 import { createActionRouter } from '../modules/protection/protection.routes.js';
 import { createPortfolioRouter } from '../modules/portfolio/portfolio.routes.js';
+import { createInvestigatorRouter } from '../modules/investigator/investigator.routes.js';
 import { createSafeTradeRouter } from '../modules/safe-trade/safe-trade.routes.js';
 
 // Central route registration. Product modules are added here once built.
@@ -21,6 +22,7 @@ export function createApiRouter(deps) {
   router.use('/v1/findings', createFindingRouter(deps));
   router.use('/v1/notifications', createNotificationsRouter(deps));
   router.use('/v1/actions', createActionRouter(deps));
+  router.use('/v1/investigations', createInvestigatorRouter(deps));
   router.use('/v1/safe-trade', createSafeTradeRouter(deps));
   return router;
 }
