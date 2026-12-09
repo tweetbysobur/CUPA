@@ -361,3 +361,65 @@ Rollout plan:
 2. v1 stays in code and in the database. Historical assessments keep their version and load as v1. Nothing is recomputed.
 3. Activation is a separate approval: an operator with a different approver runs `scripts/scoring-config.js activate`. Rollback is the same command pointing at an earlier version.
 4. Production migration and activation are not part of this task and not done.
+
+## 18. Completion sprint (9 December 2026, local only)
+
+Nothing in this section was run against production. Nothing was pushed, merged or deployed. Mocked and local tests are not live verification.
+
+### 18.1 Production investigator procedure (FortyTwo, DeepSeek)
+
+Worker environment (the worker runs the investigator, not the API):
+- `INVESTIGATOR_MODEL_PROVIDER=openai-compatible`
+- `INVESTIGATOR_BASE_URL=https://api.fortytwo.network/v1`
+- `INVESTIGATOR_MODEL=deepseek/deepseek-v4.1-flash-1017` (the `:free` variant is flagged as a startup warning)
+- `INVESTIGATOR_API_KEY` (secret, host environment only)
+- Optional: `INVESTIGATOR_TIMEOUT_MS`, `INVESTIGATOR_MAX_STEPS`, `INVESTIGATOR_MAX_TOKENS` (500 to 8000, default 2500)
+
+Steps after the worker deploy:
+1. Read the worker start log. The `investigator` startup diagnostic must say ready. It lists the base URL host only. A misconfigured entry names the missing or invalid variable, never a value.
+2. Call `/api/health/worker`. Status must be ok, with `failedJobsLastHour` at 0.
+3. Sign in with a test account, add a public wallet, open the investigator and ask one question.
+4. Confirm the answer cites a scoring version and date. If the stored score is from an older version, the answer and the screen must say a new check is needed.
+5. A 429 or 5xx from the provider is retried once. Other 4xx errors fail at once with no retry.
+
+### 18.2 Notification configuration checklist
+
+- `EMAIL_PROVIDER=resend|postmark`, `EMAIL_API_KEY`, `EMAIL_FROM` (a verified sender). All three are required together. Startup fails fast otherwise.
+- `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET` (16 to 256 characters). Register the webhook with the same secret.
+- Delivery makes up to 3 attempts. Missing provider, unverified email and unlinked Telegram fail at once and are recorded with a reason.
+- Unchanged by this sprint: new-account defaults and existing-user preferences. Existing rows are not rewritten.
+- Live send tests need real provider accounts. Not done.
+
+### 18.3 Wallet manual test procedure (no transactions, no signing of transactions)
+
+Run on the preview or production site with a test wallet that holds no funds:
+1. MetaMask (browser extension): Connect, approve the connection, confirm the address shows. Disconnect.
+2. Phantom (EVM and Solana modes): same steps on both chains.
+3. Solflare: connect, confirm the Solana address, disconnect.
+4. Backpack: connect on Solana, confirm the address, disconnect.
+5. WalletConnect modal on a phone wallet: scan the QR code, confirm the address, disconnect.
+6. Ownership proof: sign the plain-text message only. Reject any prompt that shows a transaction.
+7. Pass when each wallet shows the correct address and no wallet shows a transaction request.
+
+Local automated evidence: 43 of 43 WalletConnect browser checks and 15 of 15 Solana wallet UI checks with a disposable key. Real extension wallets were not tested.
+
+### 18.4 Guardians and Safe Trade review
+
+- Code read: CUPA prepares unsigned `approve(spender, 0)` and unsigned SPL revoke only. No private key, secret key, signing or sending call exists in `protection` or `safe-trade`. Ownership proof is a plain-text signature that authorises nothing.
+- Tests in `protection.test.js`, `solana-protection.test.js` and `safe-trade.test.js` pass in the full suite.
+- No code change was needed.
+
+### 18.5 D-19 scoring v2 review
+
+- Scoring code and rules were not changed. v2 is not active in production. The migration seeds v1-provisional as active.
+- New this sprint: reports and API carry `activeScoringVersion`, `isCurrentVersion` and `supersededByActiveVersion`, so older assessments are labelled instead of rewritten.
+- Activation still needs T27 calibration owner approval.
+
+### 18.6 Slither
+
+No change. The Docker daemon is not running in this session, so the image was not rebuilt. The earlier local image evidence in section 17 stands. The worker host needs outbound HTTPS to `binaries.soliditylang.org` and Sourcify.
+
+### 18.7 Test results
+
+- Backend unit: 397 of 397. Backend DB: 176 of 176. Frontend: 50 of 50. Lint clean.
+- All 17 migrations apply to an empty Postgres 16 database and a second deploy is a no-op.
