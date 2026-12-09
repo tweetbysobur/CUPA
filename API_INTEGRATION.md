@@ -246,6 +246,8 @@ Delegates and on-chain authorities are confirmed findings, because they are read
 - Verified live on 7 December 2026 on all five EVM networks: hosts and chain IDs, Bearer header auth, block timestamps against `eth_getBlockByNumber`, exact amounts against `eth_getTransactionByHash`, page keys (167 transfers over two pages on Ethereum, no duplicates) and window filtering. `internal` transfers were seen live on Ethereum and Base. Polygon accepts the `internal` category, but no internal transfer was seen in the test window. Rate limits, the 429 path and plan limits were not triggered live; they are covered by mocked tests. Documented cost: 120 compute units per call, throughput account-wide.
 - Page order: newest first within a page. A later page can hold a transfer newer than the oldest item of an earlier page in the other direction (sent and received are paged separately).
 
+Transaction lookup (Investigator tool `lookup_transaction`) uses `eth_getTransactionByHash` with `eth_getTransactionReceipt` on EVM networks and `getTransaction` (finalized, json encoding) on Solana. No new endpoint or credential. A missing transaction is `not_found`. A provider failure is `unavailable` with a reason.
+
 ### 5.5 GoPlus Security
 
 | Item | Requirement |

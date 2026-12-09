@@ -34,6 +34,9 @@ export function buildReport({ entities, calls }) {
         else if (k.outcome === 'unavailable') unavailable.push({ ...item, reason: k.unavailableReason ?? 'unavailable' });
       }
       for (const nc of r?.notCovered ?? []) unavailable.push({ source: ref, networkId: r.networkId, title: nc.id, reason: nc.reason });
+    } else if (c.tool === 'lookup_transaction') {
+      for (const k of r?.confirmed ?? []) confirmed.push({ source: ref, networkId: r.networkId, severity: k.severity ?? null, title: k.title, uncertaintyNote: k.note ?? null });
+      if (r?.status !== 'available') unavailable.push({ source: ref, networkId: r?.networkId, title: 'Transaction lookup', reason: r?.reason ?? 'unavailable' });
     } else if (c.tool === 'check_transaction') {
       // Safe Trade already keeps the classes apart. Copy each into the matching bucket.
       for (const k of r?.confirmed ?? []) confirmed.push({ source: ref, severity: k.severity ?? null, title: k.title, uncertaintyNote: k.note ?? null });

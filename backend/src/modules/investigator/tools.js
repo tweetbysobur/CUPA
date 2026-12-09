@@ -18,7 +18,7 @@ function check(schema, input) {
   }
 }
 
-export function createToolRegistry({ prisma, portfolio, security, tokenIntel, safeTrade }) {
+export function createToolRegistry({ prisma, portfolio, security, tokenIntel, safeTrade, txLookup }) {
   const tools = [
     {
       name: 'list_my_wallets',
@@ -58,6 +58,12 @@ export function createToolRegistry({ prisma, portfolio, security, tokenIntel, sa
       schema: { type: 'object', properties: { findingId: { type: 'string', uuid: true } }, required: ['findingId'] },
       run: ({ auth }, i) => security.finding(auth, i.findingId),
     },
+    ...(txLookup ? [{
+      name: 'lookup_transaction',
+      description: 'Look up one mined transaction by hash (EVM) or signature (Solana) on a named network. Reports execution status, sender, target and decoded calldata. Not found and provider failures are reported as such.',
+      schema: { type: 'object', properties: { networkId: { type: 'string', maxLength: 40 }, hash: { type: 'string', maxLength: 100 } }, required: ['networkId', 'hash'] },
+      run: ({ auth }, i) => txLookup.lookup(auth, i),
+    }] : []),
     {
       name: 'check_transaction',
       description: 'Decode and check a transaction. EVM: networkId, to, data, value and from (the sending wallet, needed to simulate). Solana: networkId and transaction. Simulation is reported unavailable when it cannot run.',

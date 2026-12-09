@@ -257,3 +257,11 @@ Limitations:
 - Real multi day history accumulates over time. None exists yet in production.
 - Retention runs through `scripts/retention.js --apply`. It needs a scheduler. The default is a dry run.
 - "New" asset means new between snapshots, not proof of a purchase.
+
+## 15. Investigator transaction lookup (9 December 2026, local)
+
+What was built: the Investigator tool `lookup_transaction`. It reads one mined transaction by EVM hash or Solana signature on a named network through the existing `tx_receipt` and `solana_tx` provider reads. It reports execution status, sender, target and decoded calldata. An unlimited approval or operator grant that succeeded becomes a confirmed fact. A reverted or pending transaction never does. Not found and provider failure stay unavailable, never clean.
+
+Evidence: 6 unit tests in `backend/tests/tx-lookup.test.js` and the 11 existing Investigator tests pass. All use scripted fakes (MOCK).
+
+Not verified: no live run. No Alchemy key is set in this session, so the lookup has not been exercised against a real chain. Solana lookup summarises the json encoding only and does not decode instructions.
