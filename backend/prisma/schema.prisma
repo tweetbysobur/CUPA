@@ -522,9 +522,26 @@ model ScoringVersion {
   id             String   @id
   rulesReference String   @map("rules_reference")
   provisional    Boolean  @default(true)
+  // Null for v1-provisional, whose parameters live in code. Immutable once a version is activated or used.
+  parameters     Json?
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@map("scoring_version")
+}
+
+// Append-only history of the active scoring version (D-19). Separate from audit_log. Inserted by the owner role only.
+model ScoringActivation {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  seq               BigInt   @default(autoincrement())
+  scoringVersionId  String   @map("scoring_version_id")
+  kind              String
+  previousVersionId String?  @map("previous_version_id")
+  activatedBy       String   @map("activated_by")
+  approvedBy        String   @map("approved_by")
+  reason            String
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("scoring_activation")
 }
 
 model ScoringCategoryRange {

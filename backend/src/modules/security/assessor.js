@@ -12,7 +12,8 @@
 // check never changes or resolves a finding.
 import { randomUUID } from 'node:crypto';
 import { approvalRef, approvalSpenderRisk, CHECKS, findingKey, heldTokenSecurity, solanaDelegateScan, solanaMintAuthority, solanaTokenDelegate, unavailableListCheck, walletAddressReputation } from './rules.js';
-import { SCORING_V1, scoreChecks } from './scoring.js';
+import { coverageOf } from './coverage.js';
+import { activeEngine } from './scoring-registry.js';
 
 const SEVERITY_RANK = { informational: 0, low: 1, medium: 2, high: 3, critical: 4 };
 
@@ -41,11 +42,26 @@ const first = (r) => r.networks[0];
 
 // notify: optional (tx, { userId, walletNetwork, opened, escalated, resolved }) run inside the
 // assessment transaction, so a stored change and its notification commit together.
-export function createAssessor({ prisma, retrieval, options = {}, now = () => new Date(), log = null, notify = null }) {
+// engineFor: resolves the scoring engine for a run. Production uses the active version. Tests may inject one.
+export function createAssessor({ prisma, retrieval, options = {}, now = () => new Date(), log = null, notify = null, engineFor = activeEngine }) {
   const o = { ...ASSESSMENT_DEFAULTS, ...options };
 
   // Provider data for one wallet network. Every failure stays an unavailable result.
-  async function gather(target, wn) {
+  // v2: priced tokens first (by value), the rest in provider order. v1 keeps provider order.
+  async function prioritise(held, wn, engine) {
+    if (engine.engine !== 'v2') return { held, pricedFirst: false };
+    try {
+      const snap = await prisma.balanceSnapshot.findFirst({ where: { walletNetworkId: wn.id }, orderBy: { snapshotDate: 'desc' }, select: { items: { select: { contract: true, valueUsd: true } } } });
+      const value = new Map((snap?.items ?? []).filter((i) => i.contract && i.valueUsd !== null).map((i) => [i.contract.toLowerCase(), Number(i.valueUsd)]));
+      if (!value.size) return { held, pricedFirst: false };
+      const v = (t) => value.get(String(t.contract).toLowerCase()) ?? -1;
+      return { held: held.map((t, i) => ({ t, i })).sort((a, b) => v(b.t) - v(a.t) || a.i - b.i).map((x) => x.t), pricedFirst: true };
+    } catch {
+      return { held, pricedFirst: false };
+    }
+  }
+
+  async function gather(target, wn, engine) {
     const evm = target.network.ecosystem === 'evm';
     const solana = target.network.ecosystem === 'solana';
     const [address, approvals, balances, tokenAccounts] = await Promise.all([
@@ -60,6 +76,8 @@ export function createAssessor({ prisma, retrieval, options = {}, now = () => ne
     if (solana && !held.length && tokenAccounts?.status === 'available') {
       held = [...new Map(tokenAccounts.data.items.filter((t) => t.rawAmount !== '0').map((t) => [t.mint, { contract: t.mint, rawAmount: t.rawAmount }])).values()];
     }
+    const ordered = await prioritise(held, wn, engine);
+    held = ordered.held;
     const tokens = held.slice(0, o.maxTokensPerRun).map((t) => t.contract);
     const openRefs = async (checkId) =>
       (await prisma.securityFinding.findMany({ where: { walletNetworkId: wn.id, status: 'open', findingKey: { startsWith: `${checkId}:` } }, select: { findingKey: true } })).map((f) => f.findingKey.split(':').slice(2).join(':'));
@@ -84,7 +102,7 @@ export function createAssessor({ prisma, retrieval, options = {}, now = () => ne
     }
     const allowance = evm && pairs.size ? await retrieval.retrieve([target], 'allowance', { pairs: [...pairs.values()] }).then(first) : null;
 
-    return { address, approvals, balances, held, tokens, tokenResults, listed, pairs, allowance, tokenAccounts, openDelegates, openMints };
+    return { pricedFirst: ordered.pricedFirst, address, approvals, balances, held, tokens, tokenResults, listed, pairs, allowance, tokenAccounts, openDelegates, openMints };
   }
 
   // Solana: token account delegates and mint authorities, read on-chain. Accounts
@@ -158,12 +176,31 @@ export function createAssessor({ prisma, retrieval, options = {}, now = () => ne
     return ['balances'];
   }
 
-  async function store(wn, target, g, checks, scored, startedAt) {
+  // Open findings whose check did not complete in this run. Their original timestamps and status are kept.
+  async function carriedFindings(wn, checks) {
+    const covered = new Set(checks.filter((c) => c.status === 'completed').map((c) => findingKey(c, wn.networkId)));
+    const open = await prisma.securityFinding.findMany({ where: { walletNetworkId: wn.id, status: 'open' } });
+    const pending = open.filter((f) => !covered.has(f.findingKey));
+    if (!pending.length) return [];
+    const latest = await prisma.securityCheck.findMany({ where: { id: { in: pending.map((f) => f.latestCheckId) } } });
+    const byId = new Map(latest.map((c) => [c.id, c]));
+    return pending.flatMap((f) => {
+      const c = byId.get(f.latestCheckId);
+      if (!c || c.status !== 'completed') return [];
+      return [{
+        checkId: c.checkId, targetType: c.targetType, targetRef: c.targetRef, status: 'completed', outcome: f.classification, confidence: c.confidence,
+        finding: { severity: f.severity, title: f.title }, detail: c.detail, securityCheckId: c.id, findingId: f.id,
+        firstSeenAt: f.firstSeenAt, lastSeenAt: f.lastSeenAt, evidenceRetrievedAt: c.retrievedAt, providerId: null,
+      }];
+    });
+  }
+
+  async function store(wn, target, g, checks, scored, startedAt, engine, carried, coverage) {
     const runId = randomUUID();
     const at = now();
     const evidence = evidenceFor(wn.networkId, target, g);
     const evidenceByKey = new Map(evidence.map((e) => [e.key, e.id]));
-    const rows = checks.map((c) => ({ ...c, id: randomUUID() }));
+    const rows = checks;
     const opened = [];
     const escalated = [];
     const resolved = [];
@@ -219,11 +256,15 @@ export function createAssessor({ prisma, retrieval, options = {}, now = () => ne
         const assessment = await tx.riskAssessment.create({
           data: {
             targetType: 'wallet', targetRef: target.address, networkId: wn.networkId, walletNetworkId: wn.id, score: scored.score, category: scored.category,
-            scoringVersionId: SCORING_V1.id, explanation: { ...scored.explanation, startedAt: startedAt.toISOString() }, calculatedAt: at,
+            scoringVersionId: engine.id, explanation: { ...scored.explanation, ...(engine.engine === 'v2' ? { coverage } : {}), startedAt: startedAt.toISOString() }, calculatedAt: at,
           },
         });
         const role = (c) => (c.status === 'unavailable' ? 'unavailable' : c.outcome === 'no_issue_detected' ? 'completed_no_issue' : 'contributing');
-        await tx.riskAssessmentCheck.createMany({ data: rows.map((c) => ({ riskAssessmentId: assessment.id, securityCheckId: c.id, networkId: wn.networkId, role: role(c) })) });
+        const links = rows.map((c) => ({ riskAssessmentId: assessment.id, securityCheckId: c.id, networkId: wn.networkId, role: role(c) }));
+        // v2: findings carried forward and still inside their window count as contributing, linked to their latest check.
+        const counted = new Set((scored.explanation.contributions ?? []).filter((x) => x.carriedForward).map((x) => x.securityCheckId));
+        for (const id of counted) links.push({ riskAssessmentId: assessment.id, securityCheckId: id, networkId: wn.networkId, role: 'contributing' });
+        await tx.riskAssessmentCheck.createMany({ data: links, skipDuplicates: true });
       }
     });
     return { checks: rows.length, opened, escalated, resolved, assessed: Boolean(scored) };
@@ -241,10 +282,15 @@ export function createAssessor({ prisma, retrieval, options = {}, now = () => ne
       const startedAt = now();
       const network = { id: wn.network.id, ecosystem: wn.network.ecosystem, chainId: wn.network.chainId === null ? null : Number(wn.network.chainId) };
       const target = { network, address: wn.wallet.address };
-      const g = await gather(target, wn);
-      const checks = evaluate(target, g);
-      const scored = scoreChecks(checks, { tokensNotChecked: Math.max(0, g.held.length - g.tokens.length) });
-      const result = await store(wn, target, g, checks, scored, startedAt);
+      // An active version this code cannot run stops the assessment. It never falls back to another version.
+      const engine = await engineFor(prisma);
+      const g = await gather(target, wn, engine);
+      const checks = evaluate(target, g).map((c) => ({ ...c, id: randomUUID() }));
+      const tokensSkipped = Math.max(0, g.held.length - g.tokens.length);
+      const carried = engine.engine === 'v2' ? await carriedFindings(wn, checks) : [];
+      const coverage = coverageOf(checks, { tokensHeld: g.held.length, tokensChecked: g.tokens.length, tokenLimit: o.maxTokensPerRun, pricedFirst: g.pricedFirst });
+      const scored = engine.score(checks, { tokensSkipped, carried, asOf: startedAt });
+      const result = await store(wn, target, g, checks, scored, startedAt, engine, carried, coverage);
       log?.info?.({ walletNetworkId, checks: result.checks, opened: result.opened.length, assessed: result.assessed }, 'security assessment stored');
       return { ...result, walletNetworkId, userId: wn.wallet.userId, networkId: wn.networkId };
     },

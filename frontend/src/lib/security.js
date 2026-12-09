@@ -29,13 +29,57 @@ export function unavailableMeaning(check) {
   return "This check is not part of this score.";
 }
 
-// The headline for one network. Never says "safe": 0 means only that completed checks found nothing.
+// What an area of checks is called in the coverage list.
+export const DOMAIN_LABEL = {
+  address_reputation: "Address reputation",
+  approvals: "Token approvals",
+  token_security: "Held token contracts",
+  token_accounts: "Token account delegates",
+  mint_authorities: "Mint authorities and extensions",
+};
+export const COVERAGE_STATE_LABEL = {
+  completed: "Checked",
+  partial: "Partly checked",
+  unavailable: "Could not be checked",
+  notApplicable: "Not applicable on this network",
+};
+export const domainLabel = (d) => DOMAIN_LABEL[d] ?? d;
+
+// Facts a contribution can name, in plain words. Unknown names fall back to the raw name with spaces.
+export const factorLabel = (f) => String(f ?? "").replace(/^check:/, "").replace(/^address:/, "").replaceAll("_", " ");
+
+// The headline for one network. Never says "safe". A zero without full coverage is neutral, never green (D-19).
+// New assessments carry `state`. An older one without it keeps the previous rules, but a zero is still neutral
+// when the API says the coverage was not recorded.
 export function scoreHeadline(network) {
   const a = network.assessment;
   if (!a) {
     if (network.unavailableChecks?.length) return { text: "Not assessed: every check was unavailable", tone: "unavailable" };
     return { text: "Not assessed yet", tone: "unavailable" };
   }
-  if (a.score === 0) return { text: "No risk indicators in completed checks", tone: CATEGORY_TONE.informational };
-  return { text: `${CATEGORY_LABEL[a.category]} risk, ${a.score} of 100`, tone: CATEGORY_TONE[a.category] };
+  if (a.score === 0) {
+    if (a.state === "no_indicators_full") return { text: "No risk indicators in completed checks", tone: CATEGORY_TONE.informational };
+    if (a.state === "no_indicators_partial") return { text: "No risk indicators in the checks that ran, but coverage is incomplete", tone: "unavailable" };
+    if (a.state === "no_indicators_unknown_coverage") return { text: "No risk indicators in completed checks. Coverage was not recorded for this assessment", tone: "unavailable" };
+    return { text: "No risk indicators in completed checks", tone: CATEGORY_TONE.informational };
+  }
+  const bound = a.atLeast ? "at least " : "";
+  return { text: `${CATEGORY_LABEL[a.category]} risk, ${bound}${a.score} of 100`, tone: CATEGORY_TONE[a.category] };
+}
+
+// One line for the coverage: how many checks completed, could not run, or do not apply.
+export function coverageLine(coverage) {
+  if (!coverage) return null;
+  const parts = [`${coverage.completed} completed`];
+  if (coverage.unavailable) parts.push(`${coverage.unavailable} could not run`);
+  if (coverage.notApplicable) parts.push(`${coverage.notApplicable} not applicable`);
+  const t = coverage.tokens;
+  if (t?.skipped) parts.push(`${t.skipped} of ${t.held} held tokens not checked (limit ${t.limit} per run${t.pricedFirst ? ", highest value first" : ""})`);
+  return parts.join(", ");
+}
+
+// The evidence line of one contribution. A carried-forward finding keeps its original times.
+export function contributionTime(c) {
+  if (c.carriedForward) return { carried: true, firstSeenAt: c.carriedForward.firstSeenAt, lastSeenAt: c.carriedForward.lastSeenAt };
+  return { carried: false, retrievedAt: c.retrievedAt ?? null };
 }

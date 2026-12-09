@@ -13,7 +13,7 @@ const RANK = { informational: 0, low: 1, medium: 2, high: 3, critical: 4 };
 const LABEL = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low', informational: 'Informational' };
 const CLASS = { confirmed_finding: 'Confirmed finding', potential_risk: 'Potential risk' };
 
-export const DEFAULT_MIN_SEVERITY = 'low';
+export const DEFAULT_MIN_SEVERITY = 'medium';
 
 export function buildNotifications({ userId, walletId, networkName, opened = [], escalated = [], resolved = [] }) {
   const link = `/wallets/${walletId}`;

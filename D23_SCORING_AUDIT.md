@@ -392,12 +392,12 @@ Implementation status (updated as work passes tests):
 
 | Item | Status |
 |---|---|
-| Documentation first | Done |
-| Migration, grants, history table | In progress |
-| Scoring v2 engine, v1 kept | In progress |
-| Coverage model and assessor | In progress |
-| API, notification default, interface | In progress |
-| Labelled scenario set and full test run | In progress |
+| Documentation first | Done (8419c5a) |
+| Migration, grants, history table | Done locally. Verified by real-role DB tests. Not applied to any production database. |
+| Scoring v2 engine, v1 kept | Done. Unit and DB tests pass. v1 file unchanged. |
+| Coverage model and assessor | Done. Unit and DB tests pass. |
+| API, notification default, interface | Done. Unit, DB and local browser checks pass. |
+| Labelled scenario set | Partly done. 27 engineering-labelled scenarios run. T27 asks for 30 or more labelled by the calibration owner. Product and security approval of the expected outcomes is pending. |
 | Production activation | Not started and not in scope. Separate approval. |
 
 ## Appendix: files inspected

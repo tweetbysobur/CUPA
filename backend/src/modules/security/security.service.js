@@ -8,6 +8,8 @@
 import { noopAudit } from '../audit/audit.js';
 import { AuthenticationRequiredError, NotFoundError, ValidationError } from '../../utils/errors.js';
 import { enqueueAssessment, securityAssessKey } from './jobs.js';
+import { NOT_APPLICABLE_REASONS, stateFor } from './scoring-v2.js';
+import { coverageNote } from './coverage.js';
 
 const iso = (d) => d?.toISOString() ?? null;
 
@@ -56,6 +58,32 @@ function checkDto(c) {
   };
 }
 
+// The assessment as the API shows it. Every v1 field stays. D-19 adds engine, state, atLeast, coverage and contributions.
+// An assessment made before coverage was recorded has no coverage. A zero score there is never shown as "no risk".
+export function assessmentDto(a) {
+  const e = a.explanation ?? {};
+  const engine = e.engine ?? 'v1';
+  const coverage = e.coverage ?? null;
+  const st = coverage ? stateFor(a.score, coverage) : { state: a.score > 0 ? 'findings' : 'no_indicators_unknown_coverage', atLeast: null };
+  return {
+    id: a.id,
+    score: a.score,
+    category: a.category,
+    scoringVersion: a.scoringVersionId,
+    engine,
+    provisional: e.provisional !== false,
+    calculatedAt: iso(a.calculatedAt),
+    state: st.state,
+    atLeast: st.atLeast,
+    coverage,
+    coverageNote: coverage ? coverageNote(coverage.level, coverage.tokens?.skipped ?? 0) : null,
+    contributions: e.contributions ?? [],
+    expiredContributions: e.expiredContributions ?? [],
+    capApplied: e.capApplied ?? false,
+    explanation: e,
+  };
+}
+
 export function createSecurityService({ prisma, queue, audit = noopAudit }) {
   async function ownedWallet(userId, walletId) {
     const wallet = await prisma.wallet.findFirst({
@@ -86,20 +114,15 @@ export function createSecurityService({ prisma, queue, audit = noopAudit }) {
     }
     const findings = await prisma.securityFinding.findMany({ where: { walletNetworkId: wn.id, status: 'open' }, orderBy: [{ lastSeenAt: 'desc' }] });
     const pending = await prisma.job.findFirst({ where: { dedupKey: { in: [securityAssessKey(wn.id), securityAssessKey(wn.id, true)] }, status: { in: ['pending', 'running'] } }, select: { status: true } });
+    const unavailable = checks.filter((c) => c.role === 'unavailable');
+    const notApplicable = unavailable.filter((c) => NOT_APPLICABLE_REASONS.has(c.unavailableReason));
     return {
       networkId: wn.networkId,
       name: wn.network.name,
-      assessment: assessment && {
-        id: assessment.id,
-        score: assessment.score,
-        category: assessment.category,
-        scoringVersion: assessment.scoringVersionId,
-        provisional: assessment.explanation?.provisional !== false,
-        calculatedAt: iso(assessment.calculatedAt),
-        explanation: assessment.explanation,
-      },
+      assessment: assessment && assessmentDto(assessment),
       findings: findings.sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]).map((f) => findingDto(f, wn.network)),
-      unavailableChecks: checks.filter((c) => c.role === 'unavailable'),
+      unavailableChecks: unavailable.filter((c) => !NOT_APPLICABLE_REASONS.has(c.unavailableReason)),
+      notApplicableChecks: notApplicable,
       completedChecks: checks.filter((c) => c.role !== 'unavailable').length,
       assessmentPending: pending?.status ?? null,
     };

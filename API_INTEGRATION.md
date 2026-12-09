@@ -177,9 +177,9 @@ Balance snapshots (9 December). The daily job `portfolio.snapshot.schedule` enqu
 - Wallets with no native balance row get no snapshot. In local testing 21 of 25 wallet networks stored one: 13 complete and 8 partial.
 - Endpoint: `GET /v1/portfolio/history?days=1|7|30|90&walletId=`. It returns changes, per network coverage and snapshot timestamps.
 
-### Wallet security assessment (D-19, additive, in progress)
+### Wallet security assessment (D-19, additive)
 
-`GET /v1/wallets/:id/security` keeps every existing field. For each network it adds, alongside `assessment`: `assessment.state` (`findings`, `no_indicators_full`, `no_indicators_partial`, `no_indicators_unknown_coverage` for assessments made before coverage was recorded), `assessment.atLeast` (true when coverage is not full), `assessment.coverage` (domains, tokens checked and skipped, not applicable areas, level), `assessment.contributions` (group, factor, severity, class, points, evidence time, carried forward flag, expired flag), `assessment.scoringVersion` and `assessment.engine`. `unavailableChecks` no longer lists structurally unsupported checks. They appear in `notApplicableChecks`. A v1 assessment loads unchanged and shows `engine` v1.
+`GET /v1/wallets/:id/security` keeps every existing field. For each network it adds, alongside `assessment`: `assessment.state` (`findings`, `no_indicators_full`, `no_indicators_partial`, `no_indicators_unknown_coverage` for assessments made before coverage was recorded), `assessment.atLeast` (true when coverage is not full), `assessment.coverage` (domains, tokens checked and skipped, not applicable areas, level), `assessment.contributions` (group, factor, severity, class, points, evidence time, carried forward flag, expired flag), `assessment.scoringVersion`, `assessment.engine`, `assessment.coverageNote`, `assessment.expiredContributions` and `assessment.capApplied`. `unavailableChecks` no longer lists structurally unsupported checks. They appear in `notApplicableChecks`. A v1 assessment loads unchanged and shows `engine` v1.
 
 ### Account audit history
 

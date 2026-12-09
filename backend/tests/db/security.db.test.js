@@ -235,7 +235,7 @@ test('database: checks, evidence and assessments are append-only; scoring versio
   await assert.rejects(owner.$executeRaw`UPDATE security_check SET outcome = 'no_issue_detected'`, /append-only/);
   await assert.rejects(owner.$executeRaw`UPDATE evidence SET provider_id = 'x'`, /append-only/);
   await assert.rejects(owner.$executeRaw`UPDATE risk_assessment SET score = 0`, /append-only/);
-  await assert.rejects(owner.$executeRaw`UPDATE scoring_category_range SET max_score = 33 WHERE category = 'low'`, /in use/);
+  await assert.rejects(owner.$executeRaw`UPDATE scoring_category_range SET max_score = 33 WHERE category = 'low'`, /in use|activated and cannot change/);
 });
 
 test('grants: the API cannot write checks, findings or scores; the worker cannot rewrite a check', { skip }, async () => {
@@ -276,7 +276,7 @@ test('notifications: one per opened, escalated and resolved finding, never repea
 test('notifications: preferences filter by severity and can turn in-app off', { skip }, async () => {
   const { wn } = await setup();
   const notes = createNotificationsService({ prisma: api });
-  assert.deepEqual(await notes.preferences(alice), { channel: 'in_app', enabled: true, minSeverity: 'low', externalChannels: [
+  assert.deepEqual(await notes.preferences(alice), { channel: 'in_app', enabled: true, minSeverity: 'medium', externalChannels: [
     { channel: 'email', available: false, linked: true, enabled: false, minSeverity: 'medium' },
     { channel: 'telegram', available: false, linked: false, enabled: false, minSeverity: 'medium' },
   ] });
@@ -334,7 +334,8 @@ test('solana: a live-shaped delegate is a confirmed finding with on-chain eviden
   assert.equal(f.classification, 'confirmed_finding');
   assert.equal(f.severity, 'medium');
   assert.ok(!sol.findings.some((x) => x.checkId === 'approval_spender_risk'), 'no EVM approval check on Solana');
-  assert.ok(sol.unavailableChecks.some((c) => c.checkId === 'wallet_address_reputation'), 'address check stays unavailable, not clean');
+  assert.ok(sol.notApplicableChecks.some((c) => c.checkId === 'wallet_address_reputation'), 'address check is not applicable on Solana (D-19 decision 7), never reported as clean');
+  assert.ok(!sol.unavailableChecks.some((c) => c.checkId === 'wallet_address_reputation'));
   const detail = await security.finding(alice, f.id);
   assert.deepEqual(detail.evidence.map((e) => e.capability), ['token_accounts']);
 

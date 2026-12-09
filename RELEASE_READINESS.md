@@ -348,7 +348,9 @@ Decision needed from you: 13 questions in section J of the report. Until they ar
 
 ## 21. D-19 scoring v2 implementation (in progress, 9 December 2026)
 
-Status: IN PROGRESS. Nothing here is verified yet. This section is updated with exact test results when each part passes. D-19 is not complete.
+Status: IMPLEMENTED AND TESTED LOCALLY. D-19 is NOT complete. Open: calibration-owner approval of the expected outcomes, the 30 or more scenario set (T27, 27 exist), a measured coverage distribution on real wallets, and the production migration and activation approvals.
+
+Local evidence (9 December 2026): backend unit 373 pass, 0 fail. Database tests with real roles 168 pass, 0 fail. Frontend 46 pass, 0 fail, lint clean. Browser run against a local backend and a local e2e database with v2 activated locally: 21 of 21 checks pass (script kept in the session scratchpad, not in the repository). Fake providers were used for the assessor runs. No live provider check was made for D-19. The e2e database now holds a local v2 activation that cannot be deleted by design.
 
 Approved decisions: D23_SCORING_AUDIT.md section K (all 13, Q3 as option b: a potential-only assessment caps at High and Critical needs a confirmed finding).
 

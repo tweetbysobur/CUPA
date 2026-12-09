@@ -7,7 +7,7 @@ import { FormMessage } from "@/components/ui/field";
 import { Panel } from "@/components/ui/panel";
 import { Status } from "@/components/ui/status";
 import { apiGet, apiRequest } from "@/lib/api";
-import { checkLabel, CLASS_LABEL, scoreHeadline, SEVERITY_LABEL, unavailableMeaning } from "@/lib/security";
+import { checkLabel, CLASS_LABEL, COVERAGE_STATE_LABEL, contributionTime, coverageLine, domainLabel, factorLabel, scoreHeadline, SEVERITY_LABEL, unavailableMeaning } from "@/lib/security";
 import { formatDateTime, reasonText, shortAddress, walletFailure } from "@/lib/wallets";
 
 const POLL_MS = 5000;
@@ -46,6 +46,55 @@ export function FindingRow({ f, showWallet = false }) {
   );
 }
 
+function CoverageList({ coverage }) {
+  return (
+    <div className="mt-3">
+      <p className="text-xs font-medium text-fg">Coverage</p>
+      <ul className="mt-1 space-y-1">
+        {coverage.domains.map((d) => (
+          <li key={d.domain} className="text-xs text-fg-2">
+            <span className="text-fg">{domainLabel(d.domain)}</span>: {COVERAGE_STATE_LABEL[d.state] ?? d.state}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Contributions({ items }) {
+  return (
+    <div className="mt-3">
+      <p className="text-xs font-medium text-fg">What the score counts</p>
+      <ul className="mt-1 divide-y divide-border">
+        {items.map((c) => {
+          const t = contributionTime(c);
+          return (
+            <li key={`${c.group}:${c.factor ?? c.checkId}`} className="py-2 text-xs first:pt-0 last:pb-0">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <Status tone={SEVERITY_TONE[c.severity]}>
+                  <span className="text-fg">{SEVERITY_LABEL[c.severity]}</span>
+                </Status>
+                <span className="text-fg-2">{CLASS_LABEL[c.classification] ?? c.classification}</span>
+                <span className="text-fg">{factorLabel(c.factor ?? c.checkId)}</span>
+                <span className="text-fg-2">{c.points} points{c.counted === "extra" ? " (adds to the highest)" : ""}</span>
+              </div>
+              <p className="mt-0.5 flex flex-wrap gap-x-3 text-fg-2">
+                <span>{checkLabel(c.checkId)}</span>
+                {t.carried ? (
+                  <span>Carried forward, not re-checked this run. First seen {formatDateTime(t.firstSeenAt)}, last confirmed {formatDateTime(t.lastSeenAt)}</span>
+                ) : (
+                  t.retrievedAt && <span>Evidence {formatDateTime(t.retrievedAt)}</span>
+                )}
+                {c.facts?.length > 1 && <span>{c.facts.length} related facts counted once</span>}
+              </p>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 function NetworkSecurity({ n }) {
   const head = scoreHeadline(n);
   const a = n.assessment;
@@ -63,9 +112,25 @@ function NetworkSecurity({ n }) {
       {a && (
         <p className="mt-1 text-xs text-fg-2">
           {a.score === 0 ? "This is not a guarantee of safety. " : ""}
-          Scoring {a.scoringVersion}{a.provisional ? ", provisional until calibrated" : ""}. {n.completedChecks} checks completed, {n.unavailableChecks.length} unavailable
-          {a.explanation?.tokensNotChecked ? `, ${a.explanation.tokensNotChecked} held tokens not checked in this run` : ""}.
+          Scoring {a.scoringVersion}{a.provisional ? ", provisional until calibrated" : ""}.
+          {a.coverage ? ` ${coverageLine(a.coverage)}.` : ` ${n.completedChecks} checks completed, ${n.unavailableChecks.length} unavailable${a.explanation?.tokensNotChecked ? `, ${a.explanation.tokensNotChecked} held tokens not checked in this run` : ""}.`}
         </p>
+      )}
+      {a?.coverageNote && <p className="mt-1 text-xs text-fg-2">{a.coverageNote} The score covers only what ran.</p>}
+      {a?.capApplied && <p className="mt-1 text-xs text-fg-2">Highest category without a confirmed finding is High, so this score stops there.</p>}
+      {a?.coverage && <CoverageList coverage={a.coverage} />}
+      {a?.contributions?.length > 0 && <Contributions items={a.contributions} />}
+      {a?.expiredContributions?.length > 0 && (
+        <div className="mt-3">
+          <p className="text-xs font-medium text-fg">Open findings no longer counted</p>
+          <ul className="mt-1 space-y-1">
+            {a.expiredContributions.map((c) => (
+              <li key={`${c.checkId}:${c.targetRef}`} className="text-xs text-fg-2">
+                {checkLabel(c.checkId)} <span className="font-mono">{shortAddress(c.targetRef.split("|")[0])}</span>: last seen {formatDateTime(c.lastSeenAt)}. {c.reason}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {n.assessmentPending && <p className="mt-1 text-xs text-fg-2" role="status">A new check is {n.assessmentPending === "running" ? "running" : "queued"}.</p>}
 
@@ -75,6 +140,17 @@ function NetworkSecurity({ n }) {
             <FindingRow key={f.id} f={f} />
           ))}
         </ul>
+      )}
+
+      {n.notApplicableChecks?.length > 0 && (
+        <div className="mt-3">
+          <p className="text-xs font-medium text-fg">Not applicable on this network</p>
+          <ul className="mt-1 space-y-1">
+            {n.notApplicableChecks.map((c) => (
+              <li key={c.id} className="text-xs text-fg-2">{checkLabel(c.checkId)}: not offered for this network, so it is not part of the score and not counted against coverage.</li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {n.unavailableChecks.length > 0 && (

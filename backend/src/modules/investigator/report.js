@@ -18,7 +18,7 @@ export function buildReport({ entities, calls }) {
     const ref = `${c.tool}#${c.seq}`;
     if (c.tool === 'wallet_security') {
       for (const n of r?.networks ?? []) {
-        if (n.assessment) scores.push({ source: ref, networkId: n.networkId, score: n.assessment.score, category: n.assessment.category, provisional: n.assessment.provisional });
+        if (n.assessment) scores.push({ source: ref, networkId: n.networkId, score: n.assessment.score, category: n.assessment.category, provisional: n.assessment.provisional, scoringVersion: n.assessment.scoringVersion, state: n.assessment.state ?? null, atLeast: n.assessment.atLeast ?? null });
         for (const f of n.findings ?? []) {
           const item = { source: ref, networkId: n.networkId, severity: f.severity, title: f.title, findingId: f.id, uncertaintyNote: f.uncertaintyNote ?? null };
           (f.classification === 'confirmed_finding' ? confirmed : potential).push(item);
