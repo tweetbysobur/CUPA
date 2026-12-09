@@ -1,14 +1,15 @@
-// Safe Trade (Phase 8, decision: pasted transaction, no simulation). The user pastes
+// Safe Trade (Phase 8, pasted transaction, simulation since 9 December 2026). The user pastes
 // a transaction request. CUPA decodes it and checks the addresses and token with
 // GoPlus. It never builds, signs or sends a trade, and stores nothing.
 //
 // Output keeps three classes apart (PRD 8.3):
 //   confirmed   facts read from the calldata itself (for example an unlimited approval)
 //   potential   provider-reported risks, with an uncertainty note
-//   unavailable checks that could not run, with the reason; simulation is always here
+//   unavailable checks that could not run, with the reason; simulation is here when it did not run
 import { AuthenticationRequiredError, ValidationError } from '../../utils/errors.js';
 import { heldTokenSecurity, walletAddressReputation } from '../security/rules.js';
 import { decodeTransaction, DecodeError } from './decode.js';
+import { simulationSection } from './simulation.js';
 import {
   decodeInstructions, parseTransaction, resolveAccounts, SolanaDecodeError, solanaConfirmedFacts, solanaOutflows, transactionBytes,
 } from './solana-decode.js';
@@ -51,10 +52,14 @@ async function checkSolana({ network, body, retrieval }) {
   }));
   for (const c of checks.filter((x) => x.status === 'unavailable')) unavailable.push({ role: c.role, roleLabel: c.roleLabel, address: c.targetRef, check: c.checkId, reason: c.unavailableReason });
   unavailable.push({ role: 'addresses', roleLabel: 'Address reputation', address: null, check: 'address_security', reason: 'unsupported_capability' });
-  unavailable.push({ role: 'simulation', roleLabel: 'Transaction simulation', address: null, check: 'simulation', reason: 'not_available' });
+  const simRaw = (await retrieval.retrieve([{ network: net, address: accounts[0]?.key ?? wallet ?? 'unknown' }], 'simulation', { transaction: Buffer.from(transactionBytes(transaction)).toString('base64') })).networks[0];
+  const sim = simulationSection(simRaw);
+  if (sim.unavailable) unavailable.push(sim.unavailable);
+  potential.push(...sim.potential);
   const clean = checks.filter((c) => c.status === 'completed' && c.outcome === 'no_issue_detected').map((c) => ({ role: c.role, roleLabel: c.roleLabel, address: c.targetRef, providerId: c.providerId }));
   return {
     network: { id: network.id, name: network.name },
+    simulation: sim.simulation,
     decoded: {
       kind: 'solana_transaction',
       version: parsed.version,
@@ -69,7 +74,7 @@ async function checkSolana({ network, body, retrieval }) {
     potentialRisks: potential,
     noIssueDetected: clean,
     unavailableChecks: unavailable,
-    note: 'No issue detected means only that the completed checks found nothing. It is not a guarantee. CUPA did not simulate this transaction, and it reads the instructions as written, not their effects inside other programs.',
+    note: 'No issue detected means only that the completed checks found nothing. It is not a guarantee. CUPA reads the instructions as written, not their effects inside other programs. See the simulation section for what the provider computed.',
   };
 }
 
@@ -109,6 +114,7 @@ export function createSafeTradeService({ prisma, retrieval }) {
       }
       if (network.ecosystem !== 'evm') throw new ValidationError('Safe Trade checks EVM and Solana transactions only.', [{ field: 'networkId', code: 'UNSUPPORTED_ECOSYSTEM' }]);
       if (body.transaction !== undefined || body.wallet !== undefined) throw new ValidationError('For EVM, give to, value and data.', [{ field: 'transaction', code: 'NOT_FOR_EVM' }]);
+      if (body.from !== undefined && (typeof body.from !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(body.from))) throw new ValidationError('from must be an EVM address.', [{ field: 'from', code: 'INVALID_ADDRESS' }]);
       let decoded;
       try {
         decoded = decodeTransaction({ to, value, data });
@@ -132,17 +138,24 @@ export function createSafeTradeService({ prisma, retrieval }) {
         classification: 'potential_risk', role: c.role, roleLabel: c.roleLabel, address: c.targetRef, severity: c.finding.severity, title: c.finding.title, note: c.finding.uncertaintyNote, providerId: c.providerId, retrievedAt: c.retrievedAt,
       }));
       const unavailable = checks.filter((c) => c.status === 'unavailable').map((c) => ({ role: c.role, roleLabel: c.roleLabel, address: c.targetRef, check: c.checkId, reason: c.unavailableReason }));
-      unavailable.push({ role: 'simulation', roleLabel: 'Transaction simulation', address: null, check: 'simulation', reason: 'not_available' });
+      // Simulating needs the sending wallet. Without it the check is unavailable with that reason.
+      const simRaw = body.from
+        ? (await retrieval.retrieve([{ network: net, address: decoded.to }], 'simulation', { from: body.from, to: decoded.to, value: decoded.valueWei, data: typeof data === 'string' && data ? (data.startsWith('0x') ? data : `0x${data}`) : undefined })).networks[0]
+        : { status: 'unavailable', reason: 'missing_data' };
+      const sim = simulationSection(simRaw);
+      if (sim.unavailable) unavailable.push(sim.unavailable);
+      potential.push(...sim.potential);
       const clean = checks.filter((c) => c.status === 'completed' && c.outcome === 'no_issue_detected').map((c) => ({ role: c.role, roleLabel: c.roleLabel, address: c.targetRef, providerId: c.providerId }));
 
       return {
         network: { id: network.id, name: network.name },
+        simulation: sim.simulation,
         decoded,
         confirmed: confirmedFacts(decoded),
         potentialRisks: potential,
         noIssueDetected: clean,
         unavailableChecks: unavailable,
-        note: 'No issue detected means only that the completed checks found nothing. It is not a guarantee. CUPA did not simulate this transaction.',
+        note: 'No issue detected means only that the completed checks found nothing. It is not a guarantee. See the simulation section for what the provider computed.',
       };
     },
   };

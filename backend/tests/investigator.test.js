@@ -169,3 +169,14 @@ test('adapters turn provider errors into a ModelError without leaking details', 
     await assert.rejects(() => dead.complete({ system: 's', messages: [{ role: 'user', content: 'q' }], tools: [] }), (e) => e.message === 'The model provider could not be reached.');
   } finally { server.close(); }
 });
+
+test('report copies a transaction check into the right classes, including an unavailable simulation', () => {
+  const r = buildReport({ entities: {}, calls: [{ seq: 1, tool: 'check_transaction', input: {}, status: 'completed', error: null, result: {
+    confirmed: [{ title: 'Grants an unlimited token allowance', severity: 'medium', note: 'n' }],
+    potentialRisks: [{ title: 'The simulation of this transaction failed', severity: 'medium', note: 'm' }],
+    unavailableChecks: [{ roleLabel: 'Transaction simulation', check: 'simulation', reason: 'missing_data' }],
+  } }] });
+  assert.equal(r.confirmed.length, 1);
+  assert.equal(r.potential.length, 1);
+  assert.deepEqual(r.unavailable.map((u) => [u.title, u.reason]), [['Transaction simulation', 'missing_data']]);
+});

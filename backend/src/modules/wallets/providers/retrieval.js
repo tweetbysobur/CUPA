@@ -20,6 +20,7 @@ const METHOD = {
   latest_blockhash: 'latestBlockhash',
   evm_contract: 'evmContract',
   mint_info: 'mintInfo',
+  simulation: 'simulation',
 };
 const HISTORY = new Set(['activity', 'dex_trades', 'native_transfers']);
 

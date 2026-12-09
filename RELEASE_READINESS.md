@@ -180,10 +180,21 @@ Built after D-4 was reversed. Evidence from a local API, worker and database, re
 
 What was verified:
 
-- Backend unit 260 of 260 pass (10 new, 100 database tests skip without database URLs). Frontend unit 21 of 21. Database 11 of 11 with the real `cupa_api` and `cupa_worker` roles. Frontend unit, lint and build pass.
+- Backend unit pass ( 100 database tests skip without database URLs). Frontend unit 21 of 21. Database 11 of 11 with the real `cupa_api` and `cupa_worker` roles. Frontend unit, lint and build pass.
 - Browser 17 of 17 with the mock model and 15 of 15 with no model. A private key in the question is refused and not stored. The trace lists the real token lookup. The evidence panel keeps confirmed findings, potential risks and unavailable checks apart and cites its tool call. The mock model's invented address and its "completely safe" claim were removed by the guard and noted on screen.
 - Security: a model calling a tool that does not exist is rejected. A model asking for another user's wallet gets a rejection and no data. Tool results reach the model wrapped as data. No investigation wrote a finding, an assessment or an action. The API role cannot update or delete an investigation. The worker role cannot create one.
 - Failure and recovery: model failure before any tool marks the investigation failed. Model failure after a tool keeps the evidence and records no explanation. A run that never finishes shows as failed after 15 minutes and stops counting toward the active limit. A finished investigation is never run twice.
 - No model configured: deterministic checks still run for the entities in the question, and the page says there is no written explanation.
 
 Limits: the model step cannot be proven against a real provider yet. Question understanding is deterministic entity extraction plus model tool choice. Transaction hashes are recognised but need a lookup tool before they can be checked (not built). Search of history and deletion of investigations are not built, and retention for investigation rows follows D-10.
+
+## 9. Transaction simulation evidence (9 December 2026, local)
+
+Read only. Nothing was signed or sent. Real Alchemy, local API and browser.
+
+- Solana `simulateTransaction` ran against three recorded mainnet transactions. All three failed in simulation (two instruction errors, one invalid fee account), because their accounts have moved on since. The page showed the failure, the provider message, compute units and logs. A failed simulation is a potential risk, never clean.
+- EVM: `alchemy_simulateAssetChanges` returned an Alchemy internal error on Ethereum, Base, Arbitrum, Polygon and BNB for the configured key, both before and after retries. The adapter falls back to a plain call. It reported success for a 1 wei transfer and a USDC approval, and the real revert message `execution reverted: ERC20: transfer amount exceeds balance` for an impossible USDC transfer. The page says asset changes are unavailable.
+- Without a sending wallet no call is made and the page says "Enter your wallet address to simulate this transaction."
+- A browser run found a real defect: the route rejected the new `from` field as unknown. Fixed, with a route test.
+- Backend unit tests added for the adapter (success, revert, malformed, unsupported, fallback, rate limit) and for Safe Trade. Browser 10 of 10. The old Safe Trade browser assertion about "does not simulate" was updated.
+- Not verified: EVM asset change lists (needs a plan or provider that supports them), simulation of a transaction the user will sign from their own wallet.

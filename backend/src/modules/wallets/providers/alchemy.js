@@ -249,6 +249,33 @@ export function createAlchemyAdapter({
     });
   }
 
+  // eth_call at the latest block. Success or a revert message. No asset changes.
+  async function ethCallFallback(m, tx, signal) {
+    const body = await post(m, { jsonrpc: '2.0', id: 1, method: 'eth_call', params: [tx, 'latest'] }, signal);
+    if (body?.error && body.error.code === 429) throw fail('rate_limited', 'Alchemy rate limit reached. Try again later.');
+    let error = null;
+    if (body?.error) {
+      if (body.error.code === -32601) throw fail('unsupported_network', 'Alchemy does not support this method on this network.');
+      // A revert answers with an error that carries a message. Anything else is not a simulation result.
+      const msg = typeof body.error.message === 'string' ? body.error.message : '';
+      if (!/revert|execution|insufficient|out of gas|invalid opcode/i.test(msg)) throw fail('invalid_response', 'Alchemy could not run the call.');
+      error = msg.slice(0, 200);
+    } else if (typeof body?.result !== 'string' || !/^0x[0-9a-fA-F]*$/.test(body.result)) throw fail('invalid_response', 'Alchemy returned an unreadable call result.');
+    return {
+      kind: 'simulation',
+      ecosystem: 'evm',
+      success: error === null,
+      error,
+      logs: [],
+      unitsConsumed: null,
+      slot: null,
+      changes: [],
+      droppedChanges: 0,
+      changesUnavailable: true,
+      complete: false,
+    };
+  }
+
   function target(network) {
     if (network?.id === 'solana-mainnet' && network.ecosystem === 'solana') return SOLANA;
     const m = ALCHEMY_NETWORKS[network?.id];
@@ -347,8 +374,8 @@ export function createAlchemyAdapter({
   return {
     id: 'alchemy',
     coverage: Object.fromEntries([
-      ...Object.keys(ALCHEMY_NETWORKS).map((id) => [id, ['native_transfers', 'allowance', 'tx_receipt', 'evm_contract']]),
-      ['solana-mainnet', ['native_transfers', 'token_accounts', 'solana_tx', 'lookup_tables', 'latest_blockhash', 'mint_info']],
+      ...Object.keys(ALCHEMY_NETWORKS).map((id) => [id, ['native_transfers', 'allowance', 'tx_receipt', 'evm_contract', 'simulation']]),
+      ['solana-mainnet', ['native_transfers', 'token_accounts', 'solana_tx', 'lookup_tables', 'latest_blockhash', 'mint_info', 'simulation']],
     ]),
 
     // Solana: every SPL Token and Token-2022 account the wallet owns, with its
@@ -441,6 +468,73 @@ export function createAlchemyAdapter({
           // Exactly 32 bytes is an ERC-20 answer. Anything else is not readable as an allowance.
           rawAllowance: typeof results[i] === 'string' && /^0x[0-9a-fA-F]{64}$/.test(results[i]) ? hexToDec(results[i]) : null,
         })),
+        complete: true,
+      };
+    },
+
+    // Simulation. Nothing is signed or sent. EVM uses alchemy_simulateAssetChanges and needs the
+    // sending wallet. Solana uses simulateTransaction with signatures not verified and a fresh
+    // blockhash. A simulation shows what the provider's node computed now. State can change before
+    // the user signs, so the result is never a guarantee.
+    async simulation({ network, from, to, value, data, transaction, signal }) {
+      const t = target(network);
+      if (t === SOLANA) {
+        if (typeof transaction !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(transaction)) throw fail('invalid_response', 'The transaction is not base64.');
+        const r = await rpc(SOLANA, 'simulateTransaction', [transaction, { encoding: 'base64', sigVerify: false, replaceRecentBlockhash: true, commitment: 'processed' }], signal);
+        const v = r?.value;
+        if (!v || typeof v !== 'object' || !('err' in v)) throw fail('invalid_response', 'Alchemy returned an unreadable simulation.');
+        const logs = Array.isArray(v.logs) ? v.logs.filter((l) => typeof l === 'string').slice(0, 40).map((l) => l.slice(0, 200)) : [];
+        return {
+          kind: 'simulation',
+          ecosystem: 'solana',
+          success: v.err === null,
+          error: v.err === null ? null : JSON.stringify(v.err).slice(0, 200),
+          logs,
+          unitsConsumed: Number.isInteger(v.unitsConsumed) ? v.unitsConsumed : null,
+          slot: Number.isInteger(r?.context?.slot) ? r.context.slot : null,
+          changes: [],
+          complete: true,
+        };
+      }
+      if (!ADDR_RE.test(from ?? '') || !ADDR_RE.test(to ?? '')) throw fail('missing_data', 'A simulation needs the sending wallet and the target.');
+      const tx = { from, to };
+      if (typeof value === 'string' && /^\d+$/.test(value) && value !== '0') tx.value = `0x${BigInt(value).toString(16)}`;
+      if (typeof data === 'string' && /^0x([0-9a-fA-F]{2})+$/.test(data)) tx.data = data;
+      let r;
+      try {
+        r = await rpc(t, 'alchemy_simulateAssetChanges', [tx], signal);
+        if (!r || typeof r !== 'object' || !Array.isArray(r.changes)) throw fail('invalid_response', 'Alchemy returned an unreadable simulation.');
+      } catch (err) {
+        if (!(err instanceof ProviderError) || ['timeout', 'rate_limited', 'auth_failed'].includes(err.errorType)) throw err;
+        // Asset change simulation is not available for this key or network. A plain call at the latest
+        // block still says whether the transaction would revert. It lists no asset changes, and says so.
+        return ethCallFallback(t, tx, signal);
+      }
+      const changes = [];
+      for (const c of r.changes.slice(0, 50)) {
+        if (!c || typeof c !== 'object' || !['TRANSFER', 'APPROVE'].includes(c.changeType) || !['NATIVE', 'ERC20', 'ERC721', 'ERC1155', 'SPECIAL_NFT'].includes(c.assetType)) continue;
+        changes.push({
+          assetType: c.assetType,
+          changeType: c.changeType,
+          from: typeof c.from === 'string' ? c.from.toLowerCase() : null,
+          to: typeof c.to === 'string' ? c.to.toLowerCase() : null,
+          contractAddress: typeof c.contractAddress === 'string' ? c.contractAddress.toLowerCase() : null,
+          symbol: typeof c.symbol === 'string' ? c.symbol.slice(0, 40) : null,
+          decimals: Number.isInteger(c.decimals) ? c.decimals : null,
+          rawAmount: typeof c.rawAmount === 'string' && /^\d+$/.test(c.rawAmount) ? c.rawAmount : null,
+          tokenId: typeof c.tokenId === 'string' ? c.tokenId.slice(0, 80) : null,
+        });
+      }
+      return {
+        kind: 'simulation',
+        ecosystem: 'evm',
+        success: !r.error,
+        error: r.error ? String(r.error.message ?? 'Reverted').slice(0, 200) : null,
+        logs: [],
+        unitsConsumed: typeof r.gas === 'string' && HEX_RE.test(r.gas) ? Number(BigInt(r.gas)) : null,
+        slot: null,
+        changes,
+        droppedChanges: r.changes.length - changes.length,
         complete: true,
       };
     },

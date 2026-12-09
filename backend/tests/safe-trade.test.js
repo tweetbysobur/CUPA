@@ -73,7 +73,7 @@ test('provider failures are unavailable checks, never a clean result', async () 
   const r = await svc.check({ userId: 'u' }, { networkId: 'ethereum', to: TOKEN, data: `0xa9059cbb${pad(SPENDER)}${pad('1')}` });
   assert.equal(r.noIssueDetected.length, 0);
   assert.equal(r.potentialRisks.length, 0);
-  assert.deepEqual(r.unavailableChecks.map((u) => u.reason).sort(), ['not_available', 'rate_limited', 'rate_limited', 'rate_limited']);
+  assert.deepEqual(r.unavailableChecks.map((u) => u.reason).sort(), ['missing_data', 'rate_limited', 'rate_limited', 'rate_limited']);
 });
 
 test('unknown network, EVM fields on Solana and bad input are validation errors', async () => {
@@ -83,4 +83,60 @@ test('unknown network, EVM fields on Solana and bad input are validation errors'
   await assert.rejects(svc.check({ userId: 'u' }, { networkId: 'ethereum', to: 'x' }), /to must be/);
   await assert.rejects(svc.check(null, { networkId: 'ethereum', to: TOKEN }), /Authentication is required/);
   assert.equal(calls.length, 0);
+});
+
+// MOCK provider results. Live simulation evidence is recorded in RELEASE_READINESS.md.
+const FROM = '0x1111111111111111111111111111111111111111';
+const simOk = (over = {}) => ({ status: 'available', providerId: 'alchemy', retrievedAt: 't', data: { kind: 'simulation', ecosystem: 'evm', success: true, error: null, changes: [{ assetType: 'ERC20', changeType: 'TRANSFER', from: FROM, to: SPENDER, contractAddress: TOKEN, symbol: 'USDC', decimals: 6, rawAmount: '100', tokenId: null }], logs: [], unitsConsumed: 50000, slot: null, complete: true, ...over } });
+
+test('EVM with a sending wallet: the simulation runs and its result is shown as provider evidence', async () => {
+  const { svc, calls } = service((cap) => (cap === 'simulation' ? simOk() : ok({ signals: sigs({ phishing_activities: false }), attributes: {} })));
+  const r = await svc.check({ userId: 'u' }, { networkId: 'ethereum', to: TOKEN, from: FROM, data: `0xa9059cbb${pad(SPENDER)}${pad('64')}` });
+  assert.equal(r.simulation.status, 'available');
+  assert.equal(r.simulation.changes[0].rawAmount, '100');
+  assert.match(r.simulation.note, /not a guarantee/);
+  assert.ok(!r.unavailableChecks.some((u) => u.role === 'simulation'));
+  assert.ok(calls.some((c) => c[0] === 'simulation'));
+});
+
+test('a reverted simulation is a potential risk, never clean', async () => {
+  const { svc } = service((cap) => (cap === 'simulation' ? simOk({ success: false, error: 'execution reverted', changes: [] }) : ok({ signals: sigs({ phishing_activities: false }), attributes: {} })));
+  const r = await svc.check({ userId: 'u' }, { networkId: 'ethereum', to: TOKEN, from: FROM, data: `0xa9059cbb${pad(SPENDER)}${pad('64')}` });
+  const sim = r.potentialRisks.find((p) => p.role === 'simulation');
+  assert.ok(sim);
+  assert.equal(sim.classification, 'potential_risk');
+  assert.match(sim.note, /execution reverted/);
+});
+
+test('a simulation that could not run stays unavailable with the provider reason, and there is no simulation block', async () => {
+  const { svc } = service((cap) => (cap === 'simulation' ? { status: 'unavailable', reason: 'unsupported_network', providerId: 'alchemy', retrievedAt: null, data: null } : ok({ signals: sigs({ phishing_activities: false }), attributes: {} })));
+  const r = await svc.check({ userId: 'u' }, { networkId: 'ethereum', to: TOKEN, from: FROM, data: '0x' });
+  assert.equal(r.simulation, null);
+  assert.deepEqual(r.unavailableChecks.filter((u) => u.role === 'simulation').map((u) => u.reason), ['unsupported_network']);
+});
+
+test('without a sending wallet no simulation call is made and the reason is missing_data', async () => {
+  const { svc, calls } = service(() => ok({ signals: sigs({ phishing_activities: false }), attributes: {} }));
+  const r = await svc.check({ userId: 'u' }, { networkId: 'ethereum', to: TOKEN, data: '0x' });
+  assert.ok(!calls.some((c) => c[0] === 'simulation'));
+  assert.equal(r.unavailableChecks.find((u) => u.role === 'simulation').reason, 'missing_data');
+  await assert.rejects(svc.check({ userId: 'u' }, { networkId: 'ethereum', to: TOKEN, from: 'nope' }), /from must be/);
+});
+
+test('the route accepts from, rejects unknown fields, and passes from to the service', async () => {
+  const express = (await import('express')).default;
+  const request = (await import('supertest')).default;
+  const { createSafeTradeRouter } = await import('../src/modules/safe-trade/safe-trade.routes.js');
+  const { errorHandler } = await import('../src/middleware/error-handler.js');
+  const seen = [];
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => { req.auth = { userId: 'u', emailVerified: true }; next(); });
+  app.use('/s', createSafeTradeRouter({ safeTradeService: { check: async (_a, b) => { seen.push(b); return { ok: true }; } } }));
+  app.use(errorHandler);
+  const good = await request(app).post('/s/check').send({ networkId: 'ethereum', to: TOKEN, from: FROM });
+  assert.equal(good.status, 200);
+  assert.equal(seen[0].from, FROM);
+  const bad = await request(app).post('/s/check').send({ networkId: 'ethereum', to: TOKEN, spender: 'x' });
+  assert.equal(bad.status, 400);
 });

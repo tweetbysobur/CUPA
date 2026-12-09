@@ -334,3 +334,58 @@ test('evmContract: an EIP-7702 delegation designator is an account, not a contra
   assert.equal(r.codeBytes, 23);
   assert.equal(r.proxy, null);
 });
+
+// MOCK responses shaped like the documented alchemy_simulateAssetChanges and simulateTransaction results.
+test('simulation EVM: changes are parsed and malformed ones are dropped and counted', async () => {
+  const f = mockFetch((b) => rpc({ changes: [
+    { assetType: 'ERC20', changeType: 'TRANSFER', from: WALLET, to: OTHER, contractAddress: OTHER, symbol: 'USDC', decimals: 6, rawAmount: '100' },
+    { assetType: 'WEIRD', changeType: 'TRANSFER' },
+    null,
+  ] }));
+  const r = await adapterWith(f).simulation({ network: NET.ethereum, from: WALLET, to: OTHER, value: '5', data: '0x1234' });
+  assert.equal(f.calls[0].body.method, 'alchemy_simulateAssetChanges');
+  assert.deepEqual(f.calls[0].body.params[0], { from: WALLET, to: OTHER, value: '0x5', data: '0x1234' });
+  assert.equal(r.success, true);
+  assert.equal(r.changes.length, 1);
+  assert.equal(r.droppedChanges, 2);
+});
+
+test('simulation EVM: a revert is success false with the message, a missing wallet is missing_data, an unsupported network is typed', async () => {
+  const rev = await adapterWith(mockFetch(() => rpc({ changes: [], error: { message: 'execution reverted' } }))).simulation({ network: NET.ethereum, from: WALLET, to: OTHER });
+  assert.equal(rev.success, false);
+  assert.equal(rev.error, 'execution reverted');
+  await assert.rejects(adapterWith(mockFetch(() => rpc({ changes: [] }))).simulation({ network: NET.ethereum, to: OTHER }), (e) => e.errorType === 'missing_data');
+  await assert.rejects(adapterWith(mockFetch(() => json(200, { jsonrpc: '2.0', id: 1, error: { code: -32601, message: 'x' } }))).simulation({ network: NET.bsc, from: WALLET, to: OTHER }), (e) => e.errorType === 'unsupported_network');
+  await assert.rejects(adapterWith(mockFetch(() => rpc({ nope: true }))).simulation({ network: NET.ethereum, from: WALLET, to: OTHER }), (e) => e.errorType === 'invalid_response');
+});
+
+test('simulation Solana: success and error come from simulateTransaction, signatures are not verified', async () => {
+  const SOLN = { id: 'solana-mainnet', ecosystem: 'solana', chainId: null };
+  const f = mockFetch(() => rpc({ context: { slot: 9 }, value: { err: null, logs: ['Program log: ok', 5], unitsConsumed: 1234 } }));
+  const r = await adapterWith(f).simulation({ network: SOLN, transaction: 'AAAA' });
+  assert.equal(f.calls[0].body.method, 'simulateTransaction');
+  assert.equal(f.calls[0].body.params[1].sigVerify, false);
+  assert.equal(f.calls[0].body.params[1].replaceRecentBlockhash, true);
+  assert.deepEqual([r.success, r.unitsConsumed, r.slot, r.logs], [true, 1234, 9, ['Program log: ok']]);
+  const bad = await adapterWith(mockFetch(() => rpc({ context: { slot: 9 }, value: { err: { InstructionError: [0, 'Custom'] }, logs: [] } }))).simulation({ network: SOLN, transaction: 'AAAA' });
+  assert.equal(bad.success, false);
+  assert.match(bad.error, /InstructionError/);
+  await assert.rejects(adapterWith(mockFetch(() => rpc({}))).simulation({ network: SOLN, transaction: 'not base64!' }), (e) => e.errorType === 'invalid_response');
+});
+
+test('simulation EVM: when asset change simulation fails on the provider, a plain call still reports success or revert and says asset changes are unavailable', async () => {
+  const internal = json(200, { jsonrpc: '2.0', id: 1, error: { code: -32603, message: 'Internal server error' } });
+  const f = mockFetch((b) => (b.method === 'alchemy_simulateAssetChanges' ? internal : json(200, { jsonrpc: '2.0', id: 1, result: '0x' })));
+  const ok = await adapterWith(f).simulation({ network: NET.ethereum, from: WALLET, to: OTHER, data: '0x' });
+  assert.deepEqual([ok.success, ok.changesUnavailable, ok.complete, ok.changes], [true, true, false, []]);
+  const rev = mockFetch((b) => (b.method === 'alchemy_simulateAssetChanges' ? internal : json(200, { jsonrpc: '2.0', id: 1, error: { code: 3, message: 'execution reverted: ERC20: transfer amount exceeds balance' } })));
+  const bad = await adapterWith(rev).simulation({ network: NET.ethereum, from: WALLET, to: OTHER, data: '0x' });
+  assert.equal(bad.success, false);
+  assert.match(bad.error, /exceeds balance/);
+  // An unrelated error from the fallback is not read as success.
+  const weird = mockFetch((b) => (b.method === 'alchemy_simulateAssetChanges' ? internal : json(200, { jsonrpc: '2.0', id: 1, error: { code: -32603, message: 'boom' } })));
+  await assert.rejects(adapterWith(weird).simulation({ network: NET.ethereum, from: WALLET, to: OTHER, data: '0x' }), (e) => e.errorType === 'invalid_response');
+  // Rate limiting is not retried through the fallback.
+  const rl = mockFetch(() => json(200, { jsonrpc: '2.0', id: 1, error: { code: 429, message: 'x' } }));
+  await assert.rejects(adapterWith(rl).simulation({ network: NET.ethereum, from: WALLET, to: OTHER }), (e) => e.errorType === 'rate_limited');
+});

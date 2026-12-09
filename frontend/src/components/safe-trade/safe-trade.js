@@ -10,11 +10,12 @@ import { VerifyEmailNotice } from "@/components/wallets/verify-email-notice";
 import { apiGet, apiRequest } from "@/lib/api";
 import { SEVERITY_LABEL } from "@/lib/security";
 import { reasonText, walletFailure } from "@/lib/wallets";
+import { changeText, simulationHeadline, simulationUnavailableText } from "@/lib/simulation";
 
 const TONE = { critical: "danger", high: "danger", medium: "warning", low: "info" };
 
-function unavailableText(u) {
-  if (u.role === "simulation") return "CUPA does not simulate transactions, so the exact outcome is not checked.";
+function unavailableText(u, solana) {
+  if (u.role === "simulation") return simulationUnavailableText(u, solana);
   if (u.role === "addresses") return "GoPlus has no address reputation check for Solana, so no address was checked.";
   if (u.role === "lookup_table") return `${u.address} could not be read: ${reasonText(u.reason)}`;
   return reasonText(u.reason);
@@ -70,7 +71,7 @@ export function SafeTrade() {
   const session = useSession();
   const verified = session.user?.emailVerified === true;
   const [networks, setNetworks] = useState([]);
-  const [form, setForm] = useState({ networkId: "ethereum", to: "", value: "", data: "", transaction: "", wallet: "" });
+  const [form, setForm] = useState({ networkId: "ethereum", to: "", value: "", data: "", transaction: "", wallet: "", from: "" });
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
@@ -99,6 +100,7 @@ export function SafeTrade() {
       body = { networkId: form.networkId, to: form.to.trim() };
       if (form.value.trim()) body.value = form.value.trim();
       if (form.data.trim()) body.data = form.data.trim();
+      if (form.from.trim()) body.from = form.from.trim();
     }
     const r = await apiRequest("POST", "/v1/safe-trade/check", { body, csrfToken: session.csrfToken, timeoutMs: 30000 });
     setPending(false);
@@ -136,6 +138,7 @@ export function SafeTrade() {
           ) : (
             <>
               <Field id="st-to" label="To (contract or recipient)" value={form.to} onChange={set("to")} placeholder="0x…" autoComplete="off" spellCheck={false} required />
+              <Field id="st-from" label="Your wallet address" hint="Optional. Needed to simulate the transaction." value={form.from} onChange={set("from")} placeholder="0x…" autoComplete="off" spellCheck={false} />
               <Field id="st-value" label="Value in wei" hint="Optional. Decimal or 0x hex. Leave empty for 0." value={form.value} onChange={set("value")} autoComplete="off" spellCheck={false} />
               <div>
                 <label htmlFor="st-data" className="mb-1 block text-sm text-fg">
@@ -196,12 +199,32 @@ export function SafeTrade() {
                 </ul>
               )}
             </section>
+            {result.simulation && (
+              <section aria-label="Simulation" data-testid="st-simulation">
+                <h3 className="font-medium text-fg">Simulation</h3>
+                <p className="mt-1"><Status tone={result.simulation.success ? "unavailable" : "warning"}>{simulationHeadline(result.simulation)}</Status></p>
+                {result.simulation.error && <p className="mt-1 text-fg-2">Provider message: {result.simulation.error}</p>}
+                {result.simulation.changes.length > 0 && (
+                  <ul className="mt-2 space-y-1 text-fg-2">
+                    {result.simulation.changes.map((c, i) => (
+                      <li key={i}>{changeText(c)}</li>
+                    ))}
+                  </ul>
+                )}
+                {result.simulation.changes.length === 0 && result.simulation.ecosystem === "evm" && result.simulation.success && <p className="mt-1 text-fg-2">{result.simulation.changesUnavailable ? "Asset changes were not available, so what this moves is not shown." : "The provider listed no asset changes."}</p>}
+                {result.simulation.unitsConsumed !== null && <p className="mt-1 text-xs text-fg-3">{result.simulation.ecosystem === "solana" ? "Compute units" : "Gas"}: {result.simulation.unitsConsumed.toLocaleString("en-US")}</p>}
+                {result.simulation.logs.length > 0 && (
+                  <details className="mt-2"><summary className="cursor-pointer text-fg-2">Program logs ({result.simulation.logs.length})</summary><pre className="mt-1 overflow-x-auto whitespace-pre-wrap break-all text-xs text-fg-3">{result.simulation.logs.join("\n")}</pre></details>
+                )}
+                <p className="mt-2 text-xs text-fg-3">{result.simulation.note} Source: {result.simulation.providerId}.</p>
+              </section>
+            )}
             <section aria-label="Unavailable checks">
               <h3 className="font-medium text-fg">Unavailable checks</h3>
               <ul className="mt-1 space-y-1">
                 {result.unavailableChecks.map((u) => (
                   <li key={`${u.role}-${u.address}`}>
-                    <Status tone="unavailable">{u.roleLabel}: {unavailableText(u)}</Status>
+                    <Status tone="unavailable">{u.roleLabel}: {unavailableText(u, result.decoded.kind === "solana_transaction")}</Status>
                   </li>
                 ))}
               </ul>

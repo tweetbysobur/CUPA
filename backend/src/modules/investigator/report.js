@@ -35,12 +35,10 @@ export function buildReport({ entities, calls }) {
       }
       for (const nc of r?.notCovered ?? []) unavailable.push({ source: ref, networkId: r.networkId, title: nc.id, reason: nc.reason });
     } else if (c.tool === 'check_transaction') {
-      for (const k of r?.findings ?? r?.checks ?? []) {
-        const item = { source: ref, severity: k.severity ?? null, title: k.title ?? k.id ?? 'Transaction check' };
-        if (k.classification === 'confirmed_finding' || k.outcome === 'confirmed_finding') confirmed.push(item);
-        else if (k.classification === 'potential_risk' || k.outcome === 'potential_risk') potential.push(item);
-        else if (k.outcome === 'unavailable' || k.status === 'unavailable') unavailable.push({ ...item, reason: k.reason ?? 'unavailable' });
-      }
+      // Safe Trade already keeps the classes apart. Copy each into the matching bucket.
+      for (const k of r?.confirmed ?? []) confirmed.push({ source: ref, severity: k.severity ?? null, title: k.title, uncertaintyNote: k.note ?? null });
+      for (const k of r?.potentialRisks ?? []) potential.push({ source: ref, severity: k.severity ?? null, title: k.title, uncertaintyNote: k.note ?? null });
+      for (const k of r?.unavailableChecks ?? []) unavailable.push({ source: ref, title: k.roleLabel ?? k.check, reason: k.reason ?? 'unavailable' });
     }
   }
   const bySev = (a, b) => (SEV[a.severity] ?? 9) - (SEV[b.severity] ?? 9);

@@ -60,12 +60,13 @@ export function createToolRegistry({ prisma, portfolio, security, tokenIntel, sa
     },
     {
       name: 'check_transaction',
-      description: 'Decode and check a transaction. EVM: networkId, to, value, data. Solana: networkId and transaction. Simulation is reported unavailable when no provider runs it.',
+      description: 'Decode and check a transaction. EVM: networkId, to, data, value and from (the sending wallet, needed to simulate). Solana: networkId and transaction. Simulation is reported unavailable when it cannot run.',
       schema: {
         type: 'object',
         properties: {
           networkId: { type: 'string', maxLength: 40 },
           to: { type: 'string', maxLength: 100 },
+          from: { type: 'string', maxLength: 100 },
           value: { type: 'string', maxLength: 80 },
           data: { type: 'string', maxLength: 20000 },
           transaction: { type: 'string', maxLength: 20000 },

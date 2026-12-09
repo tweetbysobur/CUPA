@@ -94,10 +94,10 @@ Status keys: Done (verified locally with evidence), Partial, Gap (not built), Bl
 | 6 | AI Security Investigator | Partial, built and verified with a mock model | Tool registry (6 read-only tools), deterministic entity extraction, secret refusal, provider-independent model adapters (Anthropic and OpenAI-compatible), output guard, evidence report, history, follow-ups, job, API, page. RELEASE_READINESS.md section 8. | Live model evidence (Blocked on your provider, model and key). Transaction hash lookup tool. |
 | 7 | Approval Guardian | Partial | EVM approvals revoke flow | Live send not verified |
 | 8 | Wallet Guardian | Partial | Combined guardian view and Solana delegates | Live send not verified |
-| 9 | Safe Trade Engine | Partial | EVM and Solana decoding | Simulation |
+| 9 | Safe Trade Engine | Done for decoding and checks, simulation partial | EVM and Solana decoding, address and token checks, simulation (capability 12) | EVM asset changes |
 | 10 | Autonomous Response Engine | Partial | User-approved protective actions with lifecycle | Live lifecycle evidence |
 | 11 | EVM and Solana protective actions | Partial | approve(0) and SPL Revoke | Live broadcast and confirmation evidence |
-| 12 | Transaction simulation | Gap | Reported unavailable | Provider adapter (Alchemy simulation) |
+| 12 | Transaction simulation | Partial, verified live | Alchemy adapter. Solana: `simulateTransaction` (success, error, logs, compute units). EVM: asset change simulation with a plain `eth_call` fallback (success or revert message, no asset changes). Safe Trade shows the result apart from the evidence. Verified against real Alchemy on 5 EVM networks and Solana. | EVM asset changes: the configured key got an Alchemy internal error from `alchemy_simulateAssetChanges` on every network. Confirm the plan or choose another provider (EXTERNAL_DEPENDENCIES.md). |
 | 13 | WalletConnect | Blocked | Injected EVM wallet and Wallet Standard | Project ID from you |
 | 14 | Slither contract analysis | Gap | Nothing | Runtime in the worker image, source retrieval |
 | 15 | Solana address reputation | Blocked | Nothing | No reliable provider chosen. Research in EXTERNAL_DEPENDENCIES.md |

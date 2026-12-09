@@ -26,3 +26,16 @@ test("queued and running investigations are active", () => {
   assert.equal(isActive({ status: "completed" }), false);
   assert.equal(isActive(null), false);
 });
+
+import { changeText, simulationHeadline, simulationUnavailableText } from "../src/lib/simulation.js";
+
+test("simulation text states what moves and never calls a failure fine", () => {
+  const t = { assetType: "ERC20", changeType: "TRANSFER", from: "0x1111111111111111111111111111111111111111", to: "0x2222222222222222222222222222222222222222", contractAddress: "0x3333333333333333333333333333333333333333", symbol: "USDC", decimals: 6, rawAmount: "1500000", tokenId: null };
+  assert.match(changeText(t), /Moves 1.5 USDC from 0x1111…1111 to 0x2222…2222/);
+  assert.match(changeText({ ...t, changeType: "APPROVE" }), /Allows 0x2222…2222 to spend 1.5 USDC/);
+  assert.match(changeText({ ...t, rawAmount: null }), /an unknown amount/);
+  assert.equal(simulationHeadline({ success: false }), "The simulation failed");
+  assert.equal(simulationHeadline(null), null);
+  assert.match(simulationUnavailableText({ reason: "missing_data" }, false), /Enter your wallet address/);
+  assert.match(simulationUnavailableText({ reason: "unsupported_network" }, false), /^Not run\./);
+});
