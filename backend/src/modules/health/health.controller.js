@@ -6,6 +6,10 @@ export function createHealthController(healthService) {
       sendSuccess(res, healthService.liveness());
     },
 
+    async worker(req, res) {
+      sendSuccess(res, await healthService.worker());
+    },
+
     async ready(req, res) {
       const result = await healthService.readiness();
       if (result.status !== 'ready') {

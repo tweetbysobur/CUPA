@@ -109,8 +109,8 @@ Status keys: Done (verified locally with evidence), Partial, Gap (not built), Bl
 | 21 | User Access and Authentication | Partial | Password, Google, sessions | Email verification needs an email provider |
 | 22 | Provider Integrations | Partial | CoinGecko, Alchemy, GoPlus | Retry values (V-7) |
 | 23 | Risk scoring and configuration | Partial | Versioned scoring tables | Review of thresholds |
-| 24 | Retention and pruning | Gap | Role exists, no grants, no job | Rules (D-10), job, grants |
-| 25 | Production worker reliability | Partial | Queue, backoff, dedup | Heartbeat, health, runtime evidence |
+| 24 | Retention and pruning | Built for operational data, D-10 periods not set | `scripts/retention.js` as `cupa_retention`, dry run by default, one `RETENTION_*_DAYS` per class, grants for 7 operational tables only. DB tests with the real role. | D-10 periods (your decision). Findings, evidence, audit and monitoring history stay untouched until D-10 defines them. |
+| 25 | Production worker reliability | Partial | Queue, backoff, dedup, `GET /api/health/worker` (running, behind, stalled, unconfirmed, unknown) read from the job table, shown in System Health | Evidence that the daemon runs in production. |
 | 26 | Security controls and audit history | Partial | CSRF, rate limits, append-only events | Account audit history |
 
 Exact configuration needed from you: EXTERNAL_DEPENDENCIES.md.

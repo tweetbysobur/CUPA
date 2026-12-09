@@ -186,3 +186,11 @@ The Neon integration keeps its own `DATABASE_URL` (owner role). On Vercel the AP
 Tested locally (PostgreSQL 16): steps 1 to 5 passed. Production run #3 (6 December 2026, 23:57 UTC) passed every step and applied the `wallet_intelligence` and `authentication` migrations. A redeploy followed (section 6, step 4).
 
 Preview deployments: Neon creates a branch per preview with owner credentials. Runtime roles for preview are not provisioned yet.
+
+## Retention (D-10 pending)
+
+No period is set by default. Run `npm run retention` in `backend` with `RETENTION_DATABASE_URL` (the `cupa_retention` role) for a dry run that only counts. Add `-- --apply` to delete. Set periods with `RETENTION_RATE_LIMIT_DAYS`, `RETENTION_JOB_DAYS`, `RETENTION_SESSION_DAYS`, `RETENTION_AUTH_TOKEN_DAYS`, `RETENTION_NOTIFICATION_DAYS` and `RETENTION_INVESTIGATION_DAYS`. A class with no period is kept. The role can delete from those seven tables and nothing else. Apply `grants_retention.sql` first.
+
+## Worker heartbeat
+
+`GET /api/health/worker` reads the latest finished `monitoring.schedule` job. Running means one finished in the last 5 minutes and nothing pending is overdue. After a deploy, check it. Not confirmed means the worker has never finished a scheduler job.

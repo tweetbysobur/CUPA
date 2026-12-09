@@ -198,3 +198,9 @@ Read only. Nothing was signed or sent. Real Alchemy, local API and browser.
 - A browser run found a real defect: the route rejected the new `from` field as unknown. Fixed, with a route test.
 - Backend unit tests added for the adapter (success, revert, malformed, unsupported, fallback, rate limit) and for Safe Trade. Browser 10 of 10. The old Safe Trade browser assertion about "does not simulate" was updated.
 - Not verified: EVM asset change lists (needs a plan or provider that supports them), simulation of a transaction the user will sign from their own wallet.
+
+## 10. Retention and worker heartbeat evidence (9 December 2026, local)
+
+- Retention: 6 database tests with the real `cupa_retention` role. A dry run deletes nothing. No period means nothing is touched even with apply. Only finished jobs, expired sessions and tokens, ended rate limit windows, read notifications and finished investigations past their period are deleted, in batches. Pending, running, unexpired, unread and recent rows stay. Parent investigations wait for their follow-ups. The role is refused on findings, assessments, evidence, wallets, monitoring, protective actions and users, and cannot insert or update.
+- Worker heartbeat: unit test for running, behind, stalled, unconfirmed and unknown. Not yet seen against production, where the daemon is still unconfirmed.
+- Open: D-10 periods. The tool exists. The values are your decision.

@@ -1,0 +1,115 @@
+// Retention and pruning (capability 24, D-10 pending).
+// D-10 sets no periods, so this tool sets none. A class is pruned only when the operator
+// gives it a period. It runs as the dedicated cupa_retention role, never as the API or worker.
+// It prunes operational and expired records only. Findings, evidence, assessments, monitoring
+// events, protective actions and their events are never touched here: they wait for D-10.
+// Default is a dry run that only counts. Deleting needs apply: true.
+
+const DAY = 86400000;
+
+// Each class names what is deleted and the cutoff. `where` always keeps anything still in use.
+export const CLASSES = {
+  rate_limit_bucket: {
+    describe: 'Rate limit windows that ended',
+    table: 'rate_limit_bucket',
+    where: '"window_start" < $1',
+  },
+  job: {
+    describe: 'Finished jobs (succeeded or cancelled)',
+    table: 'job',
+    where: `"status" IN ('succeeded', 'cancelled') AND "completed_at" < $1`,
+  },
+  user_session: {
+    describe: 'Sessions that expired or were revoked',
+    table: 'user_session',
+    where: '(LEAST("expires_at", COALESCE("revoked_at", "expires_at"))) < $1',
+  },
+  auth_token: {
+    describe: 'Email and reset tokens that expired or were used',
+    table: 'auth_token',
+    where: '(LEAST("expires_at", COALESCE("used_at", "expires_at"))) < $1',
+  },
+  notification: {
+    describe: 'Notifications the user has read',
+    table: 'notification',
+    where: '"read_at" IS NOT NULL AND "read_at" < $1',
+  },
+  investigation: {
+    describe: 'Investigations and their tool calls',
+    table: 'investigation',
+    // Leaves first: an investigation that still has a follow-up is kept until the follow-up goes.
+    where: '"created_at" < $1 AND "status" IN (\'completed\', \'failed\') AND NOT EXISTS (SELECT 1 FROM investigation c WHERE c.parent_investigation_id = investigation.id)',
+    children: [{ table: 'investigation_tool_call', fk: 'investigation_id' }],
+  },
+};
+
+export const POLICY_ENV = {
+  rate_limit_bucket: 'RETENTION_RATE_LIMIT_DAYS',
+  job: 'RETENTION_JOB_DAYS',
+  user_session: 'RETENTION_SESSION_DAYS',
+  auth_token: 'RETENTION_AUTH_TOKEN_DAYS',
+  notification: 'RETENTION_NOTIFICATION_DAYS',
+  investigation: 'RETENTION_INVESTIGATION_DAYS',
+};
+
+// Reads days from the environment. Unset means keep forever. Anything else must be a whole number of 1 to 3650.
+export function policyFromEnv(env = process.env) {
+  const policy = {};
+  const problems = [];
+  for (const [cls, name] of Object.entries(POLICY_ENV)) {
+    const raw = env[name];
+    if (raw === undefined || raw === '') continue;
+    if (!/^\d+$/.test(raw) || Number(raw) < 1 || Number(raw) > 3650) problems.push(`${name} must be a whole number of days from 1 to 3650`);
+    else policy[cls] = Number(raw);
+  }
+  if (problems.length) throw new Error(problems.join('; '));
+  return policy;
+}
+
+export function createRetention({ prisma, now = () => new Date(), batchSize = 1000 }) {
+  async function countOf(cls, cutoff) {
+    const c = CLASSES[cls];
+    const rows = await prisma.$queryRawUnsafe(`SELECT count(*)::int AS n FROM "${c.table}" WHERE ${c.where}`, cutoff);
+    return rows[0].n;
+  }
+
+  async function deleteBatch(cls, cutoff) {
+    const c = CLASSES[cls];
+    let total = 0;
+    for (;;) {
+      const ids = c.table === 'rate_limit_bucket'
+        ? null
+        : (await prisma.$queryRawUnsafe(`SELECT "id" FROM "${c.table}" WHERE ${c.where} LIMIT ${batchSize}`, cutoff)).map((r) => r.id);
+      let n;
+      if (ids === null) {
+        n = await prisma.$executeRawUnsafe(`DELETE FROM "rate_limit_bucket" WHERE ctid IN (SELECT ctid FROM "rate_limit_bucket" WHERE ${c.where} LIMIT ${batchSize})`, cutoff);
+      } else {
+        if (ids.length === 0) break;
+        // Children first, then the parent, in one transaction so a failure leaves nothing half deleted.
+        n = await prisma.$transaction(async (tx) => {
+          for (const ch of c.children ?? []) await tx.$executeRawUnsafe(`DELETE FROM "${ch.table}" WHERE "${ch.fk}" = ANY($1::uuid[])`, ids);
+          return tx.$executeRawUnsafe(`DELETE FROM "${c.table}" WHERE "id" = ANY($1::uuid[]) AND ${c.where.replaceAll('$1', '$2')}`, ids, cutoff);
+        });
+      }
+      total += n;
+      if (n === 0) break;
+    }
+    return total;
+  }
+
+  return {
+    // policy: { class: days }. Classes without a period are skipped and reported as kept.
+    async run({ policy, apply = false }) {
+      const report = [];
+      for (const cls of Object.keys(CLASSES)) {
+        const days = policy[cls];
+        if (!days) { report.push({ class: cls, describe: CLASSES[cls].describe, days: null, action: 'kept', matched: null, deleted: 0 }); continue; }
+        const cutoff = new Date(now().getTime() - days * DAY);
+        const matched = await countOf(cls, cutoff);
+        const deleted = apply && matched > 0 ? await deleteBatch(cls, cutoff) : 0;
+        report.push({ class: cls, describe: CLASSES[cls].describe, days, cutoff: cutoff.toISOString(), action: apply ? 'deleted' : 'dry_run', matched, deleted });
+      }
+      return report;
+    },
+  };
+}

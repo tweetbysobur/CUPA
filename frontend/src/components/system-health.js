@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Panel } from "@/components/ui/panel";
 import { Status } from "@/components/ui/status";
-import { checkReadiness } from "@/lib/health";
+import { checkReadiness, checkWorker } from "@/lib/health";
 
 const OVERALL = {
   checking: { tone: "unavailable", label: "Checking" },
@@ -23,6 +23,14 @@ const DATABASE = {
   unknown: { tone: "unavailable", label: "Unknown" },
 };
 
+const WORKER = {
+  running: { tone: "success", label: "Running" },
+  behind: { tone: "warning", label: "Behind" },
+  stalled: { tone: "danger", label: "Stalled" },
+  unconfirmed: { tone: "unavailable", label: "Not confirmed" },
+  unknown: { tone: "unavailable", label: "Unknown" },
+};
+
 function Row({ label, children }) {
   return (
     <div className="flex items-center justify-between gap-4 py-2.5 text-sm">
@@ -35,6 +43,7 @@ function Row({ label, children }) {
 export function SystemHealth() {
   const [result, setResult] = useState(null);
   const [checking, setChecking] = useState(true);
+  const [worker, setWorker] = useState(null);
   const inflight = useRef(null);
 
   // Each check aborts the one before it. Results arrive in a promise callback.
@@ -42,6 +51,7 @@ export function SystemHealth() {
     inflight.current?.abort();
     const controller = new AbortController();
     inflight.current = controller;
+    checkWorker({ signal: controller.signal }).then((w) => !controller.signal.aborted && setWorker(w));
     checkReadiness({ signal: controller.signal }).then((next) => {
       if (!next) return;
       setResult(next);
@@ -84,6 +94,14 @@ export function SystemHealth() {
             <Status tone={DATABASE[result.database].tone}>
               {DATABASE[result.database].label}
               {result.latencyMs != null && <span className="ml-2 font-mono text-xs text-fg-2 tabular-nums">{result.latencyMs} ms</span>}
+            </Status>
+          ) : placeholder}
+        </Row>
+        <Row label="Background worker">
+          {worker ? (
+            <Status tone={WORKER[worker.status]?.tone ?? "unavailable"}>
+              {WORKER[worker.status]?.label ?? "Unknown"}
+              {worker.lastRunAgeSeconds != null && <span className="ml-2 font-mono text-xs text-fg-2 tabular-nums">{worker.lastRunAgeSeconds}s ago</span>}
             </Status>
           ) : placeholder}
         </Row>

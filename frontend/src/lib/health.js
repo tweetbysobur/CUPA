@@ -6,6 +6,14 @@ import { apiGet } from "./api";
 //           "unavailable" no usable answer from the API
 // api:      "reachable" | "unreachable"
 // database: "up" | "unavailable" | "unknown" (unknown when the API did not answer)
+// GET /api/health/worker. "running" needs a finished scheduler job in the last 5 minutes.
+// Anything else is shown as it is: unconfirmed, stalled, behind or unknown. Never as running.
+export async function checkWorker({ signal } = {}) {
+  const res = await apiGet("/health/worker", { signal });
+  if (res.kind !== "ok") return { status: "unknown", lastRunAgeSeconds: null, overdueJobs: null };
+  return res.data;
+}
+
 export async function checkReadiness({ signal } = {}) {
   const res = await apiGet("/health/ready", { signal });
   if (res.kind === "aborted") return null;

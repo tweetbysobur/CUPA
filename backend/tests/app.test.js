@@ -108,3 +108,16 @@ test('request logs never contain query strings', async () => {
   await request(app).get('/api/health?token=abc123').expect(200);
   assert.ok(!JSON.stringify(lines).includes('abc123'));
 });
+
+// Worker heartbeat. Fake prisma, no database.
+import { createHealthService as _chs } from '../src/modules/health/health.service.js';
+test('worker health: running needs a recent finished scheduler job, anything else is never running', async () => {
+  const now = new Date('2026-12-09T12:00:00Z');
+  const svc = (last, overdue) => _chs({ prisma: { job: { findFirst: async () => last, count: async () => overdue } }, config: {} });
+  assert.deepEqual(await svc({ completedAt: new Date('2026-12-09T11:59:30Z') }, 0).worker({ now }), { status: 'running', lastRunAgeSeconds: 30, overdueJobs: 0 });
+  assert.equal((await svc({ completedAt: new Date('2026-12-09T11:59:30Z') }, 4).worker({ now })).status, 'behind');
+  assert.equal((await svc({ completedAt: new Date('2026-12-09T11:50:00Z') }, 0).worker({ now })).status, 'stalled');
+  assert.equal((await svc(null, 0).worker({ now })).status, 'unconfirmed');
+  const broken = _chs({ prisma: { job: { findFirst: async () => { throw new Error('db down'); }, count: async () => 0 } }, config: {} });
+  assert.equal((await broken.worker({ now })).status, 'unknown');
+});

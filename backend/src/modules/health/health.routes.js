@@ -7,5 +7,6 @@ export function createHealthRouter({ prisma, config }) {
   const router = Router();
   router.get('/', controller.live); // liveness
   router.get('/ready', controller.ready); // readiness
+  router.get('/worker', controller.worker); // background worker heartbeat, from the job table
   return router;
 }
