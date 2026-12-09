@@ -327,3 +327,21 @@ Limitations:
 - The 90 days run from when CUPA recorded the event, not from the on-chain time.
 - A check reads back at most 30 days, so a pruned event is never read again and cannot be recorded twice.
 - The production migration and grant are not applied.
+
+## 20. D-23 risk scoring audit (9 December 2026, local, read only)
+
+Status: audit and recommendations only. D-23 is not complete. No scoring logic, weight, threshold or runtime behaviour changed. Full report: D23_SCORING_AUDIT.md.
+
+What was done: read the scorer, the five rule sets (50 scored factors), the assessor, the API, the interface, the investigator report and guard, notifications and the other severity users. Ran a read-only harness (`backend/scripts/d23-audit-scenarios.js`) that feeds 20 synthetic scenarios to the unchanged scorer. Queried the local e2e database read only (58 assessments from earlier live GoPlus and Alchemy runs).
+
+Findings that matter for release:
+- A score of 0 is shown as "No risk indicators in completed checks" in a green tone even when most checks were unavailable. Local data: 15 of 58 assessments score 0, two of them with 1 completed and 15 unavailable checks.
+- The score omits open findings that were not re-checked in the run. Local data: a BNB wallet scored 0 with 4 open high findings, a Solana wallet scored 20 with an open medium finding.
+- Correlated findings are grouped inconsistently (Solana 30 against EVM 20 for five issues of one cause, 68 against 65 for one token flagged twice).
+- Provider-reported and on-chain confirmed findings with the same severity score the same, and two Solana facts carry two severities by source.
+- The score breakdown is stored but not shown to the user.
+- No labelled scenario set exists (PRD 8.2).
+
+Not verified: the real-world accuracy of any flag, base rate or weight. The repository holds no labelled incident data. Local data is one test wallet set, not production.
+
+Decision needed from you: 13 questions in section J of the report. Until they are decided, the interface wording risk in the first finding remains.
