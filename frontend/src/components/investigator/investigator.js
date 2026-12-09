@@ -152,7 +152,7 @@ export function Investigator() {
                       <h3 className="text-sm font-medium text-fg">Risk scores</h3>
                       <ul className="mt-1 text-sm text-fg-2">
                         {current.report.scores.map((s) => (
-                          <li key={`${s.source}-${s.networkId}`}>{s.networkId}: {s.atLeast ? "at least " : ""}{s.score} ({s.category}){s.provisional ? ", provisional" : ""}{s.state === "no_indicators_partial" || s.state === "no_indicators_unknown_coverage" ? ", coverage incomplete, not proof of no risk" : ""}. Calculated by the deterministic scoring{s.scoringVersion ? ` (${s.scoringVersion})` : ""}.</li>
+                          <li key={`${s.source}-${s.networkId}`}>{s.networkId}: {s.atLeast ? "at least " : ""}{s.score} ({s.category}){s.supersededByActiveVersion ? ", older scoring version, run a new check" : ""}{s.provisional ? ", provisional" : ""}{s.state === "no_indicators_partial" || s.state === "no_indicators_unknown_coverage" ? ", coverage incomplete, not proof of no risk" : ""}. Calculated by the deterministic scoring{s.scoringVersion ? ` (${s.scoringVersion})` : ""}.</li>
                         ))}
                       </ul>
                     </div>

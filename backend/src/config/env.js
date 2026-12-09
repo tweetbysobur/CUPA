@@ -229,6 +229,7 @@ export function loadConfig(env = process.env) {
       baseUrl: env.INVESTIGATOR_BASE_URL && /^(https:\/\/|http:\/\/(127\.0\.0\.1|localhost)[:/])/.test(env.INVESTIGATOR_BASE_URL) ? env.INVESTIGATOR_BASE_URL : null,
       maxSteps: intValue(env.INVESTIGATOR_MAX_STEPS, 'INVESTIGATOR_MAX_STEPS', { min: 1, max: 10, fallback: 6 }, problems),
       timeoutMs: intValue(env.INVESTIGATOR_TIMEOUT_MS, 'INVESTIGATOR_TIMEOUT_MS', { min: 5000, max: 120000, fallback: 30000 }, problems),
+      maxTokens: intValue(env.INVESTIGATOR_MAX_TOKENS, 'INVESTIGATOR_MAX_TOKENS', { min: 500, max: 8000, fallback: 2500 }, problems),
     }),
     security: Object.freeze({
       minIntervalMs: intValue(env.SECURITY_ASSESS_MIN_INTERVAL_MS, 'SECURITY_ASSESS_MIN_INTERVAL_MS', { min: 300000, max: 86400000, fallback: 3600000 }, problems),

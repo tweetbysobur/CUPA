@@ -113,6 +113,7 @@ function NetworkSecurity({ n }) {
         <p className="mt-1 text-xs text-fg-2">
           {a.score === 0 ? "This is not a guarantee of safety. " : ""}
           Scoring {a.scoringVersion}{a.provisional ? ", provisional until calibrated" : ""}.
+          {a.supersededByActiveVersion ? ` Calculated under an older scoring version. The active version is ${a.activeScoringVersion}. Run a new check.` : ""}
           {a.coverage ? ` ${coverageLine(a.coverage)}.` : ` ${n.completedChecks} checks completed, ${n.unavailableChecks.length} unavailable${a.explanation?.tokensNotChecked ? `, ${a.explanation.tokensNotChecked} held tokens not checked in this run` : ""}.`}
         </p>
       )}

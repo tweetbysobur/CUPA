@@ -138,7 +138,7 @@ test('anthropic adapter: sends tools, maps tool_use to calls and text to final, 
     assert.equal(r1.type, 'calls');
     assert.equal(r1.calls[0].input.address, EVM);
     const r2 = await m.complete({ system: 's', messages: [{ role: 'user', content: 'q' }, { role: 'assistant', calls: r1.calls }, { role: 'tool', callId: 't1', name: 'token_lookup', content: '{}' }], tools });
-    assert.deepEqual(r2, { type: 'final', text: 'Done.' });
+    assert.deepEqual(r2, { type: 'final', text: 'Done.', truncated: false });
     assert.equal(seen[0].headers['x-api-key'], 'KEY123');
     assert.ok(!JSON.stringify(seen[0].body).includes('KEY123'));
     assert.equal(seen[1].body.messages[2].content[0].type, 'tool_result');
@@ -179,4 +179,88 @@ test('report copies a transaction check into the right classes, including an una
   assert.equal(r.confirmed.length, 1);
   assert.equal(r.potential.length, 1);
   assert.deepEqual(r.unavailable.map((u) => [u.title, u.reason]), [['Transaction simulation', 'missing_data']]);
+});
+
+// ---- model transport: bounded retry, no retry on client errors, token limit and truncation ----
+const okChat = (extra = {}) => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => ({ choices: [{ finish_reason: 'stop', message: { content: 'done' } }], ...extra }) });
+const failChat = (status, retryAfter = null) => ({ ok: false, status, headers: { get: (h) => (h === 'retry-after' ? retryAfter : null) }, json: async () => ({}) });
+const mk = (fetchImpl, extra = {}) => createModel({ provider: 'openai-compatible', model: 'm', apiKey: 'K', baseUrl: 'https://p.example/v1', sleep: async () => {}, ...extra }, { fetchImpl });
+const askModel = (m) => m.complete({ system: 's', messages: [{ role: 'user', content: 'q' }], tools: [] });
+
+test('model: a 429 or 5xx is retried once, then succeeds', async () => {
+  for (const status of [429, 503]) {
+    let calls = 0;
+    const m = mk(async () => (++calls === 1 ? failChat(status) : okChat()));
+    assert.equal((await askModel(m)).text, 'done');
+    assert.equal(calls, 2);
+  }
+});
+
+test('model: a network failure is retried once, then reported without the host', async () => {
+  let calls = 0;
+  const m = mk(async () => { calls++; throw new Error('ECONNRESET secret-host'); });
+  await assert.rejects(askModel(m), (e) => e.message === 'The model provider could not be reached.' && !/secret-host/.test(e.message));
+  assert.equal(calls, 2);
+});
+
+test('model: 401, 403 and 400 are never retried', async () => {
+  for (const status of [400, 401, 403, 404]) {
+    let calls = 0;
+    const m = mk(async () => { calls++; return failChat(status); });
+    await assert.rejects(askModel(m), new RegExp(`HTTP ${status}`));
+    assert.equal(calls, 1, `status ${status}`);
+  }
+});
+
+test('model: a second failure after the retry is an error, not an endless loop', async () => {
+  let calls = 0;
+  const m = mk(async () => { calls++; return failChat(503); });
+  await assert.rejects(askModel(m), /HTTP 503/);
+  assert.equal(calls, 2);
+});
+
+test('model: the token limit is configurable and a cut-off answer is flagged', async () => {
+  let body;
+  const m = mk(async (_u, init) => { body = JSON.parse(init.body); return okChat({ choices: [{ finish_reason: 'length', message: { content: 'partial' } }] }); }, { maxTokens: 777 });
+  const r = await askModel(m);
+  assert.equal(body.max_tokens, 777);
+  assert.equal(r.truncated, true);
+  const d = mk(async (_u, init) => { body = JSON.parse(init.body); return okChat(); });
+  assert.equal((await askModel(d)).truncated, false);
+  assert.equal(body.max_tokens, 2500);
+});
+
+// ---- scoring version currency (D-19): a stored assessment never passes for a current one ----
+import { versionCurrency } from '../src/modules/security/security.service.js';
+import { staleScoreNote } from '../src/modules/investigator/report.js';
+
+test('version currency: same version is current, a different one is superseded, unknown stays unknown', () => {
+  assert.deepEqual(versionCurrency('v2-provisional', 'v2-provisional'), { activeScoringVersion: 'v2-provisional', isCurrentVersion: true, supersededByActiveVersion: false });
+  assert.deepEqual(versionCurrency('v1-provisional', 'v2-provisional'), { activeScoringVersion: 'v2-provisional', isCurrentVersion: false, supersededByActiveVersion: true });
+  assert.deepEqual(versionCurrency('v1-provisional', null), { activeScoringVersion: null, isCurrentVersion: null, supersededByActiveVersion: null });
+});
+
+const secCall = (networks) => ({ seq: 1, tool: 'wallet_security', input: {}, status: 'completed', error: null, result: { networks } });
+const net = (networkId, version, active) => ({ networkId, findings: [], unavailableChecks: [], assessment: { score: 40, category: 'moderate', provisional: true, scoringVersion: version, calculatedAt: '2026-12-08T09:00:00.000Z', ...versionCurrency(version, active) } });
+
+test('report: scores carry version, time and currency, and the old score is preserved as stored', () => {
+  const r = buildReport({ entities: {}, calls: [secCall([net('base', 'v1-provisional', 'v2-provisional'), net('ethereum', 'v2-provisional', 'v2-provisional')])] });
+  const base = r.scores.find((x) => x.networkId === 'base');
+  assert.equal(base.score, 40, 'the stored score is not rewritten');
+  assert.equal(base.scoringVersion, 'v1-provisional');
+  assert.equal(base.calculatedAt, '2026-12-08T09:00:00.000Z');
+  assert.equal(base.supersededByActiveVersion, true);
+  assert.equal(r.scores.find((x) => x.networkId === 'ethereum').isCurrentVersion, true);
+});
+
+test('guard note: names only the superseded networks, and is absent when all scores are current or unknown', () => {
+  const stale = buildReport({ entities: {}, calls: [secCall([net('base', 'v1-provisional', 'v2-provisional'), net('ethereum', 'v2-provisional', 'v2-provisional')])] });
+  const note = staleScoreNote(stale);
+  assert.equal(note.code, 'score_version_superseded');
+  assert.ok(note.text.includes('base') && !note.text.includes('ethereum'));
+  assert.ok(note.text.includes('v1-provisional') && note.text.includes('v2-provisional'));
+  const fresh = buildReport({ entities: {}, calls: [secCall([net('ethereum', 'v2-provisional', 'v2-provisional')])] });
+  assert.equal(staleScoreNote(fresh), null);
+  const unknown = buildReport({ entities: {}, calls: [secCall([net('base', 'v1-provisional', null)])] });
+  assert.equal(staleScoreNote(unknown), null);
 });

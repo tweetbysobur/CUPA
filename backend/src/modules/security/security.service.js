@@ -60,7 +60,15 @@ function checkDto(c) {
 
 // The assessment as the API shows it. Every v1 field stays. D-19 adds engine, state, atLeast, coverage and contributions.
 // An assessment made before coverage was recorded has no coverage. A zero score there is never shown as "no risk".
-export function assessmentDto(a) {
+// Whether the stored assessment was made under the scoring version that is active now. A stored assessment is never
+// rewritten, so after an activation the older ones stay as history and say so. activeVersion null means it could not be read.
+export function versionCurrency(assessmentVersion, activeVersion) {
+  if (!activeVersion) return { activeScoringVersion: null, isCurrentVersion: null, supersededByActiveVersion: null };
+  const current = assessmentVersion === activeVersion;
+  return { activeScoringVersion: activeVersion, isCurrentVersion: current, supersededByActiveVersion: !current };
+}
+
+export function assessmentDto(a, activeVersion) {
   const e = a.explanation ?? {};
   const engine = e.engine ?? 'v1';
   const coverage = e.coverage ?? null;
@@ -73,6 +81,7 @@ export function assessmentDto(a) {
     engine,
     provisional: e.provisional !== false,
     calculatedAt: iso(a.calculatedAt),
+    ...versionCurrency(a.scoringVersionId, activeVersion),
     state: st.state,
     atLeast: st.atLeast,
     coverage,
@@ -94,7 +103,16 @@ export function createSecurityService({ prisma, queue, audit = noopAudit }) {
     return wallet;
   }
 
-  async function networkSummary(wn) {
+  async function activeVersionId() {
+    try {
+      const row = await prisma.scoringActivation.findFirst({ orderBy: { seq: 'desc' }, select: { scoringVersionId: true } });
+      return row?.scoringVersionId ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function networkSummary(wn, activeVersion = null) {
     const assessment = await prisma.riskAssessment.findFirst({ where: { walletNetworkId: wn.id }, orderBy: { calculatedAt: 'desc' } });
     let checks = [];
     if (assessment) {
@@ -119,7 +137,7 @@ export function createSecurityService({ prisma, queue, audit = noopAudit }) {
     return {
       networkId: wn.networkId,
       name: wn.network.name,
-      assessment: assessment && assessmentDto(assessment),
+      assessment: assessment && assessmentDto(assessment, activeVersion),
       findings: findings.sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]).map((f) => findingDto(f, wn.network)),
       unavailableChecks: unavailable.filter((c) => !NOT_APPLICABLE_REASONS.has(c.unavailableReason)),
       notApplicableChecks: notApplicable,
@@ -132,7 +150,8 @@ export function createSecurityService({ prisma, queue, audit = noopAudit }) {
     async walletSecurity(auth, walletId) {
       const wallet = await ownedWallet(requireUser(auth), walletId);
       const networks = [];
-      for (const wn of wallet.walletNetworks) networks.push(await networkSummary(wn));
+      const activeVersion = await activeVersionId();
+      for (const wn of wallet.walletNetworks) networks.push(await networkSummary(wn, activeVersion));
       return { walletId, networks };
     },
 

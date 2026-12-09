@@ -3,7 +3,7 @@
 // this module has no write path to those tables and no tool exposes one.
 import { modelConfigured } from './model.js';
 import { guardExplanation } from './guard.js';
-import { buildReport } from './report.js';
+import { buildReport, staleScoreNote } from './report.js';
 import { asEvidence, extractEntities } from './safety.js';
 
 export const SYSTEM_PROMPT = [
@@ -15,7 +15,8 @@ export const SYSTEM_PROMPT = [
   '4. A missing or unavailable result is not a clean result. Never call a subject safe when a check is unavailable.',
   '5. You cannot sign or send transactions. Protective actions are prepared by CUPA and signed by the user in their own wallet.',
   '6. You do not set or change risk scores. Quote scores only as a tool returned them.',
-  '7. Use the fewest tools needed. When you have enough evidence, answer in plain, short sentences: what was checked, what was found, why it matters, what the user can do.',
+  '7. When you quote a score, give its scoringVersion and calculatedAt. If supersededByActiveVersion is true, say the score was calculated under an older scoring version and that a new check is needed. Never present it as a current score.',
+  '8. Use the fewest tools needed. When you have enough evidence, answer in plain, short sentences: what was checked, what was found, why it matters, what the user can do.',
 ].join('\n');
 
 const MAX_TOOL_CHARS = 12000;
@@ -85,7 +86,7 @@ export function createOrchestrator({ prisma, tools, model, modelConfig, maxSteps
         let finished = false;
         for (let step = 0; step < maxSteps && !finished; step += 1) {
           const reply = await model.complete({ system: SYSTEM_PROMPT, messages, tools: toolSpecs });
-          if (reply.type === 'final') { explanation = reply.text; finished = true; break; }
+          if (reply.type === 'final') { explanation = reply.text; finished = true; if (reply.truncated) guardNotes.push({ code: 'answer_truncated', text: 'The answer reached the token limit and may be cut off.' }); break; }
           messages.push({ role: 'assistant', calls: reply.calls });
           for (const call of reply.calls) {
             if (calls.length >= MAX_CALLS) { messages.push({ role: 'tool', callId: call.id, name: call.name, content: asEvidence({ error: 'Tool call limit reached.' }) }); continue; }
@@ -97,6 +98,7 @@ export function createOrchestrator({ prisma, tools, model, modelConfig, maxSteps
           // Out of steps. Ask once for a final answer with no more tools.
           const reply = await model.complete({ system: SYSTEM_PROMPT, messages: [...messages, { role: 'user', content: 'Give your final answer now using only the evidence so far.' }], tools: [] });
           explanation = reply.type === 'final' ? reply.text : null;
+          if (reply.truncated) guardNotes.push({ code: 'answer_truncated', text: 'The answer reached the token limit and may be cut off.' });
         }
       } else {
         guardNotes.push({ code: 'model_not_configured', text: 'No model is configured. CUPA ran its deterministic checks for the entities in your question. There is no written explanation.' });
@@ -116,6 +118,9 @@ export function createOrchestrator({ prisma, tools, model, modelConfig, maxSteps
     }
 
     const report = buildReport({ entities, calls });
+    // Code, not the model, flags a stored score that an older scoring version produced.
+    const staleNote = staleScoreNote(report);
+    if (staleNote) guardNotes.push(staleNote);
     let finalText = null;
     if (explanation) {
       const evidenceText = JSON.stringify(calls.map((c) => c.result));

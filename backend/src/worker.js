@@ -22,6 +22,7 @@ import { createModel } from './modules/investigator/model.js';
 import { registerInvestigationJobs } from './modules/investigator/jobs.js';
 import { registerContractAnalysisJobs } from './modules/contract-analysis/jobs.js';
 import { createSlither, DEFAULT_LIMITS } from './modules/contract-analysis/slither.js';
+import { startupDiagnostics, logStartupDiagnostics } from './config/diagnostics.js';
 import { createSourcify } from './modules/contract-analysis/sourcify.js';
 import { createSnapshotter, enqueueSnapshotSchedule, registerSnapshotJobs } from './modules/portfolio/snapshots.js';
 import { createEmailProvider } from './modules/auth/email.js';
@@ -42,6 +43,7 @@ async function main() {
     throw err;
   }
   const logger = createLogger({ level: config.logLevel });
+  logStartupDiagnostics(logger, startupDiagnostics(config, process.env, { role: 'worker' }));
   const prisma = getPrismaClient(config);
   const registry = createJobRegistry();
   const queue = createJobQueue({ prisma, registry });

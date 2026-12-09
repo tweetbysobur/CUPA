@@ -18,7 +18,7 @@ export function buildReport({ entities, calls }) {
     const ref = `${c.tool}#${c.seq}`;
     if (c.tool === 'wallet_security') {
       for (const n of r?.networks ?? []) {
-        if (n.assessment) scores.push({ source: ref, networkId: n.networkId, score: n.assessment.score, category: n.assessment.category, provisional: n.assessment.provisional, scoringVersion: n.assessment.scoringVersion, state: n.assessment.state ?? null, atLeast: n.assessment.atLeast ?? null });
+        if (n.assessment) scores.push({ source: ref, networkId: n.networkId, score: n.assessment.score, category: n.assessment.category, provisional: n.assessment.provisional, scoringVersion: n.assessment.scoringVersion, calculatedAt: n.assessment.calculatedAt ?? null, activeScoringVersion: n.assessment.activeScoringVersion ?? null, isCurrentVersion: n.assessment.isCurrentVersion ?? null, supersededByActiveVersion: n.assessment.supersededByActiveVersion ?? null, state: n.assessment.state ?? null, atLeast: n.assessment.atLeast ?? null });
         for (const f of n.findings ?? []) {
           const item = { source: ref, networkId: n.networkId, severity: f.severity, title: f.title, findingId: f.id, uncertaintyNote: f.uncertaintyNote ?? null };
           (f.classification === 'confirmed_finding' ? confirmed : potential).push(item);
@@ -48,4 +48,15 @@ export function buildReport({ entities, calls }) {
   confirmed.sort(bySev);
   potential.sort(bySev);
   return { entities, steps, confirmed, potential, unavailable, scores };
+}
+
+// A guard note for stored scores that an older scoring version produced. Null when every score is current or unknown.
+export function staleScoreNote(report) {
+  const stale = (report?.scores ?? []).filter((x) => x.supersededByActiveVersion === true);
+  if (!stale.length) return null;
+  const versions = [...new Set(stale.map((x) => x.scoringVersion))].join(', ');
+  return {
+    code: 'score_version_superseded',
+    text: `Scores for ${stale.map((x) => x.networkId).join(', ')} were calculated under an older scoring version (${versions}) than the one active now (${stale[0].activeScoringVersion}). Run a new security check to refresh them.`,
+  };
 }
