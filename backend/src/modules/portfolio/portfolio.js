@@ -5,7 +5,7 @@
 //   * A total only counts assets that have a provider price and value. Assets without one are listed
 //     as unpriced and counted apart. An unavailable network is listed as unavailable. Neither is zero.
 //   * Shares and concentration are computed over valued assets only, and say so.
-//   * Nothing is stored, so there is no history. Balance changes are not computed (see CHANGES_NOTE).
+//   * This module stores nothing. Balance history comes from stored daily snapshots (history.js).
 
 export const CONCENTRATION_THRESHOLDS = {
   // Provisional, in the same spirit as D-23. They only choose the wording of an insight.
@@ -13,7 +13,7 @@ export const CONCENTRATION_THRESHOLDS = {
   topThreeShare: 0.8,
   dominantNetworkShare: 0.8,
 };
-export const CHANGES_NOTE = 'CUPA does not store balance history yet, so it cannot show balance changes. Recent movement is in each wallet\'s activity and monitoring feed.';
+export const CHANGES_NOTE = 'Balance changes need at least two daily snapshots of the same wallet network. CUPA takes one snapshot a day from the day a network is first monitored. Until then no change is shown. It is not zero.';
 
 const usd = (s) => {
   const n = Number(s);

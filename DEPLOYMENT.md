@@ -81,7 +81,7 @@ Pooled API URL for Prisma 6 with a transaction-mode pooler: add `pgbouncer=true&
 
 - Run `prisma migrate deploy` as `cupa_migrate` over a direct connection.
 - Run it from a controlled step, never in the Vercel build and never from a developer machine against production.
-- Run `prisma/sql/roles.sql`, then `grants_job.sql`, `grants_wallet.sql`, `grants_auth.sql`, `grants_monitoring.sql`, `grants_security.sql`, `grants_notifications.sql`, `grants_protective_actions.sql`, `grants_investigations.sql`, `grants_external_notifications.sql`, `grants_contract_analysis.sql` and `grants_retention.sql` in that order (README in `backend/prisma/sql`).
+- Run `prisma/sql/roles.sql`, then `grants_job.sql`, `grants_wallet.sql`, `grants_auth.sql`, `grants_monitoring.sql`, `grants_security.sql`, `grants_notifications.sql`, `grants_protective_actions.sql`, `grants_investigations.sql`, `grants_external_notifications.sql`, `grants_contract_analysis.sql`, `grants_balance_snapshots.sql` and `grants_retention.sql` in that order (README in `backend/prisma/sql`).
 - The protective_actions migration needs `cupa_migrate` to be a member of `cupa_event_writer`. `roles.sql` now grants it. On an existing environment, run `GRANT cupa_event_writer TO cupa_migrate;` as the administrator before migrating.
 
 ## 6. Production deployment workflow
@@ -160,11 +160,11 @@ Release order for a commit that adds a migration (Phase 4 adds `20261208000001_c
 3. Verify. `prisma migrate status` reports the database is up to date. Check the runtime roles' grants on `monitoring_run`, `monitoring_event` and the `wallet_network` columns, for example in `information_schema.table_privileges` and `information_schema.column_privileges`.
 4. Only then push to `main`.
 
-Release order for Phases 5 to 11 (branch `phase5-11-implementation`, not yet released). Eight migrations: `20261208000002_security_assessment`, `20261208000003_notifications`, `20261208000004_protective_actions`, `20261208000005_solana_security`, `20261208000006_solana_protective_actions` `20261209000000_investigator` and `20261209000001_external_notifications` and `20261209000002_contract_analysis`. The two Solana migrations need no new grants: `approval.token_mint` is covered by the table-level INSERT, and it is immutable.
+Release order for Phases 5 to 11 (branch `phase5-11-implementation`, not yet released). Nine migrations: `20261208000002_security_assessment`, `20261208000003_notifications`, `20261208000004_protective_actions`, `20261208000005_solana_security`, `20261208000006_solana_protective_actions` `20261209000000_investigator` and `20261209000001_external_notifications` and `20261209000002_contract_analysis` and `20261209000003_balance_snapshots`. The two Solana migrations need no new grants: `approval.token_mint` is covered by the table-level INSERT, and it is immutable.
 
 1. As the administrator: `GRANT cupa_event_writer TO cupa_migrate;` (or re-run `roles.sql`).
 2. As `cupa_migrate`, direct connection, from a checkout of the release commit: `prisma migrate deploy`.
-3. As `cupa_migrate`: `grants_security.sql`, then `grants_notifications.sql`, then `grants_protective_actions.sql`, then `grants_investigations.sql`, then `grants_external_notifications.sql`, then `grants_contract_analysis.sql`, then `grants_retention.sql`.
+3. As `cupa_migrate`: `grants_security.sql`, then `grants_notifications.sql`, then `grants_protective_actions.sql`, then `grants_investigations.sql`, then `grants_external_notifications.sql`, then `grants_contract_analysis.sql`, then `grants_balance_snapshots.sql`, then `grants_retention.sql`.
 4. Verify: `prisma migrate status`; the three event functions are owned by `cupa_event_writer`; `cupa_event_writer` has no CREATE on the schema; `cupa_api` has no INSERT on `protective_action_event` and no UPDATE on `protective_action.verified_at`.
 5. Only then push to `main`.
 
@@ -189,7 +189,7 @@ Preview deployments: Neon creates a branch per preview with owner credentials. R
 
 ## Retention (D-10 pending)
 
-No period is set by default. Run `npm run retention` in `backend` with `RETENTION_DATABASE_URL` (the `cupa_retention` role) for a dry run that only counts. Add `-- --apply` to delete. Set periods with `RETENTION_RATE_LIMIT_DAYS`, `RETENTION_JOB_DAYS`, `RETENTION_SESSION_DAYS`, `RETENTION_AUTH_TOKEN_DAYS`, `RETENTION_NOTIFICATION_DAYS` and `RETENTION_INVESTIGATION_DAYS`. A class with no period is kept. The role can delete from those seven tables and nothing else. Apply `grants_retention.sql` first.
+Balance snapshots default to 90 days (`RETENTION_BALANCE_SNAPSHOT_DAYS` overrides). No other period is set by default. Run `npm run retention` in `backend` with `RETENTION_DATABASE_URL` (the `cupa_retention` role) for a dry run that only counts. Add `-- --apply` to delete. Set periods with `RETENTION_RATE_LIMIT_DAYS`, `RETENTION_JOB_DAYS`, `RETENTION_SESSION_DAYS`, `RETENTION_AUTH_TOKEN_DAYS`, `RETENTION_NOTIFICATION_DAYS` and `RETENTION_INVESTIGATION_DAYS`. A class with no period is kept. The role can delete from those seven tables and nothing else. Apply `grants_retention.sql` first.
 
 ## Worker heartbeat
 

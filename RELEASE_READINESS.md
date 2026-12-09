@@ -228,3 +228,32 @@ Evidence:
 - Live run, no mocks, local machine: Sourcify returned verified WETH9 source for Ethereum. solc-select installed 0.4.19. Slither 0.11.6 returned 3 informational results. An unverified address returned unavailable (source_not_verified). Run through the API and worker on cupa_e2e: POST queued, worker completed, GET returned the stored result. Solana returned 400. Anonymous returned 401.
 
 Not done: backend/Dockerfile has no Python or Slither yet. This needs your approval. Until then production reports slither_not_installed. No browser run of the new token page panel yet.
+
+## 13. Token market data evidence (9 December 2026, local)
+
+What was built: Token and Contract Intelligence now shows market price and market cap for tokens the user does not hold. Source is CoinGecko `/coins/{platform}/contract/{address}`, with the onchain token endpoint as fallback.
+
+Evidence:
+- Backend unit tests (5 adapter, 2 token-intel), frontend unit tests, and DB test with the real cupa_api role. Pass.
+- Live CoinGecko, no mocks: USDC returned price and market cap on all six networks. An unknown token returned unavailable.
+- Browser run: 9 of 9. The rate limited state used a stub labelled MOCK.
+
+Limitations:
+- Coin market cap is for the whole coin, not one chain.
+- The onchain fallback has no timestamp and may lack market cap. It is labelled `dex_estimate`.
+- Tokens CoinGecko does not list show unavailable.
+
+## 14. Portfolio balance history evidence (9 December 2026, local)
+
+What was built: daily balance snapshots per wallet network, 90 day retention, and a history view with absolute and percent change, split into balance effect and price effect.
+
+Evidence:
+- Backend unit tests: 13 pure history tests. DB tests: 12, with real cupa_api, cupa_worker and cupa_retention roles. They cover duplicates, races, partial reads, unpriced and removed assets, insufficient history and retention.
+- Live: the real snapshotter stored 13 snapshots from real CoinGecko reads and skipped 12 incomplete ones. A same-day rerun made no new rows and no provider calls.
+- Browser run: 13 of 13. Snapshots were real reads backdated 7 days. One wallet was seeded, labelled MOCK.
+
+Limitations:
+- Wallets with more than 500 token holdings, or no native balance row, get no snapshot.
+- Real multi day history accumulates over time. None exists yet in production.
+- Retention runs through `scripts/retention.js --apply`. It needs a scheduler. The default is a dry run.
+- "New" asset means new between snapshots, not proof of a purchase.

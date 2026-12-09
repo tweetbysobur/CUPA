@@ -88,7 +88,7 @@ test('all six CUPA networks map to the validated CoinGecko network ids', () => {
     { ethereum: 'eth', base: 'base', 'bnb-smart-chain': 'bsc', arbitrum: 'arbitrum', polygon: 'polygon_pos', 'solana-mainnet': 'solana' },
   );
   const a = adapterWith(mockFetch(() => json(200, {})));
-  for (const id of Object.keys(NET)) assert.deepEqual(a.coverage[id], ['native_balance', 'token_balances', 'activity', 'dex_trades']);
+  for (const id of Object.keys(NET)) assert.deepEqual(a.coverage[id], ['native_balance', 'token_balances', 'activity', 'dex_trades', 'token_market']);
 });
 
 test('each network is queried with its own CoinGecko id, the key header and nothing else', async () => {
@@ -516,4 +516,72 @@ test('config: the key is optional, trimmed, and the base URL is pinned to the Pr
     assert.throws(() => loadConfig({ ...base, COINGECKO_API_KEY: KEY, COINGECKO_BASE_URL: url }), (e) => !e.message.includes(KEY) && /COINGECKO_BASE_URL/.test(e.message));
   }
   assert.throws(() => loadConfig({ ...base, COINGECKO_API_KEY: 'two words' }), (e) => !e.message.includes('two words'));
+});
+
+// Token market data (Decision 2). Fixtures shaped like the live responses of 9 December 2026 (MOCK).
+const coinBody = (over = {}) => ({ id: 'usd-coin', symbol: 'usdc', name: 'USDC', market_cap_rank: 4, last_updated: '2026-12-09T12:33:55.000Z', market_data: { current_price: { usd: 0.999915 }, market_cap: { usd: 69532882792 }, fully_diluted_valuation: { usd: 69500000000 } }, ...over });
+const onchainBody = (a = {}) => ({ data: { attributes: { symbol: 'XYZ', name: 'Xyz', price_usd: '0.0123', market_cap_usd: null, fdv_usd: '1000000', ...a } } });
+const USDC = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48';
+
+test('token market: every network asks its own CoinGecko platform with the lowercased address and the key header', async () => {
+  const platforms = { ethereum: 'ethereum', base: 'base', 'bnb-smart-chain': 'binance-smart-chain', arbitrum: 'arbitrum-one', polygon: 'polygon-pos', 'solana-mainnet': 'solana' };
+  for (const [id, platform] of Object.entries(platforms)) {
+    const f = mockFetch(() => json(200, coinBody()));
+    const addr = id === 'solana-mainnet' ? SOL : USDC;
+    const r = await adapterWith(f).tokenMarket({ network: NET[id], address: addr });
+    const u = new URL(f.calls[0].url);
+    assert.equal(u.pathname, `/api/v3/coins/${platform}/contract/${id === 'solana-mainnet' ? SOL : USDC.toLowerCase()}`);
+    assert.equal(f.calls[0].init.headers['x-cg-pro-api-key'], KEY);
+    assert.equal(u.searchParams.get('tickers'), 'false');
+    assert.equal(r.source, 'coingecko_coin');
+    assert.equal(r.priceUsd, '0.999915');
+    assert.equal(r.marketCapUsd, '69532882792');
+    assert.equal(r.marketCapBasis, 'coin_total');
+    assert.equal(r.lastUpdatedAt, '2026-12-09T12:33:55.000Z');
+  }
+});
+
+test('token market: a coin 404 falls back to the on-chain price, with no provider timestamp and no market cap when absent', async () => {
+  const f = mockFetch((url) => (url.pathname.includes('/coins/') ? json(404, { error: 'coin not found' }) : json(200, onchainBody())));
+  const r = await adapterWith(f).tokenMarket({ network: NET.base, address: USDC });
+  assert.equal(f.calls.length, 2);
+  assert.equal(new URL(f.calls[1].url).pathname, `/api/v3/onchain/networks/base/tokens/${USDC.toLowerCase()}`);
+  assert.deepEqual([r.source, r.priceUsd, r.marketCapUsd, r.fullyDilutedValueUsd, r.lastUpdatedAt], ['coingecko_onchain', '0.0123', null, '1000000', null]);
+});
+
+test('token market: no listing anywhere is missing_data, and a zero price or zero market cap is never a value', async () => {
+  const none = mockFetch(() => json(404, {}));
+  await assert.rejects(adapterWith(none).tokenMarket({ network: NET.ethereum, address: USDC }), (e) => e.errorType === 'missing_data');
+  const zero = mockFetch((url) => (url.pathname.includes('/coins/') ? json(200, coinBody({ market_data: { current_price: { usd: 0 }, market_cap: { usd: 0 } } })) : json(404, {})));
+  await assert.rejects(adapterWith(zero).tokenMarket({ network: NET.ethereum, address: USDC }), (e) => e.errorType === 'missing_data');
+  const noCap = mockFetch(() => json(200, coinBody({ market_data: { current_price: { usd: 2 }, market_cap: { usd: 0 } } })));
+  const r = await adapterWith(noCap).tokenMarket({ network: NET.ethereum, address: USDC });
+  assert.equal(r.marketCapUsd, null);
+});
+
+test('token market: provider failures keep their type and are not cached', async () => {
+  const f429 = mockFetch(() => json(429, {}, { 'retry-after': '5' }));
+  await assert.rejects(adapterWith(f429).tokenMarket({ network: NET.ethereum, address: USDC }), (e) => e.errorType === 'rate_limited');
+  const f500 = mockFetch(() => json(500, {}));
+  const a = adapterWith(f500);
+  await assert.rejects(a.tokenMarket({ network: NET.ethereum, address: USDC }), (e) => e.errorType === 'outage');
+  const before = f500.calls.length;
+  await assert.rejects(a.tokenMarket({ network: NET.ethereum, address: USDC }), (e) => e.errorType === 'outage');
+  assert.ok(f500.calls.length > before);
+  await assert.rejects(adapterWith(mockFetch(() => json(200, { id: 'x' }))).tokenMarket({ network: NET.ethereum, address: USDC }), (e) => e.errorType === 'invalid_response');
+  await assert.rejects(adapterWith(mockFetch(() => json(200, {}))).tokenMarket({ network: { id: 'ethereum', ecosystem: 'evm', chainId: 5 }, address: USDC }), (e) => e.errorType === 'unsupported_network');
+});
+
+test('token market: repeat lookups inside a minute use the cache, and a new minute asks again', async () => {
+  let t = 1_000_000;
+  const f = mockFetch(() => json(200, coinBody()));
+  const a = createCoinGeckoAdapter({ apiKey: KEY, fetchImpl: f, now: () => t, sleep: async () => {} });
+  await Promise.all([a.tokenMarket({ network: NET.ethereum, address: USDC }), a.tokenMarket({ network: NET.ethereum, address: USDC.toLowerCase() })]);
+  await a.tokenMarket({ network: NET.ethereum, address: USDC });
+  assert.equal(f.calls.length, 1);
+  await a.tokenMarket({ network: NET.base, address: USDC });
+  assert.equal(f.calls.length, 2);
+  t += 61_000;
+  await a.tokenMarket({ network: NET.ethereum, address: USDC });
+  assert.equal(f.calls.length, 3);
 });

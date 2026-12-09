@@ -21,6 +21,7 @@ const METHOD = {
   evm_contract: 'evmContract',
   mint_info: 'mintInfo',
   simulation: 'simulation',
+  token_market: 'tokenMarket',
 };
 const HISTORY = new Set(['activity', 'dex_trades', 'native_transfers']);
 

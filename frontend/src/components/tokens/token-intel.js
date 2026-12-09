@@ -11,10 +11,37 @@ import { VerifyEmailNotice } from "@/components/wallets/verify-email-notice";
 import { apiGet, apiRequest } from "@/lib/api";
 import { ANALYSIS_STATUS_LABEL, ANALYSIS_STATUS_TONE, analysisHeadline, isActive } from "@/lib/contract-analysis";
 import { capabilityText, capabilityTone, formatSupply, lookupHeadline, OUTCOME_LABEL, OUTCOME_TONE, outcomeNote, SOURCE_LABEL } from "@/lib/token-intel";
+import { BASIS_NOTE, formatCap, formatPrice, marketReason, marketSourceNote, marketTimes } from "@/lib/market";
 import { SEVERITY_LABEL } from "@/lib/security";
 import { formatDateTime, formatUsd, reasonText, shortAddress, walletFailure } from "@/lib/wallets";
 
 // Slither analysis of verified EVM source. Requested on demand and polled while it runs.
+function Market({ market }) {
+  const available = market?.status === "available";
+  const times = available ? marketTimes(market) : null;
+  return (
+    <Panel id="tk-market" title="Market" description="Price and market cap from CoinGecko. Informational. Not a security signal.">
+      <div data-testid="tk-market" className="text-sm">
+        {available ? (
+          <>
+            <dl className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+              <div className="flex justify-between gap-4"><dt className="text-fg-3">Price</dt><dd className="text-fg tabular-nums" data-testid="tk-market-price">{formatPrice(market.priceUsd) ?? "Not available"}</dd></div>
+              <div className="flex justify-between gap-4"><dt className="text-fg-3">Market cap</dt><dd className="text-fg tabular-nums" data-testid="tk-market-cap">{formatCap(market.marketCapUsd) ?? "Not reported"}</dd></div>
+              <div className="flex justify-between gap-4"><dt className="text-fg-3">Fully diluted value</dt><dd className="text-fg tabular-nums">{formatCap(market.fullyDilutedValueUsd) ?? "Not reported"}</dd></div>
+              <div className="flex justify-between gap-4"><dt className="text-fg-3">{times.label}</dt><dd className="text-fg">{formatDateTime(times.at)}</dd></div>
+            </dl>
+            <p className="mt-2 text-xs text-fg-3">Source: CoinGecko. {marketSourceNote(market)} {market.marketCapBasis ? BASIS_NOTE[market.marketCapBasis] : ""}</p>
+          </>
+        ) : (
+          <p className="text-fg-2" data-testid="tk-market-unavailable">
+            <Status tone="unavailable">Unavailable</Status> {market?.note ?? marketReason(market?.reason)}
+          </p>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
 function ContractAnalysis({ result, session }) {
   const [analysis, setAnalysis] = useState(null);
   const [error, setError] = useState(null);
@@ -196,6 +223,8 @@ export function TokenIntel() {
               ))}
             </ul>
           </Panel>
+
+          <Market market={result.market} />
 
           {result.onChain.status === "available" && result.ecosystem === "solana" && (
             <Panel id="tk-onchain" title="On-chain mint" description={`Read from the chain at slot ${result.onChain.slot}.`}>

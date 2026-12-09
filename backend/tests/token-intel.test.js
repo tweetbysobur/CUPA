@@ -158,11 +158,11 @@ test('service: validates the address before any provider call and picks the righ
   await assert.rejects(s.svc.lookup({ userId: 'u' }, 'nowhere', TOKEN), /Network not found/);
   assert.equal(s.calls.length, 0);
   const r = await s.svc.lookup({ userId: 'u' }, 'ethereum', TOKEN.toUpperCase().replace('0X', '0x'));
-  assert.deepEqual(s.calls.map((c) => c[0]).sort(), ['evm_contract', 'token_security']);
+  assert.deepEqual(s.calls.map((c) => c[0]).sort(), ['evm_contract', 'token_market', 'token_security']);
   assert.equal(r.networkId, 'ethereum');
   const sol = service({ network: solNet, results: { token_security: gp({ mintable: false }), mint_info: ch({ kind: 'mint_info', slot: 1, mint: mint() }) } });
   await sol.svc.lookup({ userId: 'u' }, 'solana-mainnet', MINT);
-  assert.deepEqual(sol.calls.map((c) => c[0]).sort(), ['mint_info', 'token_security']);
+  assert.deepEqual(sol.calls.map((c) => c[0]).sort(), ['mint_info', 'token_market', 'token_security']);
 });
 
 test('GoPlus says proxy but no known pattern is found on-chain: a potential risk, not a clean result', () => {
@@ -203,4 +203,26 @@ test('an EIP-7702 account is reported as a delegating account, never as a clean 
   assert.match(c.title, /EIP-7702/);
   assert.match(c.title, new RegExp(to));
   assert.equal(r.onChain.delegatedTo, to);
+});
+
+// Market data section (Decision 2). Provider results are fakes (MOCK).
+test('market: an available price keeps its source, basis and timestamps, and null stays null', () => {
+  const base = { network: evmNet, address: TOKEN, now: fixed, security: gp({ is_honeypot: false }), chain: ch({ kind: 'evm_contract', blockRef: '1', isContract: true, codeBytes: 5, proxy: null, decimals: 6, totalSupply: '1' }) };
+  const coin = { status: 'available', providerId: 'coingecko', retrievedAt: '2026-12-09T12:00:00.000Z', data: { source: 'coingecko_coin', coinId: 'usd-coin', priceUsd: '1.0', marketCapUsd: '100', marketCapBasis: 'coin_total', fullyDilutedValueUsd: null, marketCapRank: 4, lastUpdatedAt: '2026-12-09T11:59:00.000Z' } };
+  const m = buildTokenLookup({ ...base, market: coin }).market;
+  assert.deepEqual([m.status, m.source, m.priceSource, m.priceUsd, m.marketCapUsd, m.marketCapBasis, m.fullyDilutedValueUsd, m.providerUpdatedAt, m.retrievedAt], ['available', 'coingecko', 'coingecko_coin', '1.0', '100', 'coin_total', null, '2026-12-09T11:59:00.000Z', '2026-12-09T12:00:00.000Z']);
+  const dex = { ...coin, data: { ...coin.data, source: 'coingecko_onchain', coinId: null, marketCapUsd: null, marketCapBasis: 'dex_estimate', lastUpdatedAt: null } };
+  const d = buildTokenLookup({ ...base, market: dex }).market;
+  assert.deepEqual([d.marketCapUsd, d.marketCapBasis, d.providerUpdatedAt], [null, null, null]);
+});
+
+test('market: unavailable keeps the reason, never a zero price, and the lookup stays usable', () => {
+  const base = { network: evmNet, address: TOKEN, now: fixed, security: gp({ is_honeypot: false }), chain: ch({ kind: 'evm_contract', blockRef: '1', isContract: true, codeBytes: 5, proxy: null, decimals: 6, totalSupply: '1' }) };
+  const miss = buildTokenLookup({ ...base, market: { status: 'unavailable', reason: 'missing_data', providerId: 'coingecko', retrievedAt: null, data: null } });
+  assert.deepEqual([miss.market.status, miss.market.reason, 'priceUsd' in miss.market], ['unavailable', 'missing_data', false]);
+  assert.match(miss.market.note, /no market data/);
+  assert.equal(miss.status, 'complete');
+  const none = buildTokenLookup(base).market;
+  assert.deepEqual([none.status, none.reason, none.source], ['unavailable', 'unsupported_capability', null]);
+  assert.equal(buildTokenLookup({ ...base, market: { status: 'unavailable', reason: 'rate_limited', providerId: 'coingecko', data: null } }).market.reason, 'rate_limited');
 });

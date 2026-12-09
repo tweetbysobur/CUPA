@@ -22,6 +22,7 @@ import { registerInvestigationJobs } from './modules/investigator/jobs.js';
 import { registerContractAnalysisJobs } from './modules/contract-analysis/jobs.js';
 import { createSlither } from './modules/contract-analysis/slither.js';
 import { createSourcify } from './modules/contract-analysis/sourcify.js';
+import { createSnapshotter, enqueueSnapshotSchedule, registerSnapshotJobs } from './modules/portfolio/snapshots.js';
 import { createEmailProvider } from './modules/auth/email.js';
 import { createDeliverer } from './modules/notifications/delivery.js';
 import { enqueueDelivery, registerNotificationJobs } from './modules/notifications/jobs.js';
@@ -59,6 +60,8 @@ async function main() {
   // After each assessment, send any queued email and Telegram deliveries. One pending job at a time.
   registerSecurityJobs(registry, { assessor, onAssessed: () => enqueueDelivery(queue) });
   registerContractAnalysisJobs(registry, { prisma, sourcify: createSourcify(), slither: createSlither() });
+  // Daily portfolio balance snapshots. Same two provider reads as the portfolio page, once per wallet network per day.
+  registerSnapshotJobs(registry, { queue, snapshotter: createSnapshotter({ prisma, retrieval: createWalletDataRetrieval({ registry: providers }), queue, log: logger.child({ module: 'snapshots' }) }) });
   registerNotificationJobs(registry, {
     deliverer: createDeliverer({
       prisma,
@@ -90,6 +93,7 @@ async function main() {
   const worker = createWorker({ queue, registry, logger, config });
   // Restarts the scheduler chain after a deploy, a crash or a failed schedule job.
   await enqueueSchedule(queue, new Date(), scheduleIntervalMs);
+  await enqueueSnapshotSchedule(queue, new Date());
   worker.start();
 
   for (const signal of ['SIGTERM', 'SIGINT']) {

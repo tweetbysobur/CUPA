@@ -1,9 +1,11 @@
 import { AuthenticationRequiredError, NotFoundError } from '../../utils/errors.js';
-import { buildPortfolio } from './portfolio.js';
+import { buildPortfolio, CHANGES_NOTE } from './portfolio.js';
+import { createHistoryService } from './history.service.js';
 
 // Reads the signed-in user's own wallets and their selected networks, asks the providers for balances
 // (nothing is stored), and hands the results to the pure calculation. Another user's wallet is a 404.
-export function createPortfolioService({ prisma, retrieval, maxWallets = 25, now = () => new Date() }) {
+export function createPortfolioService({ prisma, retrieval, maxWallets = 25, now = () => new Date(), historyService = null }) {
+  const history = historyService ?? createHistoryService({ prisma, now, maxWallets });
   return {
     async portfolio(auth, { walletId = null } = {}) {
       if (!auth?.userId) throw new AuthenticationRequiredError();
@@ -34,8 +36,14 @@ export function createPortfolioService({ prisma, retrieval, maxWallets = 25, now
         };
       }));
       const result = buildPortfolio(out, { now });
+      // Seven day change from stored snapshots, with its coverage. No snapshots: not available, never zero.
+      const h = await history.history(auth, { days: 7, walletId });
+      const changes = h.changes.status === 'available'
+        ? { available: true, days: 7, basis: h.changes.basis, totals: h.changes.totals, counts: h.changes.counts, networks: h.changes.networks, note: null }
+        : { available: false, days: 7, reason: h.changes.reason, totals: null, networks: h.changes.networks, note: CHANGES_NOTE };
       return {
         ...result,
+        changes,
         wallets: out.map((w) => ({ id: w.id, label: w.label, address: w.address, ecosystem: w.ecosystem, accessType: w.accessType })),
         truncated,
       };

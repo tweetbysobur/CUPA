@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Panel } from "@/components/ui/panel";
 import { Status } from "@/components/ui/status";
+import { BalanceHistory } from "@/components/portfolio/balance-history";
 import { VerifyEmailNotice } from "@/components/wallets/verify-email-notice";
 import { apiGet } from "@/lib/api";
 import { basisText, formatShare, investigateHref, issueText, networkStatusTone } from "@/lib/portfolio";
@@ -238,9 +239,7 @@ export function Portfolio() {
             )}
           </Panel>
 
-          <Panel id="pf-changes" title="Balance changes">
-            <p className="text-sm text-fg-2">{data.changes.note}</p>
-          </Panel>
+          <BalanceHistory walletId={walletId} labelOf={labelOf} />
         </>
       )}
     </div>

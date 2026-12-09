@@ -11,7 +11,7 @@ export const HOLDER_THRESHOLDS = {
   singleHolderShare: 0.5,
 };
 
-const PROVIDER = { goplus: 'GoPlus', alchemy: 'Alchemy' };
+const PROVIDER = { goplus: 'GoPlus', alchemy: 'Alchemy', coingecko: 'CoinGecko' };
 
 // Technical capabilities PRD 7.3 asks for, as GoPlus names them. `risky` is the value that is a concern.
 const EVM_CAPABILITIES = [
@@ -173,7 +173,31 @@ export function holderCheck(h, retrievedAt) {
  *   security: token_security (GoPlus)
  *   chain: evm_contract (EVM) or mint_info (Solana), both Alchemy
  */
-export function buildTokenLookup({ network, address, security, chain, now = () => new Date() }) {
+// Market price and market cap from CoinGecko. Informational. Never security evidence and never a score input.
+// A missing figure is null, never zero. No result is unavailable with the provider's reason.
+export function marketSection(market) {
+  if (!market || market.status === 'unavailable' || !market.data) {
+    const reason = market?.reason ?? 'unsupported_capability';
+    return { status: 'unavailable', reason, source: market?.providerId ? 'coingecko' : null, note: reason === 'missing_data' ? 'CoinGecko has no market data for this token.' : null };
+  }
+  const d = market.data;
+  return {
+    status: 'available',
+    source: 'coingecko',
+    priceSource: d.source,
+    priceUsd: d.priceUsd,
+    marketCapUsd: d.marketCapUsd,
+    marketCapBasis: d.marketCapUsd === null ? null : d.marketCapBasis,
+    fullyDilutedValueUsd: d.fullyDilutedValueUsd,
+    marketCapRank: d.marketCapRank,
+    coinId: d.coinId,
+    // The provider's own time when it gives one. Otherwise only the time CUPA read it.
+    providerUpdatedAt: d.lastUpdatedAt,
+    retrievedAt: market.retrievedAt,
+  };
+}
+
+export function buildTokenLookup({ network, address, security, chain, market, now = () => new Date() }) {
   const eco = network.ecosystem;
   const sec = isOk(security) ? security.data : null;
   const attrs = sec?.attributes ?? {};
@@ -230,7 +254,6 @@ export function buildTokenLookup({ network, address, security, chain, now = () =
 
   // What the lookup does not cover, so absence is never read as safety.
   const notCovered = [
-    { id: 'market_price', reason: 'unsupported_capability', text: 'No market price or market cap is read for a token that is not held.' },
     { id: 'contract_analysis', reason: 'unsupported_capability', text: 'CUPA does not run its own code analysis of the contract. Verified source is a GoPlus signal only.' },
   ];
 
@@ -250,9 +273,10 @@ export function buildTokenLookup({ network, address, security, chain, now = () =
     capabilities,
     holders,
     liquidity: liq,
+    market: marketSection(market),
     checks,
     outcomes,
     notCovered,
-    providers: { security: PROVIDER[security?.providerId] ?? security?.providerId ?? null, chain: PROVIDER[chain?.providerId] ?? chain?.providerId ?? null },
+    providers: { market: PROVIDER[market?.providerId] ?? market?.providerId ?? null, security: PROVIDER[security?.providerId] ?? security?.providerId ?? null, chain: PROVIDER[chain?.providerId] ?? chain?.providerId ?? null },
   };
 }

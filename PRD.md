@@ -846,7 +846,7 @@ None of these may become an implementation assumption until resolved and recorde
 | D-6 | Which security checks are implemented internally and which use external providers? |
 | D-7 | Which email provider is used? |
 | D-8 | Is Telegram included in the initial release? |
-| D-10 | What data retention and deletion policies apply? |
+| D-10 | What data retention and deletion policies apply? Decided for balance snapshots: daily snapshots kept 90 days, then pruned by `scripts/retention.js` as `cupa_retention` (override `RETENTION_BALANCE_SNAPSHOT_DAYS`). Other data classes stay open. |
 | D-11 | Which transaction simulation provider is used? |
 | D-12 | Which capabilities are release blockers? |
 

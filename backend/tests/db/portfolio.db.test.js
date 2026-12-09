@@ -115,5 +115,7 @@ test('token lookup reads the network row and rejects a wrong-ecosystem address b
   assert.equal(calls, 0);
   const r = await svc.lookup(alice, 'ethereum', EVM);
   assert.equal(r.status, 'unavailable');
-  assert.equal(calls, 2);
+  // Security, on-chain read and market data. A failed market read never turns into a price.
+  assert.equal(calls, 3);
+  assert.deepEqual([r.market.status, r.market.reason, 'priceUsd' in r.market], ['unavailable', 'provider_timeout', false]);
 });

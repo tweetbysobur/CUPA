@@ -19,15 +19,20 @@ export const COINGECKO_BASE_URL = 'https://pro-api.coingecko.com/api/v3';
 // CUPA network id -> CoinGecko network id. chainId and ecosystem are checked
 // against the network row so a mismatched network is never queried.
 export const COINGECKO_NETWORKS = Object.freeze({
-  ethereum: Object.freeze({ cg: 'eth', ecosystem: 'evm', chainId: 1, symbol: 'ETH', decimals: 18 }),
-  base: Object.freeze({ cg: 'base', ecosystem: 'evm', chainId: 8453, symbol: 'ETH', decimals: 18 }),
-  'bnb-smart-chain': Object.freeze({ cg: 'bsc', ecosystem: 'evm', chainId: 56, symbol: 'BNB', decimals: 18 }),
-  arbitrum: Object.freeze({ cg: 'arbitrum', ecosystem: 'evm', chainId: 42161, symbol: 'ETH', decimals: 18 }),
-  polygon: Object.freeze({ cg: 'polygon_pos', ecosystem: 'evm', chainId: 137, symbol: 'POL', decimals: 18 }),
-  'solana-mainnet': Object.freeze({ cg: 'solana', ecosystem: 'solana', chainId: null, symbol: 'SOL', decimals: 9 }),
+  ethereum: Object.freeze({ cg: 'eth', platform: 'ethereum', ecosystem: 'evm', chainId: 1, symbol: 'ETH', decimals: 18 }),
+  base: Object.freeze({ cg: 'base', platform: 'base', ecosystem: 'evm', chainId: 8453, symbol: 'ETH', decimals: 18 }),
+  'bnb-smart-chain': Object.freeze({ cg: 'bsc', platform: 'binance-smart-chain', ecosystem: 'evm', chainId: 56, symbol: 'BNB', decimals: 18 }),
+  arbitrum: Object.freeze({ cg: 'arbitrum', platform: 'arbitrum-one', ecosystem: 'evm', chainId: 42161, symbol: 'ETH', decimals: 18 }),
+  polygon: Object.freeze({ cg: 'polygon_pos', platform: 'polygon-pos', ecosystem: 'evm', chainId: 137, symbol: 'POL', decimals: 18 }),
+  'solana-mainnet': Object.freeze({ cg: 'solana', platform: 'solana', ecosystem: 'solana', chainId: null, symbol: 'SOL', decimals: 9 }),
 });
 
-export const COINGECKO_CAPABILITIES = Object.freeze(['native_balance', 'token_balances', 'activity', 'dex_trades']);
+export const COINGECKO_CAPABILITIES = Object.freeze(['native_balance', 'token_balances', 'activity', 'dex_trades', 'token_market']);
+
+// Token market data cache. One entry per network and token. Keeps repeat lookups off the provider.
+const MARKET_TTL_MS = 60_000;
+const MARKET_CACHE_MAX = 500;
+const COIN_PARAMS = { localization: 'false', tickers: 'false', community_data: 'false', developer_data: 'false', sparkline: 'false' };
 
 const BALANCE_PAGE_SIZE = 100; // documented maximum
 const HISTORY_PAGE_SIZE = 100; // documented maximum is 300; 100 keeps responses small
@@ -357,6 +362,62 @@ export function createCoinGeckoAdapter({
     };
   }
 
+  // Market data for one token, held or not.
+  //   1. /coins/{platform}/contract/{address}: the CoinGecko coin. Price, market cap, a provider timestamp.
+  //   2. 404 there: /onchain/networks/{network}/tokens/{address}: a DEX derived price. It has no
+  //      update timestamp, so only the retrieval time is shown. Market cap is estimated or absent.
+  //   Both 404: CoinGecko has no market data for this token. That is unavailable, never zero.
+  // A reported market cap of 0 is "not reported", not a value.
+  const marketCache = new Map();
+  const positive = (v) => {
+    const d = decimalOrNull(v);
+    return d !== null && Number(d) > 0 ? d : null;
+  };
+  async function fetchMarket(m, network, tokenAddress, signal) {
+    const addr = m.ecosystem === 'evm' ? tokenAddress.toLowerCase() : tokenAddress;
+    try {
+      const c = await getJson(`/coins/${m.platform}/contract/${encodeURIComponent(addr)}`, COIN_PARAMS, signal);
+      const md = c?.market_data;
+      if (!md || typeof md !== 'object') throw fail('invalid_response', 'CoinGecko returned an unexpected market response.');
+      const price = positive(md.current_price?.usd);
+      if (price === null) throw fail('missing_data', 'CoinGecko has no USD price for this token.');
+      return {
+        source: 'coingecko_coin',
+        coinId: textOrNull(c.id),
+        symbol: textOrNull(c.symbol),
+        name: textOrNull(c.name),
+        priceUsd: price,
+        marketCapUsd: positive(md.market_cap?.usd),
+        // CoinGecko reports one market cap per coin. A token on several chains shows the same figure on each.
+        marketCapBasis: 'coin_total',
+        fullyDilutedValueUsd: positive(md.fully_diluted_valuation?.usd),
+        marketCapRank: Number.isInteger(c.market_cap_rank) ? c.market_cap_rank : null,
+        lastUpdatedAt: isoOrNull(c.last_updated ?? md.last_updated),
+        complete: true,
+      };
+    } catch (err) {
+      if (!(err instanceof ProviderError) || err.errorType !== 'missing_data') throw err;
+    }
+    const o = await getJson(`/onchain/networks/${m.cg}/tokens/${encodeURIComponent(addr)}`, {}, signal);
+    const a = o?.data?.attributes;
+    if (!a || typeof a !== 'object') throw fail('invalid_response', 'CoinGecko returned an unexpected market response.');
+    const price = positive(a.price_usd);
+    if (price === null) throw fail('missing_data', 'CoinGecko has no USD price for this token.');
+    return {
+      source: 'coingecko_onchain',
+      coinId: null,
+      symbol: textOrNull(a.symbol),
+      name: textOrNull(a.name),
+      priceUsd: price,
+      marketCapUsd: positive(a.market_cap_usd),
+      marketCapBasis: 'dex_estimate',
+      fullyDilutedValueUsd: positive(a.fdv_usd),
+      marketCapRank: null,
+      lastUpdatedAt: null,
+      complete: true,
+    };
+  }
+
   const coverage = Object.fromEntries(Object.keys(COINGECKO_NETWORKS).map((id) => [id, [...COINGECKO_CAPABILITIES]]));
 
   return Object.freeze({
@@ -405,6 +466,20 @@ export function createCoinGeckoAdapter({
         blockRef: null,
         complete: r.complete,
       };
+    },
+
+    async tokenMarket({ network, address, signal }) {
+      const m = target(network);
+      if (typeof address !== 'string' || address.length === 0) throw fail('invalid_response', 'The token address is not valid.');
+      const key = `${network.id}:${m.ecosystem === 'evm' ? address.toLowerCase() : address}`;
+      const hit = marketCache.get(key);
+      if (hit && now() - hit.at < MARKET_TTL_MS) return hit.promise;
+      const promise = fetchMarket(m, network, address, signal);
+      marketCache.set(key, { at: now(), promise });
+      if (marketCache.size > MARKET_CACHE_MAX) marketCache.delete(marketCache.keys().next().value);
+      // A failure is not cached, so a retry after an outage asks the provider again.
+      promise.catch(() => { if (marketCache.get(key)?.promise === promise) marketCache.delete(key); });
+      return promise;
     },
 
     activity: (args) => history('transfers', args),

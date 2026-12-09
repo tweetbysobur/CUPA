@@ -1,0 +1,128 @@
+// Daily balance snapshots (Decision 1). Runs in the worker only.
+//
+//   portfolio.snapshot.schedule: once per UTC day. Self-renewing like monitoring.schedule. Finds wallet
+//     networks that have no snapshot for today and enqueues one job each, spread out so a large
+//     number of wallets does not burst the provider limit. A wallet network that already has today's
+//     snapshot costs no provider call.
+//   portfolio.snapshot: reads native and token balances for one wallet network. It stores a snapshot
+//     only when both reads are complete. Otherwise the job fails and is retried a few times. If it
+//     still fails the day has a gap. A gap is never filled.
+//
+// These are the same two provider reads the portfolio page makes. Nothing else is called.
+import { exponentialBackoff, PermanentJobError } from '../../infrastructure/queue/job-registry.js';
+import { dayOf, snapshotItems, snapshotVerdict } from './history.js';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DAY_MS = 86400000;
+const PERMANENT = new Set(['unsupported_capability', 'unsupported_network', 'unsupported_asset']);
+export const SNAPSHOT_DEFAULTS = Object.freeze({ spreadMs: 1500, batch: 200, maxAttempts: 3 });
+
+export function scheduleDay(at) {
+  const day = Math.floor(at.getTime() / DAY_MS);
+  return { dedupKey: `portfolio.snapshot.schedule:${day}`, availableAt: new Date(day * DAY_MS) };
+}
+export async function enqueueSnapshotSchedule(queue, at) {
+  const { dedupKey, availableAt } = scheduleDay(at);
+  return queue.enqueue('portfolio.snapshot.schedule', {}, { dedupKey, availableAt });
+}
+
+const targetOf = (wn) => ({
+  network: { id: wn.network.id, ecosystem: wn.network.ecosystem, chainId: wn.network.chainId === null ? null : Number(wn.network.chainId) },
+  address: wn.wallet.address,
+});
+
+export function createSnapshotter({ prisma, retrieval, queue, now = () => new Date(), options = {}, log = null }) {
+  const o = { ...SNAPSHOT_DEFAULTS, ...options };
+
+  async function schedule() {
+    const today = dayOf(now());
+    let cursor = null;
+    let enqueued = 0;
+    let skipped = 0;
+    for (;;) {
+      const rows = await prisma.walletNetwork.findMany({
+        where: {
+          monitoringSelected: true,
+          wallet: { removedAt: null },
+          ...(cursor ? { id: { gt: cursor } } : {}),
+        },
+        select: { id: true, snapshots: { where: { snapshotDate: new Date(`${today}T00:00:00Z`) }, select: { id: true } } },
+        orderBy: { id: 'asc' },
+        take: o.batch,
+      });
+      if (!rows.length) break;
+      for (const r of rows) {
+        if (r.snapshots.length) { skipped += 1; continue; }
+        const availableAt = new Date(now().getTime() + enqueued * o.spreadMs);
+        await queue.enqueue('portfolio.snapshot', { walletNetworkId: r.id, date: today }, { dedupKey: `portfolio.snapshot:${r.id}:${today}`, availableAt });
+        enqueued += 1;
+      }
+      cursor = rows[rows.length - 1].id;
+    }
+    return { enqueued, skipped };
+  }
+
+  // Returns { stored, reason }. Throws on a provider failure so the queue retries it.
+  async function snapshot({ walletNetworkId }) {
+    const wn = await prisma.walletNetwork.findUnique({ where: { id: walletNetworkId }, include: { network: true, wallet: true } });
+    if (!wn || wn.wallet.removedAt || !wn.monitoringSelected) return { stored: false, reason: 'not_selected' };
+    const takenAt = now();
+    const date = new Date(`${dayOf(takenAt)}T00:00:00Z`);
+    if (await prisma.balanceSnapshot.findUnique({ where: { walletNetworkId_snapshotDate: { walletNetworkId, snapshotDate: date } }, select: { id: true } })) return { stored: false, reason: 'exists' };
+
+    const target = targetOf(wn);
+    const [native, tokens] = await Promise.all([retrieval.retrieve([target], 'native_balance'), retrieval.retrieve([target], 'token_balances')]);
+    const n = native.networks[0];
+    const t = tokens.networks[0];
+    const verdict = snapshotVerdict(n, t);
+    if (!verdict.ok) {
+      log?.warn?.({ reason: verdict.reason }, 'balance snapshot not stored');
+      if (PERMANENT.has(verdict.reason)) throw new PermanentJobError(`snapshot not possible: ${verdict.reason}`);
+      throw new Error(`snapshot read incomplete: ${verdict.reason}`);
+    }
+    const items = snapshotItems(n.data, t.data);
+    const priced = items.filter((i) => i.valueUsd !== null);
+    const value = priced.length ? priced.reduce((s, i) => s + Number(i.valueUsd), 0) : null;
+    const times = [n.data?.dataTimestamp, t.data?.dataTimestamp].filter(Boolean).sort();
+    try {
+      await prisma.$transaction(async (tx) => {
+        const snap = await tx.balanceSnapshot.create({
+          data: { walletNetworkId, snapshotDate: date, takenAt, providerDataAt: times[0] ? new Date(times[0]) : null, assetCount: items.length, pricedCount: priced.length, valueUsd: value === null ? null : value.toFixed(6) },
+        });
+        if (items.length) await tx.balanceSnapshotItem.createMany({ data: items.map((i) => ({ ...i, snapshotId: snap.id })) });
+      });
+    } catch (err) {
+      // A parallel job won the day. The unique key makes the second one a no-op.
+      if (err?.code === 'P2002') return { stored: false, reason: 'exists' };
+      throw err;
+    }
+    return { stored: true, reason: null, assets: items.length };
+  }
+
+  return { schedule, snapshot };
+}
+
+export function registerSnapshotJobs(registry, { snapshotter, queue, now = () => new Date() }) {
+  registry.register('portfolio.snapshot.schedule', {
+    maxAttempts: 3,
+    backoff: exponentialBackoff({ baseMs: 5000, maxMs: 60000 }),
+    async handler() {
+      try {
+        await snapshotter.schedule();
+      } finally {
+        await enqueueSnapshotSchedule(queue, new Date(now().getTime() + DAY_MS));
+      }
+    },
+  });
+  registry.register('portfolio.snapshot', {
+    maxAttempts: SNAPSHOT_DEFAULTS.maxAttempts,
+    backoff: exponentialBackoff({ baseMs: 60000, maxMs: 900000 }),
+    validatePayload(p) {
+      if (!UUID_RE.test(p?.walletNetworkId ?? '')) throw new PermanentJobError('walletNetworkId is required');
+    },
+    async handler(payload) {
+      if (!UUID_RE.test(payload?.walletNetworkId ?? '')) throw new PermanentJobError('walletNetworkId is required');
+      await snapshotter.snapshot({ walletNetworkId: payload.walletNetworkId });
+    },
+  });
+}

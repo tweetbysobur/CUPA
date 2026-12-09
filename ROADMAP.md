@@ -51,7 +51,7 @@ Recorded in PRD.md section 18 (version 1.3) on 8 December 2026.
 | D-4 | Reversed 9 December: AI Security Investigator in scope. FR-012 in the initial release. | Model provider is user-supplied configuration. | Built, mock model only |
 | D-7 | Accepted: Google-only sign-in for release. | Password accounts cannot verify email in production. Must be disclosed upfront on sign-up. | Google live. Disclosure shown only after sign-up today. |
 
-Approved 9 December: build Portfolio Intelligence and Token and Contract Intelligence before release. FR-005 and FR-006 stay Must. Still open: D-6, D-10, D-11, D-23, and whether to store balance snapshots (RELEASE_READINESS.md section 6).
+Approved 9 December: build Portfolio Intelligence and Token and Contract Intelligence before release. FR-005 and FR-006 stay Must. Balance history and market data for unheld tokens are built and in the initial release scope (RELEASE_READINESS.md sections 13 and 14). D-10 is decided for balance snapshots only (90 days). Still open: D-6, D-11, D-23, D-10 for other data classes, and whether to store partial snapshots for wallets with more than 500 holdings.
 
 ## 3. Verification record (8 December 2026)
 
@@ -87,8 +87,8 @@ Status keys: Done (verified locally with evidence), Partial, Gap (not built), Bl
 | # | Capability | Status | Exists | Genuine gap |
 |---|---|---|---|---|
 | 1 | Wallet Intelligence | Done | Watch-only wallets on 5 EVM networks and Solana, balances, transfers, trades | Balance history and changes (needs snapshots) |
-| 2 | Portfolio Intelligence | Done | Combined and per-wallet holdings, concentration | Balance changes |
-| 3 | Token and Contract Intelligence | Done | GoPlus plus on-chain read, EVM and Solana | Market price and cap for non-held tokens |
+| 2 | Portfolio Intelligence | Done | Combined and per-wallet holdings, concentration, balance history (daily snapshots, 90 days, balance and price effect) | Wallets over 500 holdings get no snapshot. History accumulates over time |
+| 3 | Token and Contract Intelligence | Done | GoPlus plus on-chain read, EVM and Solana, CoinGecko market price and cap on all six networks | Coin market cap is whole coin, not per chain |
 | 4 | Threat Detection | Partial | Address reputation, approvals, held tokens, Solana delegates and mint authorities | Solana address reputation, Slither |
 | 5 | Risk Assessment | Partial | Scoring v1-provisional | Thresholds provisional (D-23), configuration surface |
 | 6 | AI Security Investigator | Partial, built and verified with a mock model | Tool registry (6 read-only tools), deterministic entity extraction, secret refusal, provider-independent model adapters (Anthropic and OpenAI-compatible), output guard, evidence report, history, follow-ups, job, API, page. RELEASE_READINESS.md section 8. | Live model evidence (Blocked on your provider, model and key). Transaction hash lookup tool. |
@@ -109,7 +109,7 @@ Status keys: Done (verified locally with evidence), Partial, Gap (not built), Bl
 | 21 | User Access and Authentication | Partial | Password, Google, sessions | Email verification needs an email provider |
 | 22 | Provider Integrations | Partial | CoinGecko, Alchemy, GoPlus | Retry values (V-7) |
 | 23 | Risk scoring and configuration | Partial | Versioned scoring tables | Review of thresholds |
-| 24 | Retention and pruning | Built for operational data, D-10 periods not set | `scripts/retention.js` as `cupa_retention`, dry run by default, one `RETENTION_*_DAYS` per class, grants for 7 operational tables only. DB tests with the real role. | D-10 periods (your decision). Findings, evidence, audit and monitoring history stay untouched until D-10 defines them. |
+| 24 | Retention and pruning | Built for operational data. D-10 set for balance snapshots (90 days), other periods not set | `scripts/retention.js` as `cupa_retention`, dry run by default, one `RETENTION_*_DAYS` per class, grants for 7 operational tables only. DB tests with the real role. | D-10 periods (your decision). Findings, evidence, audit and monitoring history stay untouched until D-10 defines them. |
 | 25 | Production worker reliability | Partial | Queue, backoff, dedup, `GET /api/health/worker` (running, behind, stalled, unconfirmed, unknown) read from the job table, shown in System Health | Evidence that the daemon runs in production. |
 | 26 | Security controls and audit history | Partial | CSRF, rate limits, append-only events | Account audit history |
 
@@ -125,7 +125,7 @@ Blockers:
 2. Confirm the worker daemon runs in production. The image is built and pushed with each deployment. No runtime evidence yet. Procedure in RELEASE_READINESS.md section 1.
 3. Apply migrations `000002` to `000006` and the three grant scripts to production with your approval. Rehearsed locally on 8 December, fresh and upgrade path. Checklist in section 2 there.
 4. Run one EVM revocation and one Solana Revoke from real wallet extensions with funded disposable wallets. Plans in sections 3 and 4 there.
-5. Portfolio Intelligence and Token and Contract Intelligence: built and verified locally (RELEASE_READINESS.md section 7). Two PRD 7.2 and 7.3 items are not met and need your decision: balance changes, and market price and market cap for a token that is not held.
+5. Portfolio Intelligence and Token and Contract Intelligence: built and verified locally (RELEASE_READINESS.md section 7). Balance history and market data for unheld tokens were then approved and built (RELEASE_READINESS.md sections 13 and 14).
 6. Google-only notice on the sign-up page before account creation: done.
 7. Merge `phase5-11-implementation` to `main`, then run the smoke test (section 5 there).
 

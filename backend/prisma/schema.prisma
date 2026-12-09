@@ -264,6 +264,7 @@ model WalletNetwork {
   updatedAt             DateTime          @default(now()) @map("updated_at") @db.Timestamptz(6)
   runs                  MonitoringRun[]
   events                MonitoringEvent[]
+  snapshots             BalanceSnapshot[]
   wallet                Wallet            @relation(fields: [walletId, ecosystem], references: [id, ecosystem], onDelete: Restrict, onUpdate: NoAction, map: "wallet_network_wallet_fkey")
   network               Network           @relation(fields: [networkId, ecosystem], references: [id, ecosystem], onDelete: Restrict, onUpdate: NoAction, map: "wallet_network_network_fkey")
 
@@ -864,4 +865,39 @@ model ContractAnalysis {
 
   @@index([networkId, address, createdAt(sort: Desc)], map: "contract_analysis_lookup_idx")
   @@map("contract_analysis")
+}
+
+model BalanceSnapshot {
+  id              String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  walletNetworkId String                @map("wallet_network_id") @db.Uuid
+  walletNetwork   WalletNetwork         @relation(fields: [walletNetworkId], references: [id])
+  snapshotDate    DateTime              @map("snapshot_date") @db.Date
+  takenAt         DateTime              @default(now()) @map("taken_at") @db.Timestamptz(6)
+  providerDataAt  DateTime?             @map("provider_data_at") @db.Timestamptz(6)
+  source          String                @default("coingecko")
+  assetCount      Int                   @map("asset_count")
+  pricedCount     Int                   @map("priced_count")
+  valueUsd        Decimal?              @map("value_usd") @db.Decimal(30, 6)
+  items           BalanceSnapshotItem[]
+
+  @@unique([walletNetworkId, snapshotDate], map: "balance_snapshot_day_key")
+  @@index([takenAt], map: "balance_snapshot_taken_idx")
+  @@map("balance_snapshot")
+}
+
+model BalanceSnapshotItem {
+  id         String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  snapshotId String          @map("snapshot_id") @db.Uuid
+  assetKey   String          @map("asset_key")
+  contract   String?
+  symbol     String?
+  name       String?
+  decimals   Int?            @db.SmallInt
+  rawAmount  Decimal         @map("raw_amount") @db.Decimal(78, 0)
+  priceUsd   Decimal?        @map("price_usd") @db.Decimal(38, 18)
+  valueUsd   Decimal?        @map("value_usd") @db.Decimal(38, 6)
+  snapshot   BalanceSnapshot @relation(fields: [snapshotId], references: [id])
+
+  @@unique([snapshotId, assetKey], map: "balance_snapshot_item_key")
+  @@map("balance_snapshot_item")
 }

@@ -25,7 +25,7 @@
 // unavailable check with reason `unsupported_capability`.
 export const CAPABILITIES = [
   'native_balance', 'token_balances', 'activity', 'dex_trades', 'native_transfers', 'token_security', 'address_security', 'approvals', 'allowance', 'tx_receipt',
-  'token_accounts', 'solana_tx', 'lookup_tables', 'latest_blockhash', 'evm_contract', 'mint_info', 'simulation',
+  'token_accounts', 'solana_tx', 'lookup_tables', 'latest_blockhash', 'evm_contract', 'mint_info', 'simulation', 'token_market',
 ];
 
 export function createProviderRegistry(adapters = []) {

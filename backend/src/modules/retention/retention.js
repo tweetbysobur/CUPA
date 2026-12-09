@@ -1,6 +1,6 @@
 // Retention and pruning (capability 24, D-10 pending).
-// D-10 sets no periods, so this tool sets none. A class is pruned only when the operator
-// gives it a period. It runs as the dedicated cupa_retention role, never as the API or worker.
+// D-10 decided the balance snapshot period (90 days). It sets no other period, so no other class
+// has a default. A class is pruned only when it has a period. It runs as the dedicated cupa_retention role, never as the API or worker.
 // It prunes operational and expired records only. Findings, evidence, assessments, monitoring
 // events, protective actions and their events are never touched here: they wait for D-10.
 // Default is a dry run that only counts. Deleting needs apply: true.
@@ -35,6 +35,12 @@ export const CLASSES = {
     where: '"read_at" IS NOT NULL AND "read_at" < $1',
     children: [{ table: 'notification_delivery', fk: 'notification_id' }],
   },
+  balance_snapshot: {
+    describe: 'Portfolio balance snapshots and their items',
+    table: 'balance_snapshot',
+    where: '"taken_at" < $1',
+    children: [{ table: 'balance_snapshot_item', fk: 'snapshot_id' }],
+  },
   contract_analysis: {
     describe: 'Contract analysis results older than the period',
     table: 'contract_analysis',
@@ -62,13 +68,19 @@ export const POLICY_ENV = {
   notification: 'RETENTION_NOTIFICATION_DAYS',
   telegram_link_code: 'RETENTION_TELEGRAM_CODE_DAYS',
   contract_analysis: 'RETENTION_CONTRACT_ANALYSIS_DAYS',
+  balance_snapshot: 'RETENTION_BALANCE_SNAPSHOT_DAYS',
   investigation: 'RETENTION_INVESTIGATION_DAYS',
 };
 
-// Reads days from the environment. Unset means keep forever. Anything else must be a whole number of 1 to 3650.
+// D-10 decided one period: detailed balance snapshots are kept for 90 days. That is the default for that
+// class. The environment can change it. Every other class has no default.
+export const DEFAULT_DAYS = Object.freeze({ balance_snapshot: 90 });
+
+// Reads days from the environment. Unset means keep forever, except where D-10 set a default. Anything else must be a whole number of 1 to 3650.
 export function policyFromEnv(env = process.env) {
   const policy = {};
   const problems = [];
+  Object.assign(policy, DEFAULT_DAYS);
   for (const [cls, name] of Object.entries(POLICY_ENV)) {
     const raw = env[name];
     if (raw === undefined || raw === '') continue;

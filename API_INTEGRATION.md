@@ -156,6 +156,26 @@ History query parameters for `GET /api/v1/wallets/:id/activity` and `GET /api/v1
 - Any other query parameter is rejected with 400 `UNSUPPORTED_FIELD`. Before CoinGecko, `/activity` ignored query parameters.
 - A network the wallet does not monitor returns 404.
 
+Token market data (9 December, `token_market` capability). Used by Token and Contract Intelligence for tokens the user does not hold.
+
+- Primary: `GET /coins/{platform}/contract/{address}` gives price, market cap, rank and `last_updated`. Platforms: `ethereum`, `base`, `binance-smart-chain`, `arbitrum-one`, `polygon-pos`, `solana`.
+- Fallback: `GET /onchain/networks/{network}/tokens/{address}` gives a DEX derived `price_usd`, `market_cap_usd` (may be null) and `fdv_usd`. It has no timestamp. The result is labelled `dex_estimate`.
+- Live coverage verified on 9 December 2026 for all six networks with USDC. An unknown token returns 404 on both endpoints and is shown as unavailable.
+- The coin market cap is for the whole coin, not per chain. USDC shows about $69.5B on every chain except BNB Smart Chain, which uses a bridged coin at about $1.49B.
+- A zero price or zero market cap is treated as missing, never shown as zero.
+- Plan per `/key`: 500 requests per minute, 500,000 monthly credits. Results are cached 60 seconds per network and address, with in-flight de-duplication. Failures are not cached.
+- Output shows the source, the price source, the provider update time and the retrieval time.
+
+Balance snapshots (9 December). The daily job `portfolio.snapshot.schedule` enqueues `portfolio.snapshot` per monitored wallet network. It reuses the `native_balance` and `token_balances` reads.
+
+- One snapshot per wallet network per UTC day. A same-day rerun makes no provider call and no new row.
+- A snapshot is stored only when both reads are complete. A failed read retries (3 attempts). A partial read stores nothing.
+- Wallets with more than 500 token holdings, or with no native balance row, get no snapshot. In local testing 13 of 25 wallet networks stored one.
+- Endpoint: `GET /v1/portfolio/history?days=1|7|30|90&walletId=`. It returns changes, per network coverage and snapshot timestamps.
+- Value change splits into a balance effect (amount change at the start price) and a price effect (end amount times price change). Missing price or unknown decimals makes the USD effect unavailable. The raw change still shows.
+- Fewer than two usable snapshots gives unavailable (`insufficient_history`), never zero.
+- Snapshots are kept 90 days.
+
 Outstanding operational requirements before scale:
 
 - Shared rate limiting across serverless instances. The `Retry-After` cooldown applies only within one instance.

@@ -1,7 +1,7 @@
 // Prunes expired and operational records. Run by an operator or a scheduler, as cupa_retention.
 //   RETENTION_DATABASE_URL=... RETENTION_JOB_DAYS=30 node scripts/retention.js          dry run, counts only
 //   RETENTION_DATABASE_URL=... RETENTION_JOB_DAYS=30 node scripts/retention.js --apply  deletes
-// No period is set by default (D-10). A class with no RETENTION_*_DAYS value is kept.
+// D-10 set one period: balance snapshots are kept 90 days. Every other class with no RETENTION_*_DAYS value is kept.
 import { pathToFileURL } from 'node:url';
 import { PrismaClient } from '@prisma/client';
 import { createRetention, policyFromEnv, POLICY_ENV } from '../src/modules/retention/retention.js';
