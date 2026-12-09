@@ -86,8 +86,8 @@ Status keys: Done (verified locally with evidence), Partial, Gap (not built), Bl
 
 | # | Capability | Status | Exists | Genuine gap |
 |---|---|---|---|---|
-| 1 | Wallet Intelligence | Done | Watch-only wallets on 5 EVM networks and Solana, balances, transfers, trades | Balance history and changes (needs snapshots) |
-| 2 | Portfolio Intelligence | Done | Combined and per-wallet holdings, concentration, balance history (daily snapshots, 90 days, balance and price effect) | Wallets over 500 holdings get no snapshot. History accumulates over time |
+| 1 | Wallet Intelligence | Done | Watch-only wallets on 5 EVM networks and Solana, balances, transfers, trades | None |
+| 2 | Portfolio Intelligence | Done | Combined and per-wallet holdings, concentration, balance history (daily snapshots, 90 days, balance and price effect) | Wallets with no native balance row get no snapshot. Wallets over 500 holdings get PARTIAL top-500 snapshots, never used for portfolio totals. History accumulates over time |
 | 3 | Token and Contract Intelligence | Done | GoPlus plus on-chain read, EVM and Solana, CoinGecko market price and cap on all six networks | Coin market cap is whole coin, not per chain |
 | 4 | Threat Detection | Partial | Address reputation, approvals, held tokens, Solana delegates and mint authorities | Solana address reputation, Slither |
 | 5 | Risk Assessment | Partial | Scoring v1-provisional | Thresholds provisional (D-23), configuration surface |

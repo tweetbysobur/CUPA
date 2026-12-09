@@ -768,21 +768,21 @@ enum InvestigationToolStatus {
 }
 
 model Investigation {
-  id                    String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId                String              @map("user_id") @db.Uuid
-  parentInvestigationId String?             @map("parent_investigation_id") @db.Uuid
+  id                    String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId                String                  @map("user_id") @db.Uuid
+  parentInvestigationId String?                 @map("parent_investigation_id") @db.Uuid
   question              String
-  status                InvestigationStatus @default(queued)
-  entities              Json                @default("{}")
-  modelProvider         String?             @map("model_provider")
-  modelName             String?             @map("model_name")
+  status                InvestigationStatus     @default(queued)
+  entities              Json                    @default("{}")
+  modelProvider         String?                 @map("model_provider")
+  modelName             String?                 @map("model_name")
   report                Json?
   explanation           String?
-  guardNotes            Json                @default("[]") @map("guard_notes")
-  failureReason         String?             @map("failure_reason")
-  createdAt             DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
-  startedAt             DateTime?           @map("started_at") @db.Timestamptz(6)
-  completedAt           DateTime?           @map("completed_at") @db.Timestamptz(6)
+  guardNotes            Json                    @default("[]") @map("guard_notes")
+  failureReason         String?                 @map("failure_reason")
+  createdAt             DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  startedAt             DateTime?               @map("started_at") @db.Timestamptz(6)
+  completedAt           DateTime?               @map("completed_at") @db.Timestamptz(6)
   toolCalls             InvestigationToolCall[]
 
   @@index([userId, createdAt(sort: Desc), id(sort: Desc)], map: "investigation_user_idx")
@@ -868,17 +868,21 @@ model ContractAnalysis {
 }
 
 model BalanceSnapshot {
-  id              String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  walletNetworkId String                @map("wallet_network_id") @db.Uuid
-  walletNetwork   WalletNetwork         @relation(fields: [walletNetworkId], references: [id])
-  snapshotDate    DateTime              @map("snapshot_date") @db.Date
-  takenAt         DateTime              @default(now()) @map("taken_at") @db.Timestamptz(6)
-  providerDataAt  DateTime?             @map("provider_data_at") @db.Timestamptz(6)
-  source          String                @default("coingecko")
-  assetCount      Int                   @map("asset_count")
-  pricedCount     Int                   @map("priced_count")
-  valueUsd        Decimal?              @map("value_usd") @db.Decimal(30, 6)
-  items           BalanceSnapshotItem[]
+  id                 String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  walletNetworkId    String                @map("wallet_network_id") @db.Uuid
+  walletNetwork      WalletNetwork         @relation(fields: [walletNetworkId], references: [id])
+  snapshotDate       DateTime              @map("snapshot_date") @db.Date
+  takenAt            DateTime              @default(now()) @map("taken_at") @db.Timestamptz(6)
+  providerDataAt     DateTime?             @map("provider_data_at") @db.Timestamptz(6)
+  source             String                @default("coingecko")
+  assetCount         Int                   @map("asset_count")
+  pricedCount        Int                   @map("priced_count")
+  valueUsd           Decimal?              @map("value_usd") @db.Decimal(30, 6)
+  completeness       String                @default("complete")
+  holdingsDiscovered Int                   @map("holdings_discovered")
+  holdingsCaptured   Int                   @map("holdings_captured")
+  captureFloorUsd    Decimal?              @map("capture_floor_usd") @db.Decimal(38, 6)
+  items              BalanceSnapshotItem[]
 
   @@unique([walletNetworkId, snapshotDate], map: "balance_snapshot_day_key")
   @@index([takenAt], map: "balance_snapshot_taken_idx")

@@ -39,7 +39,7 @@ export function createPortfolioService({ prisma, retrieval, maxWallets = 25, now
       // Seven day change from stored snapshots, with its coverage. No snapshots: not available, never zero.
       const h = await history.history(auth, { days: 7, walletId });
       const changes = h.changes.status === 'available'
-        ? { available: true, days: 7, basis: h.changes.basis, totals: h.changes.totals, counts: h.changes.counts, networks: h.changes.networks, note: null }
+        ? { available: true, days: 7, basis: h.changes.basis, totals: h.changes.totals, partial: h.changes.partial, counts: h.changes.counts, networks: h.changes.networks, note: null }
         : { available: false, days: 7, reason: h.changes.reason, totals: null, networks: h.changes.networks, note: CHANGES_NOTE };
       return {
         ...result,

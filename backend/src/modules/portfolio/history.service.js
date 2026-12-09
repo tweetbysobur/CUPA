@@ -42,13 +42,13 @@ export function createHistoryService({ prisma, now = () => new Date(), maxWallet
       for (const i of items) {
         itemsOf.set(i.snapshotId, [...(itemsOf.get(i.snapshotId) ?? []), { assetKey: i.assetKey, contract: i.contract, symbol: i.symbol, name: i.name, decimals: i.decimals, rawAmount: dec(i.rawAmount), priceUsd: dec(i.priceUsd), valueUsd: dec(i.valueUsd) }]);
       }
-      const load = (s) => ({ ...s, valueUsd: dec(s.valueUsd), items: itemsOf.get(s.id) ?? [] });
+      const load = (s) => ({ ...s, valueUsd: dec(s.valueUsd), captureFloorUsd: dec(s.captureFloorUsd), items: itemsOf.get(s.id) ?? [] });
       const networks = withPairs.map((n) => ({ ...n, pair: n.pair ? { start: load(n.pair.start), end: load(n.pair.end), spanDays: n.pair.spanDays } : null }));
       const changes = buildChanges(networks, { days, now: now() });
       return {
         asOf: now().toISOString(),
         days,
-        schedule: 'One snapshot per wallet network per day (UTC). Stored only when both balance reads are complete.',
+        schedule: 'One snapshot per wallet network per day (UTC). Stored when both balance reads are complete, or as PARTIAL (the top 500 token holdings by USD value) when the wallet has more holdings than one read covers.',
         retentionDays: RETENTION_DAYS,
         changes,
         coverage: networks.map((n) => ({ walletId: n.walletId, networkId: n.networkId, ...coverageFor(n.snaps, { now: now() }) })),

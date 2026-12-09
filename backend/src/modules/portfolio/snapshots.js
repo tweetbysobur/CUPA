@@ -5,12 +5,13 @@
 //     number of wallets does not burst the provider limit. A wallet network that already has today's
 //     snapshot costs no provider call.
 //   portfolio.snapshot: reads native and token balances for one wallet network. It stores a snapshot
-//     only when both reads are complete. Otherwise the job fails and is retried a few times. If it
+//     only when both reads are complete, or when the token read is partial only because the wallet has
+//     more holdings than one read pages (stored as PARTIAL, see history.js). Otherwise the job fails and is retried a few times. If it
 //     still fails the day has a gap. A gap is never filled.
 //
 // These are the same two provider reads the portfolio page makes. Nothing else is called.
 import { exponentialBackoff, PermanentJobError } from '../../infrastructure/queue/job-registry.js';
-import { dayOf, snapshotItems, snapshotVerdict } from './history.js';
+import { captureFloor, dayOf, partialSnapshotItems, snapshotItems, snapshotVerdict } from './history.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY_MS = 86400000;
@@ -80,14 +81,17 @@ export function createSnapshotter({ prisma, retrieval, queue, now = () => new Da
       if (PERMANENT.has(verdict.reason)) throw new PermanentJobError(`snapshot not possible: ${verdict.reason}`);
       throw new Error(`snapshot read incomplete: ${verdict.reason}`);
     }
-    const items = snapshotItems(n.data, t.data);
+    const partial = verdict.completeness === 'partial';
+    const items = partial ? partialSnapshotItems(n.data, t.data) : snapshotItems(n.data, t.data);
+    const discovered = partial ? verdict.discovered : items.length;
+    const floor = partial ? captureFloor(items) : null;
     const priced = items.filter((i) => i.valueUsd !== null);
     const value = priced.length ? priced.reduce((s, i) => s + Number(i.valueUsd), 0) : null;
     const times = [n.data?.dataTimestamp, t.data?.dataTimestamp].filter(Boolean).sort();
     try {
       await prisma.$transaction(async (tx) => {
         const snap = await tx.balanceSnapshot.create({
-          data: { walletNetworkId, snapshotDate: date, takenAt, providerDataAt: times[0] ? new Date(times[0]) : null, assetCount: items.length, pricedCount: priced.length, valueUsd: value === null ? null : value.toFixed(6) },
+          data: { walletNetworkId, snapshotDate: date, takenAt, providerDataAt: times[0] ? new Date(times[0]) : null, assetCount: items.length, pricedCount: priced.length, valueUsd: value === null ? null : value.toFixed(6), completeness: partial ? 'partial' : 'complete', holdingsDiscovered: discovered, holdingsCaptured: items.length, captureFloorUsd: floor === null ? null : floor.toFixed(6) },
         });
         if (items.length) await tx.balanceSnapshotItem.createMany({ data: items.map((i) => ({ ...i, snapshotId: snap.id })) });
       });
@@ -96,7 +100,7 @@ export function createSnapshotter({ prisma, retrieval, queue, now = () => new Da
       if (err?.code === 'P2002') return { stored: false, reason: 'exists' };
       throw err;
     }
-    return { stored: true, reason: null, assets: items.length };
+    return { stored: true, reason: null, assets: items.length, completeness: partial ? 'partial' : 'complete' };
   }
 
   return { schedule, snapshot };

@@ -64,7 +64,7 @@ test('sessions, tokens, rate limit windows and read notifications: only the expi
   const H = (c) => c.repeat(64);
   await mk(H('a'), ago(10)); await mk(H('b'), new Date(NOW.getTime() + 86400000)); await mk(H('c'), new Date(NOW.getTime() + 86400000), ago(9));
   await owner.authToken.create({ data: { userId: user.id, purpose: 'email_verification', tokenHash: H('1'), createdAt: ago(30), expiresAt: ago(8) } });
-  await owner.authToken.create({ data: { userId: user.id, purpose: 'email_verification', tokenHash: H('2'), expiresAt: new Date(NOW.getTime() + 3600000) } });
+  await owner.authToken.create({ data: { userId: user.id, purpose: 'email_verification', tokenHash: H('2'), createdAt: new Date(NOW.getTime() - 1000), expiresAt: new Date(NOW.getTime() + 3600000) } });
   await owner.rateLimitBucket.create({ data: { key: `k:${'a'.repeat(64)}`, windowStart: ago(5), count: 1 } });
   await owner.rateLimitBucket.create({ data: { key: `k:${'a'.repeat(64)}`, windowStart: new Date(NOW.getTime() - 60000), count: 1 } });
   await owner.notification.create({ data: { userId: user.id, kind: 'finding_opened', title: 't', body: 'b', dedupKey: 'd1', readAt: ago(20) } });

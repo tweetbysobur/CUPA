@@ -253,7 +253,7 @@ Evidence:
 - Browser run: 13 of 13. Snapshots were real reads backdated 7 days. One wallet was seeded, labelled MOCK.
 
 Limitations:
-- Wallets with more than 500 token holdings, or no native balance row, get no snapshot.
+- Wallets with no native balance row get no snapshot. Wallets with more than 500 token holdings get a partial snapshot (section 16).
 - Real multi day history accumulates over time. None exists yet in production.
 - Retention runs through `scripts/retention.js --apply`. It needs a scheduler. The default is a dry run.
 - "New" asset means new between snapshots, not proof of a purchase.
@@ -265,3 +265,21 @@ What was built: the Investigator tool `lookup_transaction`. It reads one mined t
 Evidence: 6 unit tests in `backend/tests/tx-lookup.test.js` and the 11 existing Investigator tests pass. All use scripted fakes (MOCK).
 
 Not verified: no live run. No Alchemy key is set in this session, so the lookup has not been exercised against a real chain. Solana lookup summarises the json encoding only and does not decode instructions.
+
+## 16. Partial balance snapshots (9 December 2026, local)
+
+What was built: wallets with more than 500 token holdings store a PARTIAL snapshot of the first 500 rows CoinGecko returns, plus native. The snapshot records completeness, holdings discovered, holdings captured and the capture floor. Migration `20261209000004_balance_snapshot_partial` adds the columns and check constraints (the partial flag must agree with the counts). No new grants.
+
+Rules enforced and tested: partial stored only when the sole reason is the holdings cap and CoinGecko's value order holds. A partial snapshot never feeds a portfolio total or percentage. An asset missing from a partial snapshot is not captured, never removed. An asset absent from a partial start is not new. Complete to complete behaviour is unchanged.
+
+Evidence:
+- Backend unit: 13 new tests (verdict, order check, 500 cap, floor, coverage, complete to partial, partial to complete, partial to partial, totals, merging). DB with real roles: 7 new tests (storage, counts, constraints, order and malformed rejection, history, portfolio response, grants).
+- Frontend unit: 2 new tests. Lint clean.
+- Live, no mocks: the real snapshotter against CoinGecko stored 8 partial snapshots (501 items, 8,536 holdings discovered on the 0xd8da... wallet) and 13 complete ones. 4 wallet networks still store nothing (no native balance row). Row order was verified live: 500 rows non-increasing by USD value.
+- Browser: 14 of 14. The earlier partial snapshot is a copy of the real one with one token removed and one fake token added (MOCK), so ranked-out assets are visible.
+
+Limitations:
+- CoinGecko's value ordering is observed, not documented. A change in ordering makes snapshots fail safe (nothing stored).
+- Holdings below the capture floor are unknown. A top-500 cut can move between days, so many assets show "not compared".
+- A merged asset across wallets is not compared if any wallet did not capture it.
+- The history table shows the 25 largest changes and 10 not-compared assets, with a button for the rest.

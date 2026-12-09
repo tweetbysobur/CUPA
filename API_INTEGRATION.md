@@ -169,8 +169,12 @@ Token market data (9 December, `token_market` capability). Used by Token and Con
 Balance snapshots (9 December). The daily job `portfolio.snapshot.schedule` enqueues `portfolio.snapshot` per monitored wallet network. It reuses the `native_balance` and `token_balances` reads.
 
 - One snapshot per wallet network per UTC day. A same-day rerun makes no provider call and no new row.
-- A snapshot is stored only when both reads are complete. A failed read retries (3 attempts). A partial read stores nothing.
-- Wallets with more than 500 token holdings, or with no native balance row, get no snapshot. In local testing 13 of 25 wallet networks stored one.
+- A snapshot is stored when both reads are complete, or as PARTIAL when the token read is partial only because the wallet has more holdings than the 500 one read returns. Any other partial read (malformed or repeated rows, unknown timestamp, rows out of value order) stores nothing. A failed read retries (3 attempts).
+- Partial selection method: the 500 non-native rows CoinGecko returns first, plus the native coin. CoinGecko returns rows by USD value, highest first. This was observed on 9 December 2026 on a wallet with 8,535 holdings and is not documented by CoinGecko, so CUPA checks the order on every read and stores nothing if it is broken. Unpriced rows must come after priced ones.
+- A snapshot records `completeness` (`complete` or `partial`), `holdingsDiscovered` (native included), `holdingsCaptured` and `captureFloorUsd` (the smallest priced value captured). Holdings below the floor may be missing.
+- Comparison rules: absence counts only when the snapshot lacking the asset is complete. Present at start and absent from a partial end is `not_comparable` (`not_captured_end`), never removed. Absent from a partial start and present at end is `not_comparable` (`not_captured_start`), never new. Native coin is read separately and is always comparable. Assets in both snapshots get normal balance and price effects.
+- Portfolio totals and percentages use networks whose two snapshots are both complete (`totals.scope: complete_networks_only`). Partial networks appear in `changes.partial` as compared assets only, marked not a portfolio total. With no complete network, `totals` is null.
+- Wallets with no native balance row get no snapshot. In local testing 21 of 25 wallet networks stored one: 13 complete and 8 partial.
 - Endpoint: `GET /v1/portfolio/history?days=1|7|30|90&walletId=`. It returns changes, per network coverage and snapshot timestamps.
 - Value change splits into a balance effect (amount change at the start price) and a price effect (end amount times price change). Missing price or unknown decimals makes the USD effect unavailable. The raw change still shows.
 - Fewer than two usable snapshots gives unavailable (`insufficient_history`), never zero.

@@ -32,3 +32,22 @@ test("reasons are plain text and unknown ones do not read as data", () => {
   assert.equal(excludedText("zzz"), "Not enough history.");
   assert.equal(valueReason("no_price"), "No price at one end");
 });
+
+import { holdingsText, notComparableText, STATUS_LABEL } from "../src/lib/history.js";
+
+test("partial coverage says how many holdings were captured and where the cut is", () => {
+  const t = holdingsText({ completeness: "partial", holdingsDiscovered: 8536, holdingsCaptured: 501, captureFloorUsd: 2.956 });
+  assert.match(t, /Partial: 501 of 8,536 holdings captured/);
+  assert.match(t, /less than about \$2\.96 may be missing/);
+  assert.equal(holdingsText({ completeness: "complete", holdingsDiscovered: 4, holdingsCaptured: 4 }), null);
+  assert.equal(holdingsText(null), null);
+  assert.doesNotMatch(holdingsText({ completeness: "partial", holdingsDiscovered: 9, holdingsCaptured: 3, captureFloorUsd: null }), /may be missing/);
+});
+
+test("an asset outside a partial snapshot is never described as removed or new", () => {
+  assert.match(notComparableText("not_captured_end"), /not reported as removed/);
+  assert.match(notComparableText("not_captured_start"), /not reported as new/);
+  assert.equal(STATUS_LABEL.not_comparable, "Not compared");
+  assert.match(valueReason("not_captured_end"), /partial snapshot/);
+  assert.match(excludedText("no_snapshots"), /top 500/);
+});

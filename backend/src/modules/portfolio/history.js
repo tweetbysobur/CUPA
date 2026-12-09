@@ -10,6 +10,16 @@
 //       price effect   = end amount x (end price - start price)
 //     They sum to the value change. They are computed only when both prices exist and the
 //     decimals are known. Otherwise the USD effect is unavailable and the raw change is still shown.
+//   * A wallet with more holdings than one read can page gets a PARTIAL snapshot: the first rows
+//     CoinGecko returns, which it orders by USD value (highest first, observed 9 December 2026,
+//     not documented by CoinGecko). CUPA verifies that order before storing, keeps at most 500
+//     token rows, and records how many holdings were discovered and how many were captured.
+//   * Absence is evidence only when the snapshot that lacks the asset is complete. An asset missing
+//     from a partial snapshot is "not captured", never removed, and an asset present only in a
+//     later snapshot is new only when the earlier snapshot was complete. Native coin is read
+//     separately and is always captured.
+//   * A partial snapshot never feeds a portfolio total. Per-asset changes use only assets present
+//     in both snapshots.
 //   * An asset that appears or disappears between two snapshots is reported as new or removed.
 //     New means new in the snapshots. It does not prove a purchase: the provider may have started
 //     to index it.
@@ -19,6 +29,7 @@ import { formatAmount } from './portfolio.js';
 export const HISTORY_DAYS = [1, 7, 30, 90];
 export const RETENTION_DAYS = 90;
 export const STALE_AFTER_DAYS = 2;
+export const PARTIAL_MAX_HOLDINGS = 500;
 const DAY = 86400000;
 const PCT_SCALE = 1000000n;
 
@@ -58,12 +69,46 @@ export function snapshotItems(native, tokens) {
   return out;
 }
 
-// A snapshot is stored only from two complete reads. Returns { ok, reason }.
-export function snapshotVerdict(native, tokens) {
-  for (const r of [native, tokens]) {
-    if (!r || r.status !== 'available') return { ok: false, reason: r?.reason ?? 'unavailable' };
+// Items for a partial snapshot: native plus at most PARTIAL_MAX_HOLDINGS token rows, in provider order.
+export function partialSnapshotItems(native, tokens) {
+  return snapshotItems(native, { items: (tokens?.items ?? []).slice(0, PARTIAL_MAX_HOLDINGS) });
+}
+
+// Smallest priced token value captured. Holdings worth less than this may be missing.
+export function captureFloor(items) {
+  const v = items.filter((i) => i.assetKey !== 'native' && i.valueUsd !== null).map((i) => Number(i.valueUsd));
+  return v.length ? Math.min(...v) : null;
+}
+
+// Token rows are in provider order. The order must be priced values, highest first, then unpriced rows.
+// A partial snapshot is only trustworthy as "the top holdings" when that holds.
+export function valueOrdered(rows) {
+  let prev = Infinity;
+  let unpricedSeen = false;
+  for (const r of rows ?? []) {
+    const v = r?.valuation?.status === 'available' ? usd(r.valuation.valueUsd) : null;
+    if (v === null) { unpricedSeen = true; continue; }
+    if (unpricedSeen || v > prev) return false;
+    prev = v;
   }
-  return { ok: true, reason: null };
+  return true;
+}
+
+// Reads that make a snapshot. Native must be complete. Tokens must be complete, or partial only
+// because the provider reported more holdings than were returned (no malformed rows, no repeats,
+// a provider timestamp, rows in value order). Anything else leaves a gap.
+// Returns { ok, reason, completeness, discovered, captured }. `discovered` counts native as one holding.
+export function snapshotVerdict(native, tokens) {
+  if (!native || native.status !== 'available') return { ok: false, reason: native?.reason ?? 'unavailable' };
+  if (!tokens) return { ok: false, reason: 'unavailable' };
+  if (tokens.status === 'available') return { ok: true, reason: null, completeness: 'complete' };
+  const d = tokens.data;
+  const partial = tokens.status === 'partial' && d && d.holdingsStatus === 'partial'
+    && Number.isInteger(d.holdingsReported) && Array.isArray(d.items) && d.items.length > 0
+    && d.holdingsReported > d.items.length && d.malformedRows === 0 && d.duplicateRows === 0 && d.freshness === 'provider_timestamp';
+  if (!partial) return { ok: false, reason: tokens.reason ?? 'unavailable' };
+  if (!valueOrdered(d.items)) return { ok: false, reason: 'unverified_order' };
+  return { ok: true, reason: null, completeness: 'partial', discovered: d.holdingsReported + 1 };
 }
 
 // Snapshots of one wallet network sorted by date, oldest first.
@@ -78,13 +123,20 @@ export function selectPair(snaps, days) {
 }
 
 export function coverageFor(snaps, { now = new Date(), retentionDays = RETENTION_DAYS } = {}) {
-  if (!snaps.length) return { status: 'none', snapshots: 0, first: null, last: null, spanDays: 0, missingDays: 0, stale: false, retentionDays };
+  if (!snaps.length) return { status: 'none', snapshots: 0, partialSnapshots: 0, latest: null, first: null, last: null, spanDays: 0, missingDays: 0, stale: false, retentionDays };
   const first = snaps[0];
   const last = snaps[snaps.length - 1];
   const spanDays = daysBetween(first.snapshotDate, last.snapshotDate);
   return {
     status: snaps.length === 1 ? 'single' : 'ok',
     snapshots: snaps.length,
+    partialSnapshots: snaps.filter((x) => x.completeness === 'partial').length,
+    latest: {
+      completeness: last.completeness === 'partial' ? 'partial' : 'complete',
+      holdingsDiscovered: last.holdingsDiscovered ?? last.assetCount,
+      holdingsCaptured: last.holdingsCaptured ?? last.assetCount,
+      captureFloorUsd: last.captureFloorUsd === null || last.captureFloorUsd === undefined ? null : usd(last.captureFloorUsd),
+    },
     first: new Date(first.takenAt).toISOString(),
     last: new Date(last.takenAt).toISOString(),
     spanDays,
@@ -167,12 +219,35 @@ function diffAsset(s, e) {
   return out;
 }
 
+// An asset that cannot be compared because the snapshot that lacks it did not capture everything.
+function notComparable(row, reason) {
+  const ref = row;
+  const raw = ref.rawAmount;
+  const decimals = ref.decimals ?? null;
+  return {
+    assetKey: ref.assetKey, contract: ref.contract ?? null, symbol: ref.symbol ?? null, name: ref.name ?? null, decimals,
+    status: 'not_comparable', reason, startRaw: reason === 'not_captured_end' ? raw : '0', endRaw: reason === 'not_captured_start' ? raw : '0',
+    balance: { start: null, end: null, changeRaw: null, change: null, changePct: null },
+    value: { startUsd: null, endUsd: null, changeUsd: null, changePct: null, balanceEffectUsd: null, priceEffectUsd: null, priceChangePct: null, status: 'unavailable', reason },
+  };
+}
+
 // Both snapshots must carry items. Returns the per-asset diff for one wallet network.
 export function diffSnapshots(start, end) {
   const s = new Map(start.items.map((i) => [i.assetKey, i]));
   const e = new Map(end.items.map((i) => [i.assetKey, i]));
+  const startPartial = start.completeness === 'partial';
+  const endPartial = end.completeness === 'partial';
   const keys = new Set([...s.keys(), ...e.keys()]);
-  return [...keys].map((k) => diffAsset(s.get(k) ?? null, e.get(k) ?? null));
+  return [...keys].map((k) => {
+    const a = s.get(k) ?? null;
+    const b = e.get(k) ?? null;
+    if (k !== 'native') {
+      if (a && !b && endPartial) return notComparable(a, 'not_captured_end');
+      if (!a && b && startPartial) return notComparable(b, 'not_captured_start');
+    }
+    return diffAsset(a, b);
+  });
 }
 
 const sumOrNull = (rows, pick) => (rows.some((r) => pick(r) === null) ? null : round(rows.reduce((t, r) => t + pick(r), 0), 2));
@@ -199,7 +274,11 @@ export function buildChanges(networks, { days, now = new Date() }) {
   const perNetwork = included.map((n) => {
     const assets = diffSnapshots(n.pair.start, n.pair.end);
     const unpriced = (snap) => snap.items.filter((i) => i.valueUsd === null).length;
+    const side = (snap) => ({ completeness: snap.completeness === 'partial' ? 'partial' : 'complete', holdingsDiscovered: snap.holdingsDiscovered ?? snap.assetCount, holdingsCaptured: snap.holdingsCaptured ?? snap.assetCount, captureFloorUsd: snap.captureFloorUsd === null || snap.captureFloorUsd === undefined ? null : usd(snap.captureFloorUsd) });
+    const partial = n.pair.start.completeness === 'partial' || n.pair.end.completeness === 'partial';
     return {
+      partial,
+      holdings: { start: side(n.pair.start), end: side(n.pair.end) },
       walletId: n.walletId,
       networkId: n.networkId,
       assets,
@@ -226,7 +305,8 @@ export function buildChanges(networks, { days, now = new Date() }) {
     const startRaw = m.parts.reduce((t, p) => t + BigInt(p.startRaw), 0n);
     const endRaw = m.parts.reduce((t, p) => t + BigInt(p.endRaw), 0n);
     const delta = endRaw - startRaw;
-    const status = m.parts.every((p) => p.status === 'new') ? 'new' : m.parts.every((p) => p.status === 'removed') ? 'removed' : delta === 0n && m.parts.every((p) => p.status === 'unchanged') ? 'unchanged' : 'changed';
+    const blocked = m.parts.find((p) => p.status === 'not_comparable');
+    const status = blocked ? 'not_comparable' : m.parts.every((p) => p.status === 'new') ? 'new' : m.parts.every((p) => p.status === 'removed') ? 'removed' : delta === 0n && m.parts.every((p) => p.status === 'unchanged') ? 'unchanged' : 'changed';
     const vals = m.parts.map((p) => p.value);
     const allValued = vals.every((v) => v.status === 'available');
     const startUsd = sumOrNull(vals, (v) => v.startUsd);
@@ -238,13 +318,16 @@ export function buildChanges(networks, { days, now = new Date() }) {
       symbol: ref.symbol,
       name: ref.name,
       status,
-      balance: {
+      ...(blocked ? { reason: blocked.reason } : {}),
+      balance: blocked ? { start: null, end: null, change: null, changePct: null } : {
         start: decimals === null ? null : formatAmount(startRaw.toString(), decimals),
         end: decimals === null ? null : formatAmount(endRaw.toString(), decimals),
         change: decimals === null ? null : (delta < 0n ? `-${formatAmount((-delta).toString(), decimals)}` : formatAmount(delta.toString(), decimals)),
         changePct: status === 'new' ? null : rawPct(delta, startRaw),
       },
-      value: allValued
+      value: blocked
+        ? { status: 'unavailable', reason: blocked.reason }
+        : allValued
         ? {
             status: 'available',
             changeUsd: sumOrNull(vals, (v) => v.changeUsd),
@@ -259,19 +342,38 @@ export function buildChanges(networks, { days, now = new Date() }) {
   const rank = (a) => (a.value.status === 'available' ? Math.abs(a.value.changeUsd ?? 0) : -1);
   assets.sort((a, b) => rank(b) - rank(a) || String(a.symbol).localeCompare(String(b.symbol)));
 
-  const startValue = perNetwork.reduce((t, n) => t + (n.start.valueUsd ?? 0), 0);
-  const endValue = perNetwork.reduce((t, n) => t + (n.end.valueUsd ?? 0), 0);
-  const unpriced = perNetwork.reduce((t, n) => t + n.start.unpricedAssets + n.end.unpricedAssets, 0);
-  const effectsAvailable = assets.filter((a) => a.value.status === 'available');
-  const balanceEffect = round(effectsAvailable.reduce((t, a) => t + (a.value.balanceEffectUsd ?? 0), 0), 2);
-  const priceEffect = round(effectsAvailable.reduce((t, a) => t + (a.value.priceEffectUsd ?? 0), 0), 2);
+  // Portfolio totals come only from networks whose two snapshots are both complete.
+  // A partial snapshot is the top of a larger portfolio. Its value is never a portfolio total.
+  const whole = perNetwork.filter((n) => !n.partial);
+  const partialNets = perNetwork.filter((n) => n.partial);
+  const startValue = whole.reduce((t, n) => t + (n.start.valueUsd ?? 0), 0);
+  const endValue = whole.reduce((t, n) => t + (n.end.valueUsd ?? 0), 0);
+  const unpriced = whole.reduce((t, n) => t + n.start.unpricedAssets + n.end.unpricedAssets, 0);
+  const wholeAssets = whole.flatMap((n) => n.assets).filter((a) => a.value.status === 'available');
+  const balanceEffect = round(wholeAssets.reduce((t, a) => t + (a.value.balanceEffectUsd ?? 0), 0), 2);
+  const priceEffect = round(wholeAssets.reduce((t, a) => t + (a.value.priceEffectUsd ?? 0), 0), 2);
   const change = round(endValue - startValue, 2);
-  const basis = unpriced === 0 && excluded.length === 0 ? 'complete' : 'partial';
+  const basis = unpriced === 0 && excluded.length === 0 && partialNets.length === 0 ? 'complete' : 'partial';
+  // Assets present in both snapshots of a partial network. These are asset changes, not a portfolio change.
+  const partialAssets = partialNets.flatMap((n) => n.assets);
+  const comparable = partialAssets.filter((a) => (a.status === 'changed' || a.status === 'unchanged') && a.value.status === 'available');
+  const partialSummary = partialNets.length
+    ? {
+        networks: partialNets.length,
+        comparedAssets: comparable.length,
+        notComparableAssets: partialAssets.filter((a) => a.status === 'not_comparable').length,
+        changeUsd: round(comparable.reduce((t, a) => t + (a.value.changeUsd ?? 0), 0), 2),
+        balanceEffectUsd: round(comparable.reduce((t, a) => t + (a.value.balanceEffectUsd ?? 0), 0), 2),
+        priceEffectUsd: round(comparable.reduce((t, a) => t + (a.value.priceEffectUsd ?? 0), 0), 2),
+        note: 'Covers assets captured in both snapshots only. It is not a portfolio total and has no portfolio percentage.',
+      }
+    : null;
   return {
     status: 'available',
     days,
     basis,
-    totals: {
+    totals: whole.length === 0 ? null : {
+      scope: partialNets.length || excluded.length ? 'complete_networks_only' : 'all_networks',
       startValueUsd: round(startValue, 2),
       endValueUsd: round(endValue, 2),
       changeUsd: change,
@@ -281,20 +383,23 @@ export function buildChanges(networks, { days, now = new Date() }) {
       // What the two effects do not explain: assets with no price on one side, or rounding.
       unexplainedUsd: round(change - balanceEffect - priceEffect, 2),
       unpricedAssets: unpriced,
-      networksIncluded: perNetwork.length,
+      networksIncluded: whole.length,
+      networksPartial: partialNets.length,
       networksExcluded: excluded.length,
-      oldestStartAt: perNetwork.map((n) => n.start.snapshotAt).sort()[0],
-      latestEndAt: perNetwork.map((n) => n.end.snapshotAt).sort().at(-1),
+      oldestStartAt: whole.map((n) => n.start.snapshotAt).sort()[0],
+      latestEndAt: whole.map((n) => n.end.snapshotAt).sort().at(-1),
     },
     counts: {
       new: assets.filter((a) => a.status === 'new').length,
       removed: assets.filter((a) => a.status === 'removed').length,
       changed: assets.filter((a) => a.status === 'changed').length,
       unchanged: assets.filter((a) => a.status === 'unchanged').length,
+      notComparable: assets.filter((a) => a.status === 'not_comparable').length,
     },
     assets,
+    partial: partialSummary,
     networks: [
-      ...perNetwork.map((n) => ({ walletId: n.walletId, networkId: n.networkId, included: true, startAt: n.start.snapshotAt, endAt: n.end.snapshotAt, spanDays: n.spanDays, coverage: n.coverage })),
+      ...perNetwork.map((n) => ({ walletId: n.walletId, networkId: n.networkId, included: true, partial: n.partial, holdings: n.holdings, startAt: n.start.snapshotAt, endAt: n.end.snapshotAt, spanDays: n.spanDays, coverage: n.coverage })),
       ...excluded.map((x) => ({ walletId: x.walletId, networkId: x.networkId, included: false, reason: x.reason, coverage: x.coverage })),
     ],
   };

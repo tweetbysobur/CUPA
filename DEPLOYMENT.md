@@ -160,7 +160,7 @@ Release order for a commit that adds a migration (Phase 4 adds `20261208000001_c
 3. Verify. `prisma migrate status` reports the database is up to date. Check the runtime roles' grants on `monitoring_run`, `monitoring_event` and the `wallet_network` columns, for example in `information_schema.table_privileges` and `information_schema.column_privileges`.
 4. Only then push to `main`.
 
-Release order for Phases 5 to 11 (branch `phase5-11-implementation`, not yet released). Nine migrations: `20261208000002_security_assessment`, `20261208000003_notifications`, `20261208000004_protective_actions`, `20261208000005_solana_security`, `20261208000006_solana_protective_actions` `20261209000000_investigator` and `20261209000001_external_notifications` and `20261209000002_contract_analysis` and `20261209000003_balance_snapshots`. The two Solana migrations need no new grants: `approval.token_mint` is covered by the table-level INSERT, and it is immutable.
+Release order for Phases 5 to 11 (branch `phase5-11-implementation`, not yet released). Ten migrations: `20261208000002_security_assessment`, `20261208000003_notifications`, `20261208000004_protective_actions`, `20261208000005_solana_security`, `20261208000006_solana_protective_actions` `20261209000000_investigator` and `20261209000001_external_notifications` and `20261209000002_contract_analysis` `20261209000003_balance_snapshots` and `20261209000004_balance_snapshot_partial`. The two Solana migrations need no new grants: `approval.token_mint` is covered by the table-level INSERT, and it is immutable.
 
 1. As the administrator: `GRANT cupa_event_writer TO cupa_migrate;` (or re-run `roles.sql`).
 2. As `cupa_migrate`, direct connection, from a checkout of the release commit: `prisma migrate deploy`.

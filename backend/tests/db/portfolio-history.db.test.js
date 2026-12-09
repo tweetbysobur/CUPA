@@ -69,7 +69,7 @@ async function seed(wnId, date, { raw = '1000000000000000000', price = '2000', t
     return { raw: t.raw, price: p, value: p === null ? null : String((Number(t.raw) / 1e6) * Number(p)) };
   });
   const total = nativeValue + tokenRows.reduce((n, t) => n + Number(t.value ?? 0), 0);
-  const s = await owner.balanceSnapshot.create({ data: { walletNetworkId: wnId, snapshotDate: new Date(`${date}T00:00:00Z`), takenAt, assetCount: 1 + tokens.length, pricedCount: 1 + tokenRows.filter((t) => t.value !== null).length, valueUsd: String(total) } });
+  const s = await owner.balanceSnapshot.create({ data: { walletNetworkId: wnId, snapshotDate: new Date(`${date}T00:00:00Z`), takenAt, assetCount: 1 + tokens.length, holdingsDiscovered: 1 + tokens.length, holdingsCaptured: 1 + tokens.length, pricedCount: 1 + tokenRows.filter((t) => t.value !== null).length, valueUsd: String(total) } });
   await owner.balanceSnapshotItem.create({ data: { snapshotId: s.id, assetKey: 'native', symbol: 'ETH', decimals: 18, rawAmount: raw, priceUsd: price, valueUsd: String(nativeValue) } });
   for (const t of tokenRows) await owner.balanceSnapshotItem.create({ data: { snapshotId: s.id, assetKey: TOKEN.toLowerCase(), contract: TOKEN, symbol: 'USDC', decimals: 6, rawAmount: t.raw, priceUsd: t.price, valueUsd: t.value } });
   return s;
@@ -99,7 +99,7 @@ test('a complete read stores one snapshot with its items and a repeat the same d
   const { wn } = await walletNetwork(alice);
   const r = retrievalOf((cap) => (cap === 'native_balance' ? ok(nat('1000000000000000000')) : ok(tok([usdc('5000000'), usdc('0')]))));
   const s = snapshotter(r);
-  assert.deepEqual(await s.snapshot({ walletNetworkId: wn[0].id }), { stored: true, reason: null, assets: 2 });
+  assert.deepEqual(await s.snapshot({ walletNetworkId: wn[0].id }), { stored: true, reason: null, assets: 2, completeness: 'complete' });
   const callsAfterFirst = r.calls.length;
   assert.deepEqual(await s.snapshot({ walletNetworkId: wn[0].id }), { stored: false, reason: 'exists' });
   assert.equal(r.calls.length, callsAfterFirst);
@@ -211,7 +211,7 @@ test('portfolio response carries the seven day change from snapshots and says wh
 test('grants: the API cannot write snapshots, the worker cannot change or delete them', { skip }, async () => {
   const { wn } = await walletNetwork(alice);
   const s = await seed(wn[0].id, iso(0));
-  await assert.rejects(api.balanceSnapshot.create({ data: { walletNetworkId: wn[0].id, snapshotDate: new Date('2020-01-01'), assetCount: 0, pricedCount: 0 } }), /denied/i);
+  await assert.rejects(api.balanceSnapshot.create({ data: { walletNetworkId: wn[0].id, snapshotDate: new Date('2020-01-01'), assetCount: 0, pricedCount: 0, holdingsDiscovered: 0, holdingsCaptured: 0 } }), /denied/i);
   await assert.rejects(worker.balanceSnapshot.update({ where: { id: s.id }, data: { assetCount: 9 } }), /denied/i);
   await assert.rejects(worker.balanceSnapshot.delete({ where: { id: s.id } }), /denied/i);
   await assert.rejects(api.balanceSnapshotItem.deleteMany({}), /denied/i);

@@ -207,6 +207,7 @@ Watch-only addresses support reading, investigation, and monitoring. Protective 
 - Show token balances and available market values.
 - Display allocation and concentration.
 - Highlight significant balance changes.
+- Balance history comes from daily snapshots. A wallet with more holdings than one read covers gets a PARTIAL snapshot of its top 500 token holdings by USD value, with the discovered and captured counts recorded. A partial snapshot never feeds a portfolio total or portfolio percentage. An asset missing from a partial snapshot is "not captured", never removed, and an asset first seen after a partial snapshot is not called new. Coverage and timestamps are shown in the interface.
 - Identify assets with missing, stale, or unreliable pricing.
 - Link portfolio assets to token investigations.
 
@@ -846,7 +847,7 @@ None of these may become an implementation assumption until resolved and recorde
 | D-6 | Which security checks are implemented internally and which use external providers? |
 | D-7 | Which email provider is used? |
 | D-8 | Is Telegram included in the initial release? |
-| D-10 | What data retention and deletion policies apply? Decided for balance snapshots: daily snapshots kept 90 days, then pruned by `scripts/retention.js` as `cupa_retention` (override `RETENTION_BALANCE_SNAPSHOT_DAYS`). Other data classes stay open. |
+| D-10 | What data retention and deletion policies apply? Decided for balance snapshots: daily snapshots kept 90 days, then pruned by `scripts/retention.js` as `cupa_retention` (override `RETENTION_BALANCE_SNAPSHOT_DAYS`). Partial snapshots (top 500 holdings) are approved and follow the same 90 days. Other data classes stay open. |
 | D-11 | Which transaction simulation provider is used? |
 | D-12 | Which capabilities are release blockers? |
 
