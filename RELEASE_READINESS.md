@@ -455,3 +455,9 @@ I. Email and Telegram: section 18.2.
 J. Real wallet testing: section 18.3.
 K. D-19: T27 calibration owner approval, then `node scripts/scoring-config.js activate v2-provisional` with the approval flags. Approval required.
 L. Final health checks: `/api/health`, `/api/health/ready`, `/api/health/worker` (status ok, `failedJobsLastHour` 0), one investigation, one monitored wallet check.
+
+### 19.5 Preview deployment result (9 December 2026)
+
+Preview `cupa-fj472camh-omnichatdev.vercel.app` built from `008d12c` (branch push only, not main, not promoted). The build succeeded. Every route fails at startup with `ConfigError: API_DATABASE_URL is required for the API on Vercel`. The Preview environment has no database variable, so the API fails closed by design. This is a configuration gap, not a code defect. Preview also sits behind Vercel Authentication, so unauthenticated requests get a 302. The preview did not touch any database.
+
+To verify a preview, give the Preview environment a separate Neon branch (migrated to the 17 migrations with `cupa_migrate`) and its own `API_DATABASE_URL`, `SESSION_SECRET` and provider keys. Never point a preview at the production database: the unmigrated schema would mismatch the new code.
