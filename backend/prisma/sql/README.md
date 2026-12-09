@@ -15,7 +15,8 @@ These scripts are run by an operator, not by the application. They are not Prism
 | 9 | `grants_protective_actions.sql` | `cupa_migrate` (table owner) | After the protective_actions migration |
 | 10 | `grants_investigations.sql` | `cupa_migrate` (table owner) | After the investigator migration |
 | 11 | `grants_external_notifications.sql` | `cupa_migrate` (table owner) | After the external_notifications migration. Run before `grants_retention.sql` |
-| 12 | `grants_retention.sql` | `cupa_migrate` (table owner) | After the external_notifications migration and its grants. Gives `cupa_retention` SELECT and DELETE on operational tables only |
+| 12 | `grants_contract_analysis.sql` | `cupa_migrate` (table owner) | After the contract_analysis migration |
+| 13 | `grants_retention.sql` | `cupa_migrate` (table owner) | After the external_notifications migration and its grants. Gives `cupa_retention` SELECT and DELETE on operational tables only |
 
 Set passwords outside these scripts, for example with `\password cupa_api` in `psql`. Never commit passwords.
 

@@ -846,3 +846,22 @@ model TelegramLinkCode {
   @@index([userId, createdAt(sort: Desc)], map: "telegram_link_code_user_idx")
   @@map("telegram_link_code")
 }
+
+model ContractAnalysis {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  networkId      String    @map("network_id")
+  address        String
+  status         String    @default("queued")
+  reason         String?
+  sourceMatch    String?   @map("source_match")
+  compiler       String?
+  contractName   String?   @map("contract_name")
+  slitherVersion String?   @map("slither_version")
+  findings       Json?
+  requestedBy    String?   @map("requested_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  completedAt    DateTime? @map("completed_at") @db.Timestamptz(6)
+
+  @@index([networkId, address, createdAt(sort: Desc)], map: "contract_analysis_lookup_idx")
+  @@map("contract_analysis")
+}

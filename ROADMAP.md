@@ -99,7 +99,7 @@ Status keys: Done (verified locally with evidence), Partial, Gap (not built), Bl
 | 11 | EVM and Solana protective actions | Partial | approve(0) and SPL Revoke | Live broadcast and confirmation evidence |
 | 12 | Transaction simulation | Partial, verified live | Alchemy adapter. Solana: `simulateTransaction` (success, error, logs, compute units). EVM: asset change simulation with a plain `eth_call` fallback (success or revert message, no asset changes). Safe Trade shows the result apart from the evidence. Verified against real Alchemy on 5 EVM networks and Solana. | EVM asset changes: the configured key got an Alchemy internal error from `alchemy_simulateAssetChanges` on every network. Confirm the plan or choose another provider (EXTERNAL_DEPENDENCIES.md). |
 | 13 | WalletConnect | Blocked | Injected EVM wallet and Wallet Standard | Project ID from you |
-| 14 | Slither contract analysis | Gap | Nothing | Runtime in the worker image, source retrieval |
+| 14 | Slither contract analysis | Built, live run verified locally | Sourcify source fetch, Slither runner and parser, job, API, token page panel. Results are Potential risks | Your approval to add Python, slither-analyzer and solc-select to backend/Dockerfile. Until then production reports slither_not_installed |
 | 15 | Solana address reputation | Blocked | Nothing | No reliable provider chosen. Research in EXTERNAL_DEPENDENCIES.md |
 | 16 | Continuous Monitoring | Partial | Polling worker, off by default | Production worker unconfirmed |
 | 17 | Threat Centre | Done | Open and resolved findings | None |

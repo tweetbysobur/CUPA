@@ -8,10 +8,62 @@ import { Field } from "@/components/ui/field";
 import { Panel } from "@/components/ui/panel";
 import { Status } from "@/components/ui/status";
 import { VerifyEmailNotice } from "@/components/wallets/verify-email-notice";
-import { apiGet } from "@/lib/api";
+import { apiGet, apiRequest } from "@/lib/api";
+import { ANALYSIS_STATUS_LABEL, ANALYSIS_STATUS_TONE, analysisHeadline, isActive } from "@/lib/contract-analysis";
 import { capabilityText, capabilityTone, formatSupply, lookupHeadline, OUTCOME_LABEL, OUTCOME_TONE, outcomeNote, SOURCE_LABEL } from "@/lib/token-intel";
 import { SEVERITY_LABEL } from "@/lib/security";
 import { formatDateTime, formatUsd, reasonText, shortAddress, walletFailure } from "@/lib/wallets";
+
+// Slither analysis of verified EVM source. Requested on demand and polled while it runs.
+function ContractAnalysis({ result, session }) {
+  const [analysis, setAnalysis] = useState(null);
+  const [error, setError] = useState(null);
+  const path = `/v1/tokens/${result.networkId}/${result.address}/analysis`;
+  useEffect(() => {
+    let off = false;
+    queueMicrotask(() => {
+      if (off) return;
+      setAnalysis(null);
+      setError(null);
+      apiGet(path).then((r) => !off && r.kind === "ok" && setAnalysis(r.data));
+    });
+    return () => {
+      off = true;
+    };
+  }, [path]);
+  useEffect(() => {
+    if (!isActive(analysis)) return undefined;
+    const t = setTimeout(() => apiGet(path).then((r) => r.kind === "ok" && setAnalysis(r.data)), 4000);
+    return () => clearTimeout(t);
+  }, [analysis, path]);
+  async function request() {
+    setError(null);
+    const r = await apiRequest("POST", path, { body: {}, csrfToken: session.csrfToken });
+    if (r.kind === "ok") setAnalysis(r.data);
+    else setError(walletFailure(r, session, "The analysis could not be requested."));
+  }
+  return (
+    <Panel id="tk-analysis" title="Contract analysis" description="Slither, run on verified source. Findings are Potential risks, not confirmed findings.">
+      {error && <p className="text-sm text-danger">{error}</p>}
+      <div className="flex flex-wrap items-center gap-3 text-sm" data-testid="tk-analysis">
+        {analysis && <Status tone={ANALYSIS_STATUS_TONE[analysis.status]}>{ANALYSIS_STATUS_LABEL[analysis.status]}</Status>}
+        <span className="text-fg-2">{analysisHeadline(analysis)}</span>
+        {!isActive(analysis) && <Button onClick={request}>{analysis ? "Run again" : "Analyse contract"}</Button>}
+      </div>
+      {analysis?.status === "completed" && analysis.findings.length > 0 && (
+        <ul className="mt-3 divide-y divide-border">
+          {analysis.findings.map((f, i) => (
+            <li key={`${f.check}-${i}`} className="py-2 text-sm">
+              <span className="text-fg">{f.check}</span> <span className="text-fg-3">{SEVERITY_LABEL[f.severity]}, Potential risk</span>
+              <p className="text-fg-2">{f.description}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+      {analysis?.status === "completed" && <p className="mt-2 text-xs text-fg-3">Slither {analysis.slitherVersion}, compiler {analysis.compiler}.</p>}
+    </Panel>
+  );
+}
 
 export function TokenIntel() {
   const session = useSession();
@@ -215,6 +267,8 @@ export function TokenIntel() {
               )}
             </Panel>
           </div>
+
+          {result.ecosystem === "evm" && <ContractAnalysis result={result} session={session} />}
 
           <Panel id="tk-not-covered" title="Not covered">
             <ul className="list-disc space-y-1 pl-5 text-sm text-fg-2">

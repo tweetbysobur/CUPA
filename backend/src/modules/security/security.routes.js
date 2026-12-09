@@ -13,6 +13,7 @@ import * as v from '../wallets/wallet.validation.js';
 import { registerSecurityJobTypesForApi } from './jobs.js';
 import { registerProtectionJobTypesForApi } from '../protection/jobs.js';
 import { registerInvestigationJobTypesForApi } from '../investigator/jobs.js';
+import { registerContractAnalysisJobTypesForApi } from '../contract-analysis/jobs.js';
 import { registerNotificationJobTypesForApi } from '../notifications/jobs.js';
 import { createSecurityService } from './security.service.js';
 
@@ -22,6 +23,7 @@ export function apiQueue(prisma) {
   registerProtectionJobTypesForApi(registry);
   registerInvestigationJobTypesForApi(registry);
   registerNotificationJobTypesForApi(registry);
+  registerContractAnalysisJobTypesForApi(registry);
   return createJobQueue({ prisma, registry });
 }
 

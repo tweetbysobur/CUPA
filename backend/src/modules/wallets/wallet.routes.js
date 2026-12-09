@@ -9,6 +9,8 @@ import * as v from './wallet.validation.js';
 import { mountWalletSecurityRoutes } from '../security/security.routes.js';
 import { mountWalletProtectionRoutes } from '../protection/protection.routes.js';
 import { createTokenIntelService } from '../token-intel/token-intel.service.js';
+import { createContractAnalysisService } from '../contract-analysis/contract-analysis.service.js';
+import { apiQueue } from '../security/security.routes.js';
 
 // /api/v1/wallets. Every route requires a signed-in user with a verified email (D-17).
 const serviceFor = ({ prisma, walletService, providerAdapters = [] }) =>
@@ -130,6 +132,19 @@ export function createTokenRouter(deps) {
     const address = v.tokenAddress(req.params.address);
     await deps.limiter?.hit('token_lookup_user', req.auth.userId);
     sendSuccess(res, await intel.lookup(req.auth, networkId, address));
+  });
+  // Slither analysis of verified source (EVM). Queued for the worker. Poll the GET for the result.
+  const analysis = deps.contractAnalysisService ?? createContractAnalysisService({ prisma: deps.prisma, queue: apiQueue(deps.prisma) });
+  router.post('/:networkId/:address/analysis', async (req, res) => {
+    v.noQuery(req.query);
+    const networkId = v.networkId(req.params.networkId);
+    const address = v.tokenAddress(req.params.address);
+    await deps.limiter?.hit('contract_analysis_user', req.auth.userId);
+    sendSuccess(res, await analysis.request(req.auth, networkId, address));
+  });
+  router.get('/:networkId/:address/analysis', async (req, res) => {
+    v.noQuery(req.query);
+    sendSuccess(res, await analysis.get(req.auth, v.networkId(req.params.networkId), v.tokenAddress(req.params.address)));
   });
   router.get('/:networkId/:address/security', async (req, res) => {
     v.noQuery(req.query);

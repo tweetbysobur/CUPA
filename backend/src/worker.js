@@ -19,6 +19,9 @@ import { createInvestigatorTools } from './modules/investigator/wiring.js';
 import { createOrchestrator } from './modules/investigator/orchestrator.js';
 import { createModel } from './modules/investigator/model.js';
 import { registerInvestigationJobs } from './modules/investigator/jobs.js';
+import { registerContractAnalysisJobs } from './modules/contract-analysis/jobs.js';
+import { createSlither } from './modules/contract-analysis/slither.js';
+import { createSourcify } from './modules/contract-analysis/sourcify.js';
 import { createEmailProvider } from './modules/auth/email.js';
 import { createDeliverer } from './modules/notifications/delivery.js';
 import { enqueueDelivery, registerNotificationJobs } from './modules/notifications/jobs.js';
@@ -55,6 +58,7 @@ async function main() {
   const assessor = createAssessor({ prisma, retrieval, options: config.security, log: logger.child({ module: 'security' }), notify: notifyFindingChanges });
   // After each assessment, send any queued email and Telegram deliveries. One pending job at a time.
   registerSecurityJobs(registry, { assessor, onAssessed: () => enqueueDelivery(queue) });
+  registerContractAnalysisJobs(registry, { prisma, sourcify: createSourcify(), slither: createSlither() });
   registerNotificationJobs(registry, {
     deliverer: createDeliverer({
       prisma,

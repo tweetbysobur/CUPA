@@ -217,3 +217,14 @@ Evidence:
 - Frontend: 25 unit tests pass. Lint clean.
 
 Not verified: no real email was sent. No real Telegram message was sent. The webhook is not registered with Telegram. These need the provider key, bot token, username and webhook secret from you.
+
+## 12. Slither contract analysis evidence (9 December 2026, local)
+
+What was built: for verified EVM contracts the API queues a job. The worker fetches verified source from Sourcify (public, no key), installs the compiler with solc-select, runs Slither, and stores the result. Every Slither finding is a Potential risk. A contract with no verified source, a missing runtime, a compile failure or a timeout is recorded as unavailable with a reason. A run with no findings is labelled as "no detector fired", never as safe.
+
+Evidence:
+- Backend unit tests (parser, path safety, Sourcify errors, missing runtime): pass. Fetch and exec fakes are labelled MOCK.
+- DB tests with the real cupa_api and cupa_worker roles: queue and reuse, 24 hour reuse, unavailable reasons, failed and stale runs, grants. Pass.
+- Live run, no mocks, local machine: Sourcify returned verified WETH9 source for Ethereum. solc-select installed 0.4.19. Slither 0.11.6 returned 3 informational results. An unverified address returned unavailable (source_not_verified). Run through the API and worker on cupa_e2e: POST queued, worker completed, GET returned the stored result. Solana returned 400. Anonymous returned 401.
+
+Not done: backend/Dockerfile has no Python or Slither yet. This needs your approval. Until then production reports slither_not_installed. No browser run of the new token page panel yet.

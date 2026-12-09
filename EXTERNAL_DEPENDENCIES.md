@@ -9,7 +9,7 @@ Status on 9 December 2026. No credential is invented. Each item says what is bui
 | Telegram | Telegram Bot API | Bot token from BotFather, bot username | Adapter, link flow, delivery | Channel shown as unavailable |
 | Transaction simulation | Alchemy (same key as RPC). Solana `simulateTransaction` works. EVM `alchemy_simulateAssetChanges` returned an internal error (-32603) for the configured key on Ethereum, Base, Arbitrum, Polygon and BNB on 9 December 2026. | Confirm the Alchemy plan includes asset change simulation, or choose Tenderly (needs an account, project and access key) | Adapter, Safe Trade integration, `eth_call` fallback that reports success or revert without asset changes | EVM shows success or revert only, and says asset changes are unavailable |
 | WalletConnect | WalletConnect Cloud | Project ID | Nothing | Injected and Wallet Standard wallets only |
-| Slither | Open source, runs in the worker image | Approval to add Python and solc to backend/Dockerfile | Job, parser, finding mapping | Contract analysis reported unavailable |
+| Slither | Open source, runs in the worker image | Approval to add Python, `pip install slither-analyzer solc-select` and a solc pre-install step to backend/Dockerfile. Sourcify needs no key | Done: source fetch, runner, parser, job, API, UI | Contract analysis reported unavailable with reason slither_not_installed |
 | Solana address reputation | No reliable provider confirmed | A provider decision | Adapter slot | Reported unavailable, never safe |
 
 Rules: no key reaches the browser. Keys live in the host environment. Missing data is never shown as safe.

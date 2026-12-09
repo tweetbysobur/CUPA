@@ -35,6 +35,11 @@ export const CLASSES = {
     where: '"read_at" IS NOT NULL AND "read_at" < $1',
     children: [{ table: 'notification_delivery', fk: 'notification_id' }],
   },
+  contract_analysis: {
+    describe: 'Contract analysis results older than the period',
+    table: 'contract_analysis',
+    where: '"completed_at" IS NOT NULL AND "completed_at" < $1',
+  },
   telegram_link_code: {
     describe: 'Telegram link codes that expired or were used',
     table: 'telegram_link_code',
@@ -56,6 +61,7 @@ export const POLICY_ENV = {
   auth_token: 'RETENTION_AUTH_TOKEN_DAYS',
   notification: 'RETENTION_NOTIFICATION_DAYS',
   telegram_link_code: 'RETENTION_TELEGRAM_CODE_DAYS',
+  contract_analysis: 'RETENTION_CONTRACT_ANALYSIS_DAYS',
   investigation: 'RETENTION_INVESTIGATION_DAYS',
 };
 

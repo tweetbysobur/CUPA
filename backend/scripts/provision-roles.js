@@ -72,6 +72,7 @@ const GRANT_FILES = [
   'prisma/sql/grants_protective_actions.sql',
   'prisma/sql/grants_investigations.sql',
   'prisma/sql/grants_external_notifications.sql',
+  'prisma/sql/grants_contract_analysis.sql',
   'prisma/sql/grants_retention.sql',
 ];
 
