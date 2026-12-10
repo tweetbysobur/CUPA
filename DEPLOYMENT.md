@@ -201,7 +201,7 @@ Written 9 December 2026 from the repository and the production health endpoints.
 ### Likely causes, most probable first
 
 1. Password rotation without a redeploy. The "Provision production database roles" workflow sets new passwords and rewrites `API_DATABASE_URL`. A running deployment keeps the old values (section 6, step 4). Category: `authentication_failed`.
-2. `API_DATABASE_URL` is missing, malformed or points at the wrong branch. A missing value fails the cold start, so the whole API would fail. A wrong value gives `authentication_failed` or `database_missing`.
+2. `API_DATABASE_URL` is missing, malformed or points at the wrong branch. A missing value makes every API route answer 503 `SERVICE_NOT_CONFIGURED`, and the startup log names the missing variable. A wrong value gives `authentication_failed` or `database_missing`.
 3. Neon scale-to-zero. The first query after idle can exceed the 2 second readiness limit (`DATABASE_READY_TIMEOUT_MS`). Category: `timeout`. A second request a few seconds later succeeds. If this is the cause, raise `DATABASE_READY_TIMEOUT_MS` to 8000 in Vercel.
 4. The pooled host. The provisioning script writes the `-pooler` host with `pgbouncer=true&connection_limit=1`. A direct host with `pgbouncer=true` still works. A pooled host without it can fail on prepared statements. Category: `unknown` or `connection_closed`.
 5. Neon compute suspended, over quota or the branch deleted. Category: `unreachable`.
