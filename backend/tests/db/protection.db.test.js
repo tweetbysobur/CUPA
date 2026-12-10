@@ -16,6 +16,7 @@ import { createProtectionService } from '../../src/modules/protection/protection
 import { createVerifier } from '../../src/modules/protection/verifier.js';
 import { createProviderRegistry } from '../../src/modules/wallets/providers/registry.js';
 import { createWalletDataRetrieval } from '../../src/modules/wallets/providers/retrieval.js';
+import { readOnlyApprovals } from '../../src/modules/investigator/wiring.js';
 import { createWalletService } from '../../src/modules/wallets/wallet.service.js';
 import { keccak256 } from '../../src/modules/wallets/keccak.js';
 
@@ -62,6 +63,7 @@ function world() {
   const queue = createJobQueue({ prisma: api, registry });
   return {
     state,
+    retrieval,
     service: createProtectionService({ prisma: api, retrieval, queue, appUrl: 'http://localhost:3000' }),
     verifier: createVerifier({ prisma: wk, retrieval }),
   };
@@ -402,4 +404,19 @@ test('solana database rules: a delegate row needs base58 addresses and a mint; E
   await assert.rejects(row({ kind: 'allowance' }), /approval_kind_matches_ecosystem/);
   const ok = await row({});
   await assert.rejects(owner.approval.update({ where: { id: ok.id }, data: { tokenMint: 'So11111111111111111111111111111111111111112' } }), /immutable/);
+});
+
+test('the Investigator approvals read runs under the worker role, stores nothing and shows the on-chain allowance', { skip }, async () => {
+  const w = world();
+  const wallet = await wallets.registerWatchOnly(alice, { address: ADDRESS, networks: ['ethereum'] });
+  const investigatorView = createProtectionService({ prisma: readOnlyApprovals(wk), retrieval: w.retrieval });
+  const g = await investigatorView.approvals(alice, wallet.id);
+  assert.equal(g.networks[0].items.length, 1);
+  assert.equal(g.networks[0].items[0].state, 'active');
+  assert.equal(g.networks[0].allowanceRead.status, 'available');
+  assert.equal((await owner.approval.count()), 0);
+  // The same read through the plain worker client is refused by the database, which is why the wrapper exists.
+  const plain = createProtectionService({ prisma: wk, retrieval: w.retrieval });
+  await assert.rejects(() => plain.approvals(alice, wallet.id), /permission denied/i);
+  assert.equal((await owner.approval.count()), 0);
 });
