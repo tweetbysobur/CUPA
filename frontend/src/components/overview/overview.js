@@ -236,7 +236,10 @@ export function Overview() {
   const netName = Object.fromEntries((networks.data?.items ?? []).map((n) => [n.id, n.name]));
   const coverage = p ? networkCoverage(p.networkStatus, p.byNetwork) : [];
   const slices = p ? allocationSlices(p.assets) : [];
-  const attention = threats.data && p && monitoring && invs ? needsAttention({ counts, portfolio: p, monitoring: mon, investigations: invs }) : null;
+  // Ready once every read has answered or failed. A failed read adds nothing and is said under the list.
+  const settled = (threats.data || threats.error) && (p || portfolio.error) && (monitoring || wallets.error) && (invs || investigations.error);
+  const partialRead = Boolean(threats.error || portfolio.error || wallets.error || investigations.error);
+  const attention = settled ? needsAttention({ counts, portfolio: p, monitoring: mon, investigations: invs ?? [] }) : null;
   const walletCount = wallets.data?.items?.length;
 
   return (
@@ -248,6 +251,8 @@ export function Overview() {
         <div className="px-5 py-1">
           {attention === null ? (
             <Muted role="status">Checking</Muted>
+          ) : attention.length === 0 && partialRead ? (
+            <Muted>Some reads failed, so CUPA cannot say what needs a look right now.</Muted>
           ) : attention.length === 0 ? (
             <div className="py-3">
               <Status tone="success" className="text-[13px] font-medium text-fg">Nothing needs a look</Status>
@@ -266,6 +271,7 @@ export function Overview() {
               ))}
             </ul>
           )}
+          {attention?.length > 0 && partialRead && <p className="pb-3 text-xs text-fg-3">Some reads failed, so this list may be incomplete.</p>}
         </div>
       </section>
 
