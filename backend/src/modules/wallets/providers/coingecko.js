@@ -32,6 +32,39 @@ export const COINGECKO_CAPABILITIES = Object.freeze(['native_balance', 'token_ba
 // Token market data cache. One entry per network and token. Keeps repeat lookups off the provider.
 const MARKET_TTL_MS = 60_000;
 const MARKET_CACHE_MAX = 500;
+// Token logos. Image addresses only, never market or security evidence.
+// Natives use CoinGecko's own coin for the network's gas token.
+export const NATIVE_COIN_IDS = Object.freeze({
+  ethereum: 'ethereum',
+  base: 'ethereum',
+  arbitrum: 'ethereum',
+  'bnb-smart-chain': 'binancecoin',
+  polygon: 'polygon-ecosystem-token',
+  'solana-mainnet': 'solana',
+});
+// Only CoinGecko's own image hosts are accepted, so a response can never point the app elsewhere.
+const LOGO_HOSTS = new Set(['assets.coingecko.com', 'coin-images.coingecko.com', 'assets.geckoterminal.com']);
+const LOGO_TTL_MS = 24 * 60 * 60 * 1000;
+const LOGO_MISS_TTL_MS = 6 * 60 * 60 * 1000; // a token with no logo is asked about again sooner
+const LOGO_CACHE_MAX = 5000;
+const MARKETS_BATCH = 250; // documented per_page maximum
+const ONCHAIN_BATCH = 30; // documented address limit for tokens/multi
+const COIN_ID_RE = /^[a-z0-9][a-z0-9-]{0,99}$/;
+
+// A usable logo address, or null. CoinGecko's placeholder image counts as no logo.
+export function logoUrlOrNull(value) {
+  if (typeof value !== 'string' || value.length === 0 || value.length > 512) return null;
+  let u;
+  try {
+    u = new URL(value);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== 'https:' || u.username || u.password || u.port || !LOGO_HOSTS.has(u.hostname)) return null;
+  if (/(^|\/)missing[_-]?(small|large|thumb)?\.png$/i.test(u.pathname)) return null;
+  return u.toString();
+}
+
 const COIN_PARAMS = { localization: 'false', tickers: 'false', community_data: 'false', developer_data: 'false', sparkline: 'false' };
 
 const BALANCE_PAGE_SIZE = 100; // documented maximum
@@ -418,6 +451,50 @@ export function createCoinGeckoAdapter({
     };
   }
 
+  // Logo cache, keyed by network and token. Failures are never cached.
+  const logoCache = new Map();
+  const logoKey = (networkId, native, contract) => `${networkId}:${native ? 'native' : String(contract).toLowerCase()}`;
+  function rememberLogo(key, url) {
+    logoCache.delete(key);
+    logoCache.set(key, { at: now(), url });
+    while (logoCache.size > LOGO_CACHE_MAX) logoCache.delete(logoCache.keys().next().value);
+  }
+  function cachedLogo(key) {
+    const hit = logoCache.get(key);
+    if (!hit) return undefined;
+    if (now() - hit.at >= (hit.url ? LOGO_TTL_MS : LOGO_MISS_TTL_MS)) {
+      logoCache.delete(key);
+      return undefined;
+    }
+    return hit.url;
+  }
+  const chunks = (list, size) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size));
+
+  // coin id -> logo, from /coins/markets. Ids CoinGecko does not return are absent from the map.
+  async function marketImages(ids, signal) {
+    const out = new Map();
+    for (const batch of chunks(ids, MARKETS_BATCH)) {
+      const body = await getJson('/coins/markets', { vs_currency: 'usd', ids: batch.join(','), per_page: MARKETS_BATCH, page: 1, sparkline: 'false' }, signal);
+      if (!Array.isArray(body)) throw fail('invalid_response', 'CoinGecko returned an unexpected markets response.');
+      for (const c of body) if (typeof c?.id === 'string') out.set(c.id, logoUrlOrNull(c.image));
+    }
+    return out;
+  }
+
+  // token address -> logo on one network, from /onchain/networks/{network}/tokens/multi.
+  async function onchainImages(m, addresses, signal) {
+    const out = new Map();
+    for (const batch of chunks(addresses, ONCHAIN_BATCH)) {
+      const body = await getJson(`/onchain/networks/${m.cg}/tokens/multi/${batch.map(encodeURIComponent).join(',')}`, {}, signal);
+      if (!Array.isArray(body?.data)) throw fail('invalid_response', 'CoinGecko returned an unexpected token response.');
+      for (const t of body.data) {
+        const a = t?.attributes;
+        if (typeof a?.address === 'string') out.set(tokenKey(m, a.address), logoUrlOrNull(a.image_url));
+      }
+    }
+    return out;
+  }
+
   const coverage = Object.fromEntries(Object.keys(COINGECKO_NETWORKS).map((id) => [id, [...COINGECKO_CAPABILITIES]]));
 
   return Object.freeze({
@@ -480,6 +557,68 @@ export function createCoinGeckoAdapter({
       // A failure is not cached, so a retry after an outage asks the provider again.
       promise.catch(() => { if (marketCache.get(key)?.promise === promise) marketCache.delete(key); });
       return promise;
+    },
+
+    // tokens: [{ networkId, native, contract, coinId }]. Returns Map(key -> https logo or null), key as
+    // `${networkId}:native` or `${networkId}:${contract lowercased}`. Best effort: a token whose lookup
+    // failed is left out of the map, so the caller shows its fallback and asks again next time.
+    async tokenLogos({ tokens, signal }) {
+      const result = new Map();
+      const byCoin = new Map(); // coin id -> keys
+      const byNetwork = new Map(); // network id -> { m, addresses, keys }
+      for (const t of Array.isArray(tokens) ? tokens : []) {
+        const m = COINGECKO_NETWORKS[t?.networkId];
+        if (!m) continue;
+        const native = t.native === true;
+        if (!native && (typeof t.contract !== 'string' || t.contract.length === 0 || t.contract.length > 128)) continue;
+        const key = logoKey(t.networkId, native, t.contract);
+        if (result.has(key)) continue;
+        const cached = cachedLogo(key);
+        if (cached !== undefined) {
+          result.set(key, cached);
+          continue;
+        }
+        const coinId = native ? NATIVE_COIN_IDS[t.networkId] : (typeof t.coinId === 'string' && COIN_ID_RE.test(t.coinId) ? t.coinId : null);
+        if (coinId) {
+          byCoin.set(coinId, [...(byCoin.get(coinId) ?? []), { key, m, contract: native ? null : t.contract }]);
+        } else {
+          const n = byNetwork.get(t.networkId) ?? { m, entries: [] };
+          n.entries.push({ key, contract: t.contract });
+          byNetwork.set(t.networkId, n);
+        }
+      }
+
+      const jobs = [];
+      if (byCoin.size > 0) {
+        jobs.push(marketImages([...byCoin.keys()], signal).then((images) => {
+          for (const [coinId, entries] of byCoin) {
+            for (const e of entries) {
+              if (images.has(coinId)) {
+                rememberLogo(e.key, images.get(coinId));
+                result.set(e.key, images.get(coinId));
+              } else if (e.contract) {
+                // Unknown coin id: fall back to the on-chain lookup by address.
+                const n = byNetwork.get(e.key.split(':')[0]) ?? { m: e.m, entries: [] };
+                n.entries.push({ key: e.key, contract: e.contract });
+                byNetwork.set(e.key.split(':')[0], n);
+              }
+            }
+          }
+        }));
+      }
+      await Promise.allSettled(jobs);
+      const onchain = [...byNetwork.values()].map(async ({ m, entries }) => {
+        const seen = new Map();
+        for (const e of entries) seen.set(tokenKey(m, e.contract), e);
+        const images = await onchainImages(m, [...seen.keys()], signal);
+        for (const [addr, e] of seen) {
+          const url = images.get(addr) ?? null; // CoinGecko answered and has no image for it
+          rememberLogo(e.key, url);
+          result.set(e.key, url);
+        }
+      });
+      await Promise.allSettled(onchain);
+      return result;
     },
 
     activity: (args) => history('transfers', args),

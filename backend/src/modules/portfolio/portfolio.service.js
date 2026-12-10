@@ -1,10 +1,12 @@
 import { AuthenticationRequiredError, NotFoundError } from '../../utils/errors.js';
 import { buildPortfolio, CHANGES_NOTE } from './portfolio.js';
 import { createHistoryService } from './history.service.js';
+import { logoRequests } from './logos.js';
 
 // Reads the signed-in user's own wallets and their selected networks, asks the providers for balances
 // (nothing is stored), and hands the results to the pure calculation. Another user's wallet is a 404.
-export function createPortfolioService({ prisma, retrieval, maxWallets = 25, now = () => new Date(), historyService = null }) {
+// logos is optional (createLogoLookup). With it, every asset carries logoUrl: an https CoinGecko image or null.
+export function createPortfolioService({ prisma, retrieval, maxWallets = 25, now = () => new Date(), historyService = null, logos = null }) {
   const history = historyService ?? createHistoryService({ prisma, now, maxWallets });
   return {
     async portfolio(auth, { walletId = null } = {}) {
@@ -37,7 +39,9 @@ export function createPortfolioService({ prisma, retrieval, maxWallets = 25, now
       }));
       const result = buildPortfolio(out, { now });
       // Seven day change from stored snapshots, with its coverage. No snapshots: not available, never zero.
-      const h = await history.history(auth, { days: 7, walletId });
+      // Logos are looked up at the same time, so they add no wait of their own.
+      const [h, found] = await Promise.all([history.history(auth, { days: 7, walletId }), logos ? logos.lookup(logoRequests(out)) : null]);
+      if (found) result.assets = result.assets.map((a) => ({ ...a, logoUrl: found.get(a.key) ?? null }));
       const changes = h.changes.status === 'available'
         ? { available: true, days: 7, basis: h.changes.basis, totals: h.changes.totals, partial: h.changes.partial, counts: h.changes.counts, networks: h.changes.networks, note: null }
         : { available: false, days: 7, reason: h.changes.reason, totals: null, networks: h.changes.networks, note: CHANGES_NOTE };

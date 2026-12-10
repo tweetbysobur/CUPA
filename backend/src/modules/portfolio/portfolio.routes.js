@@ -12,11 +12,13 @@ import { createWalletDataRetrieval } from '../wallets/providers/retrieval.js';
 import * as v from '../wallets/wallet.validation.js';
 import { createPortfolioService } from './portfolio.service.js';
 import { createHistoryService, parseHistoryQuery } from './history.service.js';
+import { createLogoLookup } from './logos.js';
 
 export function createPortfolioRouter(deps) {
   const service = deps.portfolioService ?? createPortfolioService({
     prisma: deps.prisma,
     retrieval: deps.retrieval ?? createWalletDataRetrieval({ registry: createProviderRegistry(deps.providerAdapters ?? []) }),
+    logos: createLogoLookup(deps.providerAdapters ?? []),
   });
   const history = deps.historyService ?? createHistoryService({ prisma: deps.prisma });
   const router = Router();

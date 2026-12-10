@@ -585,3 +585,83 @@ test('token market: repeat lookups inside a minute use the cache, and a new minu
   await a.tokenMarket({ network: NET.ethereum, address: USDC });
   assert.equal(f.calls.length, 3);
 });
+
+// Token logos. Mocked responses; no test calls CoinGecko.
+import { logoUrlOrNull, NATIVE_COIN_IDS } from '../src/modules/wallets/providers/coingecko.js';
+
+test('logoUrlOrNull accepts only https CoinGecko image hosts and drops the placeholder', () => {
+  assert.equal(logoUrlOrNull('https://coin-images.coingecko.com/coins/images/279/large/ethereum.png?1696501628'), 'https://coin-images.coingecko.com/coins/images/279/large/ethereum.png?1696501628');
+  assert.equal(logoUrlOrNull('https://assets.geckoterminal.com/abc/token.png'), 'https://assets.geckoterminal.com/abc/token.png');
+  assert.equal(logoUrlOrNull('http://assets.coingecko.com/coins/images/1/large/a.png'), null);
+  assert.equal(logoUrlOrNull('https://evil.example/coins/images/1/large/a.png'), null);
+  assert.equal(logoUrlOrNull('https://assets.coingecko.com.evil.example/a.png'), null);
+  assert.equal(logoUrlOrNull('https://user:pw@assets.coingecko.com/a.png'), null);
+  assert.equal(logoUrlOrNull('https://assets.coingecko.com/coins/images/missing_small.png'), null);
+  assert.equal(logoUrlOrNull('missing.png'), null);
+  assert.equal(logoUrlOrNull(null), null);
+  assert.equal(NATIVE_COIN_IDS.base, 'ethereum');
+});
+
+test('tokenLogos uses coin ids, natives and on-chain addresses, caches, and keeps the key in the header', async () => {
+  let t = 0;
+  const USDC = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48';
+  const NEW = '0x1111111111111111111111111111111111111111';
+  const fetchImpl = mockFetch((url) => {
+    if (url.pathname.endsWith('/coins/markets')) {
+      const ids = url.searchParams.get('ids').split(',');
+      return json(200, ids.filter((id) => id !== 'gone-coin').map((id) => ({ id, image: `https://coin-images.coingecko.com/coins/images/1/large/${id}.png` })));
+    }
+    if (url.pathname.includes('/onchain/networks/eth/tokens/multi/')) {
+      return json(200, { data: [{ id: 'x', type: 'token', attributes: { address: NEW, image_url: 'missing.png' } }] });
+    }
+    return json(404, {});
+  });
+  const a = adapterWith(fetchImpl, { now: () => t });
+  const tokens = [
+    { networkId: 'ethereum', native: true, contract: null },
+    { networkId: 'base', native: true, contract: null },
+    { networkId: 'ethereum', native: false, contract: USDC, coinId: 'usd-coin' },
+    { networkId: 'ethereum', native: false, contract: NEW, coinId: null },
+    { networkId: 'not-a-network', native: true, contract: null },
+  ];
+  const out = await a.tokenLogos({ tokens });
+  assert.equal(out.get('ethereum:native'), 'https://coin-images.coingecko.com/coins/images/1/large/ethereum.png');
+  assert.equal(out.get('base:native'), 'https://coin-images.coingecko.com/coins/images/1/large/ethereum.png');
+  assert.equal(out.get(`ethereum:${USDC.toLowerCase()}`), 'https://coin-images.coingecko.com/coins/images/1/large/usd-coin.png');
+  assert.equal(out.get(`ethereum:${NEW}`), null);
+  assert.equal(out.size, 4);
+  assert.equal(fetchImpl.calls.length, 2);
+  for (const c of fetchImpl.calls) {
+    assert.equal(c.init.headers['x-cg-pro-api-key'], KEY);
+    assert.ok(!c.url.toString().includes(KEY));
+  }
+  // One markets call carries both coin ids once each.
+  assert.deepEqual(fetchImpl.calls[0].url.searchParams.get('ids').split(',').sort(), ['ethereum', 'usd-coin']);
+
+  // Cached: no new calls within the day.
+  t += 60 * 60 * 1000;
+  await a.tokenLogos({ tokens });
+  assert.equal(fetchImpl.calls.length, 2);
+  // A token with no logo is asked about again after six hours, a found logo is kept.
+  t += 6 * 60 * 60 * 1000;
+  await a.tokenLogos({ tokens });
+  assert.equal(fetchImpl.calls.length, 3);
+  assert.ok(fetchImpl.calls[2].url.pathname.includes('/tokens/multi/'));
+});
+
+test('tokenLogos falls back to the on-chain lookup when a coin id is unknown, and does not cache failures', async () => {
+  const TOKEN = '0x2222222222222222222222222222222222222222';
+  let fail500 = true;
+  const fetchImpl = mockFetch((url) => {
+    if (fail500) return json(500, {});
+    if (url.pathname.endsWith('/coins/markets')) return json(200, []);
+    return json(200, { data: [{ attributes: { address: TOKEN, image_url: 'https://assets.coingecko.com/coins/images/9/small/t.png' } }] });
+  });
+  const a = adapterWith(fetchImpl);
+  const tokens = [{ networkId: 'arbitrum', native: false, contract: TOKEN, coinId: 'gone-coin' }];
+  assert.equal((await a.tokenLogos({ tokens })).size, 0);
+  fail500 = false;
+  const out = await a.tokenLogos({ tokens });
+  assert.equal(out.get(`arbitrum:${TOKEN}`), 'https://assets.coingecko.com/coins/images/9/small/t.png');
+  assert.ok(fetchImpl.calls.at(-1).url.pathname.includes('/onchain/networks/arbitrum/tokens/multi/'));
+});

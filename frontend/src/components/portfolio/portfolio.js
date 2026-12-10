@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Panel } from "@/components/ui/panel";
 import { Status } from "@/components/ui/status";
+import { TokenLogo } from "@/components/ui/token-logo";
 import { BalanceHistory } from "@/components/portfolio/balance-history";
 import { VerifyEmailNotice } from "@/components/wallets/verify-email-notice";
 import { apiGet } from "@/lib/api";
@@ -138,8 +139,13 @@ export function Portfolio() {
                       return (
                         <tr key={a.key} data-testid="pf-asset">
                           <td className={td}>
-                            <span className="text-fg">{a.symbol ?? "Unnamed token"}</span>
-                            {a.contract && <span className="block font-mono text-xs text-fg-3">{shortAddress(a.contract)}</span>}
+                            <span className="flex items-start gap-2">
+                              <TokenLogo url={a.logoUrl} symbol={a.symbol} size={24} className="mt-0.5" />
+                              <span>
+                                <span className="text-fg">{a.symbol ?? "Unnamed token"}</span>
+                                {a.contract && <span className="block font-mono text-xs text-fg-3">{shortAddress(a.contract)}</span>}
+                              </span>
+                            </span>
                           </td>
                           <td className={`${td} text-fg-2`}>{a.networkId}</td>
                           <td className={`${td} text-right tabular-nums text-fg-2`}>{a.amount ?? "Unknown"}</td>
