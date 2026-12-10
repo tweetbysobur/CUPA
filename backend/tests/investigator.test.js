@@ -278,3 +278,23 @@ test('wallet_approvals is read-only, owner scoped and absent without the protect
   const without = createToolRegistry({ prisma: {}, portfolio: {}, security: {}, tokenIntel: {}, safeTrade: {} });
   assert.equal((await without.execute('wallet_approvals', { walletId: ID }, ctx)).status, 'rejected');
 });
+
+test('readOnlyApprovals never writes to the approval table and passes other tables through', async () => {
+  const { readOnlyApprovals } = await import('../src/modules/investigator/wiring.js');
+  const writes = [];
+  const row = { id: '22222222-2222-4222-8222-222222222222', state: 'active', spender: '0xabc' };
+  const prisma = {
+    approval: { findMany: async () => [row], findUnique: async ({ where }) => (where.id ? row : null), upsert: async () => writes.push('upsert'), update: async () => writes.push('update'), create: async () => writes.push('create') },
+    wallet: { marker: 'wallet' },
+  };
+  const ro = readOnlyApprovals(prisma);
+  assert.equal(ro.wallet.marker, 'wallet');
+  assert.deepEqual(await ro.approval.findMany({}), [row]);
+  const fresh = await ro.approval.upsert({ where: {}, create: { spender: '0xnew', state: 'active' }, update: { state: 'revoked' } });
+  assert.equal(fresh.spender, '0xnew');
+  assert.equal(fresh.id, '00000000-0000-0000-0000-000000000000');
+  const merged = await ro.approval.update({ where: { id: row.id }, data: { state: 'revoked' } });
+  assert.deepEqual(merged, { ...row, state: 'revoked' });
+  assert.equal(ro.approval.create, undefined);
+  assert.deepEqual(writes, []);
+});
