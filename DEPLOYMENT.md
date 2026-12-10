@@ -226,11 +226,11 @@ Verification after any change: `/api/health/ready` returns `ready` three times i
 Production has `job_queue`, `wallet_intelligence` and `authentication` (and the workflow only migrates what `main` contains). The branch adds 14 more. They must be applied before the code reaches `main`.
 
 1. Take a Neon restore point (branch from `main` at the current time). This is the rollback.
-2. From a checkout of this branch, with the direct (non-pooled) `cupa_migrate` URL:
+2. Before the first migration, with the Neon owner role (`neondb_owner`, direct URL), run `GRANT cupa_event_writer TO cupa_migrate;`. Rehearsed on a Neon branch of production on 10 December 2026: without it migration 000004 fails with `must be able to SET ROLE "cupa_event_writer"`, because production roles were created before `roles.sql` gained that line. Prisma then records 000004 as failed and refuses every later migration. If that happened, after the grant mark it rolled back (`npx prisma migrate resolve --rolled-back 20261208000004_protective_actions`, or set `rolled_back_at` on that row of `_prisma_migrations`) and run `migrate deploy` again. The failed migration leaves no tables behind, because Postgres runs the file as one transaction.
+3. From a checkout of this branch, with the direct (non-pooled) `cupa_migrate` URL:
    `DATABASE_URL="<cupa_migrate direct URL>" npx prisma migrate deploy`
    Expected: 14 migrations applied, in the order they sort:
    20261208000001 continuous_monitoring, 000002 security_assessment, 000003 notifications, 000004 protective_actions, 000005 solana_security, 000006 solana_protective_actions, 20261209000000 investigator, 000001 external_notifications, 000002 contract_analysis, 000003 balance_snapshots, 000004 balance_snapshot_partial, 000005 audit_log, 000006 monitoring_event_retention, 000007 scoring_v2_configuration.
-3. Grant the event-writer membership once, as the administrator, if `roles.sql` has not been re-run: `GRANT cupa_event_writer TO cupa_migrate;`
 4. Apply the grants files as `cupa_migrate`, in this order, each with `psql "$URL" -v ON_ERROR_STOP=1 -f <file>`:
    `grants_job`, `grants_wallet`, `grants_auth`, `grants_monitoring`, `grants_security`, `grants_notifications`, `grants_protective_actions`, `grants_investigations`, `grants_external_notifications`, `grants_contract_analysis`, `grants_balance_snapshots`, `grants_audit_log`, `grants_monitoring_retention`, `grants_scoring`, `grants_retention`.
    `backend/scripts/provision-roles.js` runs the same list, but also rotates passwords. Prefer the manual commands here so the running deployment keeps its passwords.
