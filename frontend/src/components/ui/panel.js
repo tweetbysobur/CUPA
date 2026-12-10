@@ -2,10 +2,10 @@
 export function Panel({ id, title, description, action, className = "", children }) {
   const headingId = `${id}-heading`;
   return (
-    <section aria-labelledby={headingId} className={`min-w-0 rounded-lg border border-border bg-surface ${className}`}>
-      <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
+    <section aria-labelledby={headingId} className={`min-w-0 rounded-xl border border-border bg-surface ${className}`}>
+      <div className="flex items-start justify-between gap-4 border-b border-border-soft px-5 py-4">
         <div className="min-w-0">
-          <h2 id={headingId} className="text-sm font-medium text-fg">{title}</h2>
+          <h2 id={headingId} className="text-[15px] font-medium text-fg">{title}</h2>
           {description && <p className="mt-1 text-sm text-fg-2">{description}</p>}
         </div>
         {action}

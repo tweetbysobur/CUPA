@@ -29,10 +29,11 @@ export function loadAppKit() {
         name: "CUPA",
         description: "Wallet security. CUPA never holds keys and never signs for you.",
         url: window.location.origin,
-        icons: [`${window.location.origin}/favicon.ico`],
+        icons: [`${window.location.origin}/brand/cupa-app-icon.svg`],
       },
       allowUnsupportedChain: false,
-      themeMode: "dark",
+      themeMode: "light",
+      themeVariables: { "--w3m-accent": "#5158dc" },
       features: { analytics: false, email: false, socials: false, onramp: false, swaps: false, send: false, history: false, receive: false, pay: false, legalCheckbox: false },
     });
   })().catch((e) => {

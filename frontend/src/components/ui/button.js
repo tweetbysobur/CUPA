@@ -1,5 +1,5 @@
 const VARIANTS = {
-  primary: "bg-accent font-medium text-bg hover:bg-accent/90",
+  primary: "bg-accent font-medium text-on-brand hover:bg-brand-strong",
   secondary: "border border-border bg-surface-2 text-fg hover:bg-surface-3",
   ghost: "text-fg-2 hover:bg-surface-2 hover:text-fg",
 };

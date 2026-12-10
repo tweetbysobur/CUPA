@@ -8,7 +8,7 @@ import { apiGet } from "@/lib/api";
 import { Icon } from "@/components/ui/icon";
 import { NAVIGATION } from "@/lib/navigation";
 
-const ROW = "flex min-h-10 items-center gap-3 rounded-md px-3 py-2 text-sm";
+const ROW = "flex min-h-9 items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px]";
 
 const UNREAD_POLL_MS = 60_000;
 
@@ -34,7 +34,8 @@ function useUnread() {
   return verified ? count : 0;
 }
 
-export function NavList({ onNavigate }) {
+// collapsed: icons only. The label stays for screen readers and shows as a tooltip.
+export function NavList({ onNavigate, collapsed = false }) {
   const pathname = usePathname();
   const unread = useUnread();
   return (
@@ -43,10 +44,10 @@ export function NavList({ onNavigate }) {
         if (!item.available) {
           return (
             <li key={item.label}>
-              <span aria-disabled="true" className={`${ROW} cursor-not-allowed text-fg-3`}>
+              <span aria-disabled="true" title={collapsed ? `${item.label} (soon)` : undefined} className={`${ROW} cursor-not-allowed text-fg-3 ${collapsed ? "justify-center" : ""}`}>
                 <Icon name={item.icon} />
-                <span className="min-w-0 flex-1 leading-snug">{item.label}</span>
-                <span className="text-xs">Soon</span>
+                <span className={collapsed ? "sr-only" : "min-w-0 flex-1 leading-snug"}>{item.label}</span>
+                {!collapsed && <span className="text-xs">Soon</span>}
               </span>
             </li>
           );
@@ -58,14 +59,15 @@ export function NavList({ onNavigate }) {
               href={item.href}
               onClick={onNavigate}
               aria-current={active ? "page" : undefined}
-              className={`${ROW} transition-colors ${active ? "bg-surface-2 text-fg" : "text-fg-2 hover:bg-surface-2 hover:text-fg"}`}
+              title={collapsed ? item.label : undefined}
+              className={`${ROW} relative transition-colors ${collapsed ? "justify-center" : ""} ${active ? "bg-brand-soft font-medium text-brand-strong" : "text-fg-2 hover:bg-surface-2 hover:text-fg"}`}
             >
-              <Icon name={item.icon} className={`size-4 ${active ? "text-accent" : ""}`} />
-              <span className="min-w-0 flex-1 leading-snug">{item.label}</span>
+              <Icon name={item.icon} className="size-4" />
+              <span className={collapsed ? "sr-only" : "min-w-0 flex-1 leading-snug"}>{item.label}</span>
               {item.href === "/notifications" && unread > 0 && (
-                <span className="rounded-full bg-surface-3 px-2 text-xs tabular-nums text-fg">
-                  {unread > 99 ? "99+" : unread}
-                  <span className="sr-only"> unread</span>
+                <span className={collapsed ? "absolute right-1.5 top-1.5 size-2 rounded-full bg-brand" : "rounded-full bg-brand px-2 text-xs tabular-nums text-on-brand"}>
+                  {!collapsed && (unread > 99 ? "99+" : unread)}
+                  <span className="sr-only">{collapsed ? `${unread} ` : ""} unread</span>
                 </span>
               )}
             </Link>
