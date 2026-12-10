@@ -138,10 +138,20 @@ Should do before release:
 
 ## 6. Status update (10 December 2026)
 
-Branch `phase5-11-implementation` is pushed. A Vercel preview built from `008d12c` but cannot run without a Preview database (RELEASE_READINESS.md 19.5). Production `main` is unchanged at `c96bf44`.
+Superseded by section 7 below. Earlier in the day the branch `phase5-11-implementation` was pushed and Production `main` was still at `c96bf44`.
 
 Verified locally on 10 December: backend unit 399, backend DB 176, frontend 50, lint, build, Solana wallet UI 15 of 15, WalletConnect UI 43 of 43 (the first two runs hit relay and compile timeouts in the sandbox), a click-through of 12 app routes at desktop and phone width with no page errors, and live investigations of a token contract and of wallet approvals with the paid DeepSeek model through FortyTwo.
 
 Defect found by the live run and fixed in `05d5b95`: the Investigator `wallet_approvals` tool crashed in the worker because the worker role may only SELECT from `approval`. The tool now reads without storing.
 
 Still open, all external: Preview database and real-wallet checks, email and Telegram providers, Neon 18.7 migration run, Slither image deploy, T27 approval for scoring v2, EVM asset-change simulation provider decision.
+
+## 7. Release record (10 December 2026)
+
+- Neon snapshot `pre-release-dec10` taken from production before any change.
+- Production database migrated to 17 of 17 (none failed, none rolled back). The owner grant `GRANT cupa_event_writer TO cupa_migrate` ran first. Grants files applied. Worker role can SELECT `approval`, API role can INSERT it, worker role cannot.
+- Preview verified on a Neon branch copy: API starts, database up, signed-out routes return 401. It needed `API_DATABASE_URL`, `SESSION_SECRET` and `APP_URL` set for the branch.
+- `main` fast-forwarded from `c96bf44` to `a2f4e5b`. Production deploy READY. Ready check, worker health (running, 0 overdue, 0 failed) and sign-in all pass. No error logs in the first 10 minutes.
+- Scoring v2 is not active.
+
+Still open: signed-in click-through on production, Investigator variables on the worker, Telegram bot and webhook, Reown project ID in Vercel production and a real-wallet test, Slither image deploy, T27 approval for scoring v2, EVM simulation provider decision.

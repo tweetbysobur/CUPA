@@ -472,3 +472,7 @@ To verify a preview, give the Preview environment a separate Neon branch (migrat
 ### 20.1 Email is off at launch (10 December 2026)
 
 Decision: no email provider at launch. `EMAIL_PROVIDER` stays `none` (the default) and no `EMAIL_*` variable is set. No sender domain is available (Resend rejects `vercel.app`). Google-only sign-in is already accepted (D-7). Email notification deliveries are recorded as failed with `email_provider_not_configured` and do not retry. In-app notifications and Telegram are unaffected. Resend and Postmark adapters stay in the code. Postmark with a single verified sender address is the option for later. This is a deliberate state, not a missing item: checklist item I covers Telegram only.
+
+## 21. Release executed (10 December 2026)
+
+Order followed: snapshot, owner grant, `prisma migrate deploy` (17 of 17), grants files, verification of migration state and grants, fast-forward of `main` to `a2f4e5b`, deploy check. Production health after deploy: ready (database up), worker running with 0 overdue and 0 failed jobs, signed-out auth returns 401, no error logs. Rollback path: previous Vercel deployment `dpl_5fZajfoMCrcbKTWtys3wWAai8Nob` (the old build); the database changes are additive. Open items after release: see ROADMAP.md section 7.
