@@ -468,3 +468,7 @@ To verify a preview, give the Preview environment a separate Neon branch (migrat
 - Live approvals investigation: the first run exposed a real defect. `wallet_approvals` failed with a database permission error because `cupa_worker` has SELECT only on `approval`. The mocked unit test could not catch this. Fix: the tool reads through a wrapper that stores nothing (`readOnlyApprovals`), so the worker keeps its minimal grants. The second run completed, named the networks with confirmed data and marked the others as not confirmed.
 - Lesson: a worker-side tool needs a test under the worker role. Not yet added as a DB test.
 - Route click-through (12 routes, 1280 and 390 px): no page errors, no failed API calls except the expected 401 before sign-in, no `undefined` or `NaN` text, no horizontal overflow.
+
+### 20.1 Email is off at launch (10 December 2026)
+
+Decision: no email provider at launch. `EMAIL_PROVIDER` stays `none` (the default) and no `EMAIL_*` variable is set. No sender domain is available (Resend rejects `vercel.app`). Google-only sign-in is already accepted (D-7). Email notification deliveries are recorded as failed with `email_provider_not_configured` and do not retry. In-app notifications and Telegram are unaffected. Resend and Postmark adapters stay in the code. Postmark with a single verified sender address is the option for later. This is a deliberate state, not a missing item: checklist item I covers Telegram only.
