@@ -13,7 +13,7 @@ import { apiGet } from "@/lib/api";
 import { formatSignedPct, formatSignedUsd } from "@/lib/history";
 import { STATUS_LABEL as INV_LABEL, STATUS_TONE as INV_TONE } from "@/lib/investigator";
 import { MONITORING_LABEL, MONITORING_TONE } from "@/lib/monitoring";
-import { allocationSlices, approvalFindings, monitoringSummary, needsAttention, networkCoverage, openCount, recentFindings, SEVERITY_ORDER, SEVERITY_TONE } from "@/lib/overview";
+import { allocationSlices, approvalFindings, monitoringSummary, needsAttention, networkCoverage, openCount, recentFindings, SEVERITY_ORDER, SEVERITY_TONE, timeAgo } from "@/lib/overview";
 import { basisText, formatShare, networkStatusTone } from "@/lib/portfolio";
 import { checkLabel, SEVERITY_LABEL } from "@/lib/security";
 import { formatDateTime, formatUsd, shortAddress, shortAmount, walletFailure } from "@/lib/wallets";
@@ -79,17 +79,23 @@ function useResource(path, session, fallback, enabled, timeoutMs) {
   return state;
 }
 
+const DOT = { danger: "bg-danger", warning: "bg-warning", info: "bg-info", success: "bg-success", unavailable: "bg-unavailable" };
+
+// One finding: severity in a fixed column, then what it is and where, then when it was last seen.
 function FindingLine({ f }) {
   return (
-    <li className="flex items-start gap-3 py-3">
-      <span className={`mt-1.5 size-2 shrink-0 rounded-full ${{ danger: "bg-danger", warning: "bg-warning", info: "bg-info" }[SEVERITY_TONE[f.severity]] ?? "bg-unavailable"}`} aria-hidden="true" />
-      <div className="min-w-0 flex-1">
-        <p className="text-[13px] font-medium text-fg">{f.title}</p>
-        <p className="mt-0.5 truncate text-xs text-fg-3">
-          {SEVERITY_LABEL[f.severity]} · {checkLabel(f.checkId)} · {f.walletLabel ?? shortAddress(f.walletAddress)} on {f.networkName ?? f.networkId}
-        </p>
-      </div>
-      <time dateTime={f.lastSeenAt} className="shrink-0 text-xs text-fg-3 tabular-nums">{formatDateTime(f.lastSeenAt)}</time>
+    <li className="grid grid-cols-[76px_minmax(0,1fr)_auto] items-start gap-3 py-3">
+      <span className="flex items-center gap-1.5 pt-px text-xs font-medium text-fg">
+        <span className={`size-2 shrink-0 rounded-full ${DOT[SEVERITY_TONE[f.severity]] ?? "bg-unavailable"}`} aria-hidden="true" />
+        {SEVERITY_LABEL[f.severity]}
+      </span>
+      <span className="min-w-0">
+        <span className="block text-[13px] font-medium leading-snug text-fg">{f.title}</span>
+        <span className="mt-0.5 block truncate text-xs text-fg-3">
+          {checkLabel(f.checkId)} · {f.walletLabel ?? shortAddress(f.walletAddress)} · {f.networkName ?? f.networkId}
+        </span>
+      </span>
+      <time dateTime={f.lastSeenAt} title={formatDateTime(f.lastSeenAt) ?? undefined} className="pt-px text-xs text-fg-3 tabular-nums">{timeAgo(f.lastSeenAt)}</time>
     </li>
   );
 }
@@ -99,54 +105,75 @@ function Hero({ portfolio, portfolioError, range, setRange, history }) {
   const change = history.data?.changes;
   const totals = change?.status === "available" ? change.totals : null;
   const current = RANGES.find((r) => r.days === range);
+  const up = totals && Number(totals.changeUsd) > 0;
+  const down = totals && Number(totals.changeUsd) < 0;
   return (
-    <section aria-labelledby="ov-value" className="min-w-0 rounded-xl bg-brand p-6 text-on-brand lg:col-span-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h2 id="ov-value" className="text-[13px] font-medium text-on-brand/90">Portfolio value</h2>
-          <p className="num mt-2 text-[40px] font-semibold leading-none tracking-tight">
-            {t ? formatUsd(t.valuedUsd) : portfolioError ? "Unavailable" : <span className="text-on-brand/70">Loading</span>}
-          </p>
-          <p className="mt-3 text-[13px] text-on-brand/90" aria-live="polite">
-            {history.error
-              ? "The change for this period could not be loaded."
-              : !history.data
-                ? `Change over ${current.long}: loading`
-                : totals
-                  ? `${formatSignedUsd(totals.changeUsd)}${formatSignedPct(totals.changePct) ? ` (${formatSignedPct(totals.changePct)})` : ""} over ${current.long}`
-                  : `No change figure for ${current.long} yet. It needs two daily snapshots.`}
-          </p>
-        </div>
-        <div role="group" aria-label="Change period" className="flex gap-1 rounded-lg bg-on-brand/15 p-1">
+    <section aria-labelledby="ov-value" className="hero-field relative isolate min-w-0 overflow-hidden rounded-xl p-5 text-on-brand lg:col-span-8">
+      {/* The ring from the CUPA mark, drawn behind the glass. Decorative. */}
+      <svg viewBox="0 0 200 200" aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 -z-10 size-80 opacity-60">
+        <defs>
+          <linearGradient id="hero-ring" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#0AD5FD" />
+            <stop offset="1" stopColor="#9472FF" />
+          </linearGradient>
+        </defs>
+        <circle cx="100" cy="100" r="72" fill="none" stroke="url(#hero-ring)" strokeWidth="26" />
+      </svg>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="ov-value" className="text-[13px] font-medium text-on-brand">Portfolio value</h2>
+        <div role="group" aria-label="Change period" className="glass flex gap-0.5 rounded-lg p-1">
           {RANGES.map((r) => (
             <button
               key={r.days}
               type="button"
               aria-pressed={range === r.days}
               onClick={() => setRange(r.days)}
-              className={`min-h-8 min-w-10 rounded-md px-2.5 text-xs font-medium tabular-nums ${range === r.days ? "bg-surface text-brand-strong" : "text-on-brand hover:bg-on-brand/15"}`}
+              className={`min-h-7 min-w-10 rounded-md px-2.5 text-xs font-medium tabular-nums transition-colors ${range === r.days ? "bg-surface text-brand-strong" : "text-on-brand hover:bg-on-brand/15"}`}
             >
               {r.label}
             </button>
           ))}
         </div>
       </div>
-      <dl className="mt-6 grid grid-cols-3 gap-4 border-t border-on-brand/20 pt-4">
-        <div>
-          <dt className="text-xs text-on-brand/90">Wallets</dt>
+
+      <p className="num mt-3 text-[44px] font-semibold leading-none tracking-tight">
+        {t ? formatUsd(t.valuedUsd) : portfolioError ? "Unavailable" : <span className="text-on-brand/80">Loading</span>}
+      </p>
+      <p className="mt-2.5 flex flex-wrap items-center gap-2 text-[13px] text-on-brand" aria-live="polite">
+        {totals ? (
+          <>
+            <span className="glass num rounded-md px-2 py-0.5 font-medium">
+              {up ? "▲ " : down ? "▼ " : ""}
+              {formatSignedUsd(totals.changeUsd)}
+              {formatSignedPct(totals.changePct) ? ` (${formatSignedPct(totals.changePct)})` : ""}
+            </span>
+            <span>over {current.long}</span>
+          </>
+        ) : history.error ? (
+          "The change for this period could not be loaded."
+        ) : !history.data ? (
+          `Change over ${current.long}: loading`
+        ) : (
+          `No change figure for ${current.long} yet. It needs two daily snapshots.`
+        )}
+      </p>
+
+      <dl className="glass mt-5 grid grid-cols-3 divide-x divide-on-brand/20 rounded-xl">
+        <div className="px-4 py-3">
+          <dt className="text-xs text-on-brand">Wallets</dt>
           <dd className="num mt-1 text-lg font-semibold">{t ? t.wallets : "-"}</dd>
         </div>
-        <div>
-          <dt className="text-xs text-on-brand/90">Valued assets</dt>
+        <div className="px-4 py-3">
+          <dt className="text-xs text-on-brand">Valued assets</dt>
           <dd className="num mt-1 text-lg font-semibold">{t ? t.valuedAssets : "-"}</dd>
         </div>
-        <div>
-          <dt className="text-xs text-on-brand/90">Networks read in full</dt>
+        <div className="px-4 py-3">
+          <dt className="text-xs text-on-brand">Networks read in full</dt>
           <dd className="num mt-1 text-lg font-semibold">{t ? `${t.networksComplete} of ${t.networks}` : "-"}</dd>
         </div>
       </dl>
-      {portfolio && <p className="mt-4 text-xs text-on-brand/90">{basisText(portfolio)}</p>}
-      {portfolioError && <p className="mt-4 text-xs text-on-brand/90">{portfolioError}</p>}
+      {(portfolio || portfolioError) && <p className="mt-3 text-xs text-on-brand/90">{portfolioError ?? basisText(portfolio)}</p>}
     </section>
   );
 }
@@ -213,7 +240,7 @@ export function Overview() {
   const walletCount = wallets.data?.items?.length;
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
       <Hero portfolio={p} portfolioError={portfolio.error} range={range} setRange={setRange} history={history} />
 
       <section aria-labelledby="ov-attention" className={`${card} lg:col-span-4`}>
@@ -222,14 +249,18 @@ export function Overview() {
           {attention === null ? (
             <Muted role="status">Checking</Muted>
           ) : attention.length === 0 ? (
-            <Muted>Nothing needs a look in what CUPA read. Checks that could not run are listed on each wallet.</Muted>
+            <div className="py-3">
+              <Status tone="success" className="text-[13px] font-medium text-fg">Nothing needs a look</Status>
+              <p className="mt-1 text-xs text-fg-3">In what CUPA read. Checks that could not run are listed on each wallet.</p>
+            </div>
           ) : (
             <ul className="divide-y divide-border-soft">
               {attention.map((a) => (
                 <li key={a.id}>
-                  <Link href={a.href} className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-3 text-[13px] text-fg hover:bg-surface-2">
-                    <Status tone={a.tone}>{a.text}</Status>
-                    <span className="ml-auto text-fg-3"><Arrow /></span>
+                  <Link href={a.href} className="group -mx-2 flex items-center gap-3 rounded-lg px-2 py-2.5 text-[13px] text-fg hover:bg-surface-2">
+                    <span className={`size-2 shrink-0 rounded-full ${DOT[a.tone]}`} aria-hidden="true" />
+                    <span className="min-w-0 flex-1 leading-snug">{a.text}</span>
+                    <span className="text-fg-3 group-hover:text-brand-strong"><Arrow /></span>
                   </Link>
                 </li>
               ))}
@@ -344,7 +375,7 @@ export function Overview() {
           ) : slices.length === 0 ? (
             <Muted>No valued assets yet, so there is nothing to divide.</Muted>
           ) : (
-            <div className="flex items-center gap-6">
+            <div className="flex items-center gap-5">
               <Donut slices={slices} />
               <ul className="min-w-0 flex-1 space-y-2 text-[13px]">
                 {slices.map((s, i) => (
@@ -390,12 +421,15 @@ export function Overview() {
           ) : (
             <ul className="divide-y divide-border-soft">
               {invs.slice(0, 5).map((i) => (
-                <li key={i.id} className="py-3">
-                  <p className="truncate text-[13px] font-medium text-fg">{i.question}</p>
-                  <p className="mt-1 flex items-center justify-between gap-3 text-xs text-fg-3">
-                    <Status tone={INV_TONE[i.status]}>{INV_LABEL[i.status] ?? i.status}</Status>
-                    <time dateTime={i.createdAt} className="tabular-nums">{formatDateTime(i.createdAt)}</time>
-                  </p>
+                <li key={i.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 py-3">
+                  <span className="min-w-0">
+                    <span className="block truncate text-[13px] font-medium text-fg">{i.question}</span>
+                    <span className="mt-0.5 flex items-center gap-1.5 text-xs text-fg-3">
+                      <span className={`size-1.5 rounded-full ${DOT[INV_TONE[i.status]] ?? "bg-unavailable"}`} aria-hidden="true" />
+                      {INV_LABEL[i.status] ?? i.status}
+                    </span>
+                  </span>
+                  <time dateTime={i.createdAt} title={formatDateTime(i.createdAt) ?? undefined} className="pt-px text-xs text-fg-3 tabular-nums">{timeAgo(i.createdAt)}</time>
                 </li>
               ))}
             </ul>

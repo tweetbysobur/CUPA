@@ -52,3 +52,14 @@ test("needs attention lists only what was read, and nothing when all is fine", (
   assert.deepEqual(out.map((i) => i.id), ["serious", "unpriced", "mon", "inv"]);
   assert.equal(out[0].text, "2 critical or high findings open");
 });
+
+test("time ago reads in minutes, hours and days, then a date", async () => {
+  const { timeAgo } = await import("../src/lib/overview.js");
+  const now = Date.parse("2026-12-10T12:00:00Z");
+  assert.equal(timeAgo("2026-12-10T11:59:30Z", now), "Just now");
+  assert.equal(timeAgo("2026-12-10T11:55:00Z", now), "5m ago");
+  assert.equal(timeAgo("2026-12-10T09:00:00Z", now), "3h ago");
+  assert.equal(timeAgo("2026-12-08T12:00:00Z", now), "2d ago");
+  assert.equal(timeAgo("2026-11-01T12:00:00Z", now), "1 Nov");
+  assert.equal(timeAgo(null, now), null);
+});
