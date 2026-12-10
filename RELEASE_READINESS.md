@@ -461,3 +461,10 @@ L. Final health checks: `/api/health`, `/api/health/ready`, `/api/health/worker`
 Preview `cupa-fj472camh-omnichatdev.vercel.app` built from `008d12c` (branch push only, not main, not promoted). The build succeeded. Every route fails at startup with `ConfigError: API_DATABASE_URL is required for the API on Vercel`. The Preview environment has no database variable, so the API fails closed by design. This is a configuration gap, not a code defect. Preview also sits behind Vercel Authentication, so unauthenticated requests get a 302. The preview did not touch any database.
 
 To verify a preview, give the Preview environment a separate Neon branch (migrated to the 17 migrations with `cupa_migrate`) and its own `API_DATABASE_URL`, `SESSION_SECRET` and provider keys. Never point a preview at the production database: the unmigrated schema would mismatch the new code.
+
+## 20. Live findings of 10 December 2026 (local)
+
+- Live token investigation (USDC on Ethereum, paid DeepSeek via FortyTwo): completed in about 60 seconds with one `token_lookup` call. It reported the proxy upgrade risk as confirmed, `contract_analysis` as unavailable, and no guard notes.
+- Live approvals investigation: the first run exposed a real defect. `wallet_approvals` failed with a database permission error because `cupa_worker` has SELECT only on `approval`. The mocked unit test could not catch this. Fix: the tool reads through a wrapper that stores nothing (`readOnlyApprovals`), so the worker keeps its minimal grants. The second run completed, named the networks with confirmed data and marked the others as not confirmed.
+- Lesson: a worker-side tool needs a test under the worker role. Not yet added as a DB test.
+- Route click-through (12 routes, 1280 and 390 px): no page errors, no failed API calls except the expected 401 before sign-in, no `undefined` or `NaN` text, no horizontal overflow.

@@ -123,7 +123,7 @@ Blockers:
 
 1. Decisions D-1, D-2, D-16, D-4, D-7: done (section 2).
 2. Confirm the worker daemon runs in production. The image is built and pushed with each deployment. No runtime evidence yet. Procedure in RELEASE_READINESS.md section 1.
-3. Apply migrations `000002` to `000006` and the three grant scripts to production with your approval. Rehearsed locally on 8 December, fresh and upgrade path. Checklist in section 2 there.
+3. Apply the 14 outstanding migrations (through `20261209000007`) and the grants scripts to production with your approval. The exact order is in DEPLOYMENT.md, "Production database recovery and release runbook". Rehearsed locally on 8 December, fresh and upgrade path. Checklist in section 2 there.
 4. Run one EVM revocation and one Solana Revoke from real wallet extensions with funded disposable wallets. Plans in sections 3 and 4 there.
 5. Portfolio Intelligence and Token and Contract Intelligence: built and verified locally (RELEASE_READINESS.md section 7). Balance history and market data for unheld tokens were then approved and built (RELEASE_READINESS.md sections 13 and 14).
 6. Google-only notice on the sign-up page before account creation: done.
@@ -135,3 +135,13 @@ Should do before release:
 - Retry values per provider (V-7).
 - Retention and pruning (D-10).
 - DATABASE_SCHEMA.md 20.4 checks V-3 (PostgreSQL 15) and V-10 (Neon).
+
+## 6. Status update (10 December 2026)
+
+Branch `phase5-11-implementation` is pushed. A Vercel preview built from `008d12c` but cannot run without a Preview database (RELEASE_READINESS.md 19.5). Production `main` is unchanged at `c96bf44`.
+
+Verified locally on 10 December: backend unit 399, backend DB 176, frontend 50, lint, build, Solana wallet UI 15 of 15, WalletConnect UI 43 of 43 (the first two runs hit relay and compile timeouts in the sandbox), a click-through of 12 app routes at desktop and phone width with no page errors, and live investigations of a token contract and of wallet approvals with the paid DeepSeek model through FortyTwo.
+
+Defect found by the live run and fixed in `05d5b95`: the Investigator `wallet_approvals` tool crashed in the worker because the worker role may only SELECT from `approval`. The tool now reads without storing.
+
+Still open, all external: Preview database and real-wallet checks, email and Telegram providers, Neon 18.7 migration run, Slither image deploy, T27 approval for scoring v2, EVM asset-change simulation provider decision.
