@@ -72,13 +72,17 @@ export function createTelegramWebhookRouter(deps) {
     const out = await telegram.handleUpdate(req.body, req.get('x-telegram-bot-api-secret-token'), { canSendFiles: sender.configured });
     if (out.status === 401) return res.status(401).json({ success: false, error: { code: 'UNAUTHORIZED', message: 'Unauthorized.' } });
     if (!sender.configured || !out.messages?.length) return res.status(200).json(out.reply ?? { ok: true });
+    let sent = 0;
     try {
       for (const m of out.messages) {
         if (m.document) await sender.sendDocument(out.chatId, m.document, m.caption);
         else await sender.sendMessage(out.chatId, m.text);
+        sent += 1;
       }
     } catch (err) {
       deps.logger?.warn?.({ err: String(err?.message) }, 'telegram reply failed');
+      // Nothing went out: answer in the webhook response instead, which needs no outbound call.
+      if (sent === 0 && out.reply) return res.status(200).json(out.reply);
     }
     return res.status(200).json({ ok: true });
   });

@@ -202,6 +202,10 @@ test('webhook: wrong secret 401, inline reply without a token, Bot API sends wit
   assert.deepEqual(viaApi.body, { ok: true });
   assert.equal(sent.length, 1);
   assert.match(sent[0][1], /1 open finding/);
+  // When the Bot API cannot be reached, the first text goes back in the webhook response.
+  const down = { configured: true, sendMessage: async () => { throw new Error('unreachable'); } };
+  const fallback = await request(app(down)).post('/t/webhook').set('x-telegram-bot-api-secret-token', 'wh-secret-1234567890').send(update).expect(200);
+  assert.match(fallback.body.text, /1 open finding/);
   // Groups are ignored.
   const group = await request(app(sender)).post('/t/webhook').set('x-telegram-bot-api-secret-token', 'wh-secret-1234567890').send({ message: { chat: { id: 5, type: 'group' }, text: '/wallets' } }).expect(200);
   assert.deepEqual(group.body, { ok: true });
