@@ -101,13 +101,19 @@ test('duplicate registration answers identically, creates nothing and never merg
   assert.equal(tokenFrom(mail.sent[1]), undefined);
 });
 
-test('without an email provider, delivery is reported unavailable for every address alike', { skip }, async () => {
+test('without an email provider, password sign-up is refused before any account exists, and the methods say so', { skip }, async () => {
   const { logger } = memoryLogger();
   const noMail = createApp({ config: testConfig({ DATABASE_URL: apiUrl, APP_URL: ORIGIN }), logger, prisma: api });
-  const a = await post(request(noMail), '/api/v1/auth/register', { name: 'A', email: 'a@example.com', password: PASSWORD }).expect(202);
+  const a = await post(request(noMail), '/api/v1/auth/register', { name: 'A', email: 'a@example.com', password: PASSWORD }).expect(503);
+  assert.equal(a.body.error.code, 'PASSWORD_SIGNUP_UNAVAILABLE');
+  const [{ count }] = await owner.$queryRaw`SELECT count(*)::int AS count FROM app_user`;
+  assert.equal(count, 0, 'no stranded unverified account');
   const b = await post(request(noMail), '/api/v1/auth/forgot-password', { email: 'nobody@example.com' }).expect(202);
-  assert.equal(a.body.data.emailDelivery, 'unavailable');
   assert.equal(b.body.data.emailDelivery, 'unavailable');
+  const m = await request(noMail).get('/api/v1/auth/methods').expect(200);
+  assert.deepEqual(m.body.data, { password: false, google: false });
+  const withMail = await request(app).get('/api/v1/auth/methods').expect(200);
+  assert.deepEqual(withMail.body.data, { password: true, google: true });
 });
 
 test('sign-in: wrong password and unknown email get the same answer; unverified accounts are refused', { skip }, async () => {
@@ -279,6 +285,26 @@ test('Google never merges into an existing email account', { skip }, async () =>
   const [{ count }] = await owner.$queryRaw`SELECT count(*)::int AS count FROM oauth_identity`;
   assert.equal(count, 0);
   await agent.get('/api/v1/auth/me').expect(401);
+});
+
+test('Google claims an unverified password account with the same email and locks out the old password', { skip }, async () => {
+  // Someone registers the address with a password and never verifies it (possibly not the address owner).
+  await post(request(app), '/api/v1/auth/register', { name: 'Squatter', email: 'alice@example.com', password: PASSWORD }).expect(202);
+  const [{ id }] = await owner.$queryRaw`SELECT id FROM app_user WHERE email = 'alice@example.com'`;
+
+  const agent = request.agent(app);
+  const flow = await googleStart(agent);
+  fg.state.next = () => fg.sign(fg.claims({ nonce: flow.nonce, email: 'alice@example.com', sub: 'g-alice' }));
+  const cb = await agent.get(`/api/v1/auth/google/callback?state=${flow.state}&code=abc`).expect(303);
+  assert.ok(!cb.headers.location.includes('error='), cb.headers.location);
+  const me = await agent.get('/api/v1/auth/me').expect(200);
+  assert.equal(me.body.data.user.id, id, 'same account, no duplicate');
+  assert.equal(me.body.data.user.emailVerified, true);
+  assert.deepEqual(me.body.data.user.google, { linked: true, email: 'alice@example.com' });
+
+  // The password set before the claim no longer opens the account.
+  const old = await post(request(app), '/api/v1/auth/login', { email: 'alice@example.com', password: PASSWORD }).expect(401);
+  assert.equal(old.body.error.code, 'INVALID_CREDENTIALS');
 });
 
 test('linking: explicit, CSRF-protected, bound to the session; one Google identity per account', { skip }, async () => {

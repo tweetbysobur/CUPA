@@ -7,6 +7,7 @@ import { GoogleButton, OrDivider } from "@/components/auth/google-button";
 import { Button } from "@/components/ui/button";
 import { Field, FormMessage } from "@/components/ui/field";
 import { apiRequest, errorMessage } from "@/lib/api";
+import { useAuthMethods } from "@/lib/auth-methods";
 
 const MIN = 12;
 
@@ -25,6 +26,8 @@ export function SignUpForm() {
   const [formError, setFormError] = useState(null);
   const [pending, setPending] = useState(false);
   const [done, setDone] = useState(null);
+  const methods = useAuthMethods();
+  const passwordOn = methods?.password === true;
 
   async function onSubmit(ev) {
     ev.preventDefault();
@@ -84,7 +87,13 @@ export function SignUpForm() {
       }
     >
       <GoogleButton>Sign up with Google</GoogleButton>
-      <OrDivider />
+      {methods && !passwordOn && (
+        <div className="pt-2">
+          <TermsLine />
+        </div>
+      )}
+      {passwordOn && <OrDivider />}
+      {passwordOn && (
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         <FormMessage>{formError}</FormMessage>
         <Field id="name" label="Name" autoComplete="name" maxLength={100} error={errors.name} />
@@ -94,18 +103,25 @@ export function SignUpForm() {
         <Button type="submit" variant="primary" disabled={pending} className="w-full justify-center">
           {pending ? "Creating account" : "Create account"}
         </Button>
-        <p className="text-center text-xs text-fg-3">
-          By creating an account you agree to the{" "}
-          <Link href="/terms" className={linkClass}>
-            Terms
-          </Link>{" "}
-          and the{" "}
-          <Link href="/privacy" className={linkClass}>
-            Privacy Policy
-          </Link>
-          .
-        </p>
+        <TermsLine />
       </form>
+      )}
     </AuthCard>
+  );
+}
+
+function TermsLine() {
+  return (
+    <p className="text-center text-xs text-fg-3">
+      By creating an account you agree to the{" "}
+      <Link href="/terms" className={linkClass}>
+        Terms
+      </Link>{" "}
+      and the{" "}
+      <Link href="/privacy" className={linkClass}>
+        Privacy Policy
+      </Link>
+      .
+    </p>
   );
 }

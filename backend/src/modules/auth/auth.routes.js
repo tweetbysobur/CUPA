@@ -42,6 +42,11 @@ export function createAuthRouter({ config, auth, sessions, google, limiter, logg
     res.status(204).end();
   });
 
+  // Which sign-in methods work right now. Public, no account data. Password needs email delivery for verification.
+  router.get('/methods', (req, res) => {
+    sendSuccess(res, { password: Boolean(auth.emailConfigured), google: Boolean(google?.configured) });
+  });
+
   router.get('/me', requireAuthenticatedUser(), async (req, res) => {
     res.set('Cache-Control', 'no-store');
     sendSuccess(res, { user: await auth.userDto(req.auth.userId), csrfToken: req.auth.csrfToken });

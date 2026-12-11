@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FormMessage } from "@/components/ui/field";
 import { apiRequest, errorMessage } from "@/lib/api";
 import { AUTH_ERRORS, safeNext } from "@/lib/auth-messages";
+import { useAuthMethods } from "@/lib/auth-methods";
 
 export function SignInForm() {
   const router = useRouter();
@@ -20,6 +21,8 @@ export function SignInForm() {
   const [unverifiedEmail, setUnverifiedEmail] = useState(null);
   const [notice, setNotice] = useState(params.get("reset") === "1" ? "Your password was reset. Sign in with the new password." : null);
   const [pending, setPending] = useState(false);
+  const methods = useAuthMethods();
+  const passwordOn = methods?.password === true;
 
   async function onSubmit(e) {
     e.preventDefault();
@@ -43,7 +46,7 @@ export function SignInForm() {
       router.replace(safeNext(params.get("next")));
       return;
     }
-    if (res.error?.code === "EMAIL_NOT_VERIFIED") setUnverifiedEmail(email);
+    if (res.error?.code === "EMAIL_NOT_VERIFIED" && passwordOn) setUnverifiedEmail(email);
     setFormError(errorMessage(res));
   }
 
@@ -69,7 +72,16 @@ export function SignInForm() {
       }
     >
       <GoogleButton />
-      <OrDivider />
+      {methods && !passwordOn && (
+        <div className="space-y-3 pt-2">
+          <FormMessage>{formError}</FormMessage>
+          <p className="text-center text-sm leading-6 text-fg-2">
+            Sign in with Google for now. Password sign-in returns when email verification is available. If you made an account with a password, continue with Google using the same email to open it.
+          </p>
+        </div>
+      )}
+      {passwordOn && <OrDivider />}
+      {passwordOn && (
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         <FormMessage>{formError}</FormMessage>
         <FormMessage tone="success">{notice}</FormMessage>
@@ -89,6 +101,7 @@ export function SignInForm() {
           {pending ? "Signing in" : "Sign in"}
         </Button>
       </form>
+      )}
     </AuthCard>
   );
 }

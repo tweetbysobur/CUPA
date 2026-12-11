@@ -2,7 +2,7 @@
 // handles identity. It never returns password hashes, token hashes or tokens
 // other than the ones it must hand to the browser (the session cookie value).
 import { noopAudit } from '../audit/audit.js';
-import { AuthenticationRequiredError, ConflictError, ForbiddenError, ValidationError } from '../../utils/errors.js';
+import { AuthenticationRequiredError, ConflictError, ForbiddenError, ServiceUnavailableError, ValidationError } from '../../utils/errors.js';
 import { randomToken, sha256Hex } from './crypto.js';
 import { EmailUnavailableError, templates } from './email.js';
 import { GoogleAuthError } from './google.js';
@@ -72,8 +72,16 @@ export function createAuthService({ prisma, config, sessions, email, google, log
 
   return {
     userDto,
+    emailConfigured: Boolean(email.configured),
 
     async register({ name, email: address, password }) {
+      // Without email delivery a password account could never be verified, so it could never sign in.
+      // Refuse before any lookup, so the answer is the same for every address.
+      if (!email.configured) {
+        const err = new ServiceUnavailableError('Password sign-up needs email verification, which is not available yet. Continue with Google instead.');
+        err.code = 'PASSWORD_SIGNUP_UNAVAILABLE';
+        throw err;
+      }
       const existing = await prisma.user.findUnique({ where: { email: address } });
       if (existing) {
         log({ event: 'register_existing_email' }, 'registration for an existing email');
@@ -110,7 +118,9 @@ export function createAuthService({ prisma, config, sessions, email, google, log
       }
       if (!user.emailVerifiedAt) {
         await audit.record({ action: 'auth.sign_in_failed', subjectUserId: user.id, outcome: 'refused', detail: { method: 'password', reason: 'email_not_verified' } });
-        const err = new ForbiddenError('Verify your email address before signing in.');
+        const err = new ForbiddenError(email.configured
+          ? 'Verify your email address before signing in.'
+          : 'This email is not verified, and email verification is not available yet. Continue with Google using the same email to open this account.');
         err.code = 'EMAIL_NOT_VERIFIED';
         throw err;
       }
@@ -175,7 +185,31 @@ export function createAuthService({ prisma, config, sessions, email, google, log
         await audit.record({ action: 'auth.sign_in', subjectUserId: linked.userId, detail: { method: 'google' } });
         return { session: await sessions.create(linked.userId, { replacing }), created: false };
       }
-      if (await prisma.user.findUnique({ where: { email: identity.email } })) throw new GoogleAuthError('account_exists');
+      const existing = await prisma.user.findUnique({ where: { email: identity.email }, include: { password: true } });
+      if (existing) {
+        // A verified or disabled account is never merged: its owner links Google from settings.
+        if (existing.emailVerifiedAt || existing.status !== 'active') throw new GoogleAuthError('account_exists');
+        // An unverified password account proved nothing about the address, and with email delivery off it can
+        // never be verified. Google has now proved the address, so its owner claims the account. The old password
+        // is replaced with a random one nobody knows and every session ends, so whoever registered the address
+        // first (possibly not its owner) keeps no way in.
+        const at = now();
+        try {
+          await prisma.$transaction(async (tx) => {
+            if (existing.password) await tx.userPassword.update({ where: { userId: existing.id }, data: { passwordHash: await hashPassword(randomToken()), updatedAt: at } });
+            await sessions.revokeAll(existing.id, tx);
+            const claimed = await tx.user.updateMany({ where: { id: existing.id, emailVerifiedAt: null }, data: { emailVerifiedAt: at, updatedAt: at } });
+            if (claimed.count !== 1) throw new GoogleAuthError('account_exists');
+            await tx.oAuthIdentity.create({ data: { userId: existing.id, provider: 'google', subject: identity.subject, email: identity.email } });
+          });
+        } catch (err) {
+          if (err?.code === 'P2002') throw new GoogleAuthError('account_exists');
+          throw err;
+        }
+        log({ event: 'user_claimed_google', userId: existing.id }, 'unverified account claimed with Google');
+        await audit.record({ action: 'auth.sign_in', subjectUserId: existing.id, detail: { method: 'google' } });
+        return { session: await sessions.create(existing.id, { replacing }), created: false };
+      }
       let userId;
       try {
         userId = await prisma.$transaction(async (tx) => {
