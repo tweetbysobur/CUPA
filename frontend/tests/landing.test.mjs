@@ -43,7 +43,7 @@ test("every feature card points at a built page of the app", () => {
 
 test("Docs is public and the old Features page sends visitors to Docs", () => {
   const proxy = read("src/proxy.js");
-  assert.ok(proxy.includes('"/docs"'), "/docs is public");
+  assert.ok(!proxy.includes("NextResponse.redirect"), "/docs and every other page open without a redirect");
   assert.ok(!proxy.includes('"/features"'), "no Features page left to serve");
   assert.match(read("next.config.mjs"), /source: "\/features", destination: "\/docs"/);
   const header = read("src/components/landing/site-header.js") + read("src/components/landing/header-nav.js");
