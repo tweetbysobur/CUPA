@@ -3,6 +3,7 @@
 import { AuthenticationRequiredError, NotFoundError, TooManyRequestsError, ValidationError } from '../../utils/errors.js';
 import { enqueueInvestigation } from './jobs.js';
 import { secretReason } from './safety.js';
+import { renderInvestigationPdf, reportFilename } from './report-pdf.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_ACTIVE = 3;
@@ -75,6 +76,31 @@ export function createInvestigatorService({ prisma, queue }) {
       if (!row) throw new NotFoundError('Investigation not found.');
       const calls = await prisma.investigationToolCall.findMany({ where: { investigationId: row.id }, orderBy: { seq: 'asc' } });
       return investigationDto(row, calls);
+    },
+
+    // The conversation up to and including this investigation, oldest first, as a PDF.
+    async reportPdf(auth, id, { now = new Date() } = {}) {
+      const userId = requireUser(auth);
+      if (!UUID_RE.test(id)) throw new NotFoundError('Investigation not found.');
+      const chain = [];
+      let next = id;
+      while (next && chain.length < 20) {
+        const row = await prisma.investigation.findFirst({ where: { id: next, userId } });
+        if (!row) break;
+        chain.unshift(row);
+        next = row.parentInvestigationId;
+      }
+      if (!chain.length) throw new NotFoundError('Investigation not found.');
+      const last = investigationDto(chain[chain.length - 1], null, now);
+      if (last.status === 'queued' || last.status === 'running') throw new ValidationError('The answer is still being written. Download the report when it finishes.', [{ field: 'id', code: 'NOT_FINISHED' }]);
+      const calls = await prisma.investigationToolCall.findMany({ where: { investigationId: { in: chain.map((c) => c.id) } }, orderBy: [{ investigationId: 'asc' }, { seq: 'asc' }] });
+      const turns = chain.map((r) => {
+        const d = investigationDto(r, calls.filter((c) => c.investigationId === r.id), now);
+        return { ...d, createdAt: r.createdAt };
+      });
+      const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, name: true } });
+      const buffer = await renderInvestigationPdf({ turns, user, generatedAt: now });
+      return { filename: reportFilename(chain[0], now), buffer };
     },
   };
 }

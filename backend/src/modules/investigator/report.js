@@ -16,7 +16,18 @@ export function buildReport({ entities, calls }) {
     }
     const r = c.result;
     const ref = `${c.tool}#${c.seq}`;
-    if (c.tool === 'wallet_security') {
+    if (c.tool === 'account_overview') {
+      for (const w of r?.wallets ?? []) {
+        for (const n of w.networks ?? []) {
+          if (n.assessment) scores.push({ source: ref, walletAddress: w.address, networkId: n.networkId, score: n.assessment.score, category: n.assessment.category, provisional: n.assessment.provisional, scoringVersion: n.assessment.scoringVersion, calculatedAt: n.assessment.calculatedAt ?? null, activeScoringVersion: n.assessment.activeScoringVersion ?? null, isCurrentVersion: n.assessment.isCurrentVersion ?? null, supersededByActiveVersion: n.assessment.supersededByActiveVersion ?? null, state: n.assessment.state ?? null, atLeast: n.assessment.atLeast ?? null });
+          else if (n.monitoring !== 'not_selected') unavailable.push({ source: ref, networkId: n.networkId, title: `No risk assessment yet for ${w.label ?? w.address} on ${n.name ?? n.networkId}.`, reason: 'no_completed_check' });
+        }
+      }
+      for (const f of r?.openFindings ?? []) {
+        const item = { source: ref, networkId: f.networkId, severity: f.severity, title: f.title, findingId: f.findingId, uncertaintyNote: f.uncertaintyNote ?? null };
+        (f.classification === 'confirmed_finding' ? confirmed : potential).push(item);
+      }
+    } else if (c.tool === 'wallet_security') {
       for (const n of r?.networks ?? []) {
         if (n.assessment) scores.push({ source: ref, networkId: n.networkId, score: n.assessment.score, category: n.assessment.category, provisional: n.assessment.provisional, scoringVersion: n.assessment.scoringVersion, calculatedAt: n.assessment.calculatedAt ?? null, activeScoringVersion: n.assessment.activeScoringVersion ?? null, isCurrentVersion: n.assessment.isCurrentVersion ?? null, supersededByActiveVersion: n.assessment.supersededByActiveVersion ?? null, state: n.assessment.state ?? null, atLeast: n.assessment.atLeast ?? null });
         for (const f of n.findings ?? []) {
@@ -45,9 +56,17 @@ export function buildReport({ entities, calls }) {
     }
   }
   const bySev = (a, b) => (SEV[a.severity] ?? 9) - (SEV[b.severity] ?? 9);
-  confirmed.sort(bySev);
-  potential.sort(bySev);
-  return { entities, steps, confirmed, potential, unavailable, scores };
+  // The account read and a wallet read can return the same stored finding or score. Show each once.
+  const once = (list, key) => { const seen = new Set(); return list.filter((x) => { const k = key(x); if (!k) return true; if (seen.has(k)) return false; seen.add(k); return true; }); };
+  const byFinding = (x) => x.findingId ?? null;
+  return {
+    entities,
+    steps,
+    confirmed: once(confirmed.sort(bySev), byFinding),
+    potential: once(potential.sort(bySev), byFinding),
+    unavailable,
+    scores: once(scores, (x) => `${x.networkId}|${x.score}|${x.calculatedAt}|${x.scoringVersion}`),
+  };
 }
 
 // A guard note for stored scores that an older scoring version produced. Null when every score is current or unknown.
