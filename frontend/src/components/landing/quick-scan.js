@@ -118,7 +118,8 @@ export function QuickScan() {
         const mins = Math.max(1, Math.ceil((body?.error?.details?.retryAfterSeconds ?? 600) / 60));
         return setState({ status: "error", message: `You have used the quick scans for now. Try again in ${mins} minutes, or create an account.` });
       }
-      setState({ status: "error", message: body?.error?.message ?? "The scan could not run just now. Try again in a minute." });
+      const own = res.status < 500 ? body?.error?.message : null;
+      setState({ status: "error", message: own ?? "The scan could not run just now. Try again in a minute." });
     } catch {
       setState({ status: "error", message: "The scan could not run just now. Check your connection and try again." });
     }
