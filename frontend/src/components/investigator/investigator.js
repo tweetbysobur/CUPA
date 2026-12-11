@@ -348,7 +348,7 @@ export function Investigator() {
   const chats = conversations(history);
 
   return (
-    <div className="relative flex h-[calc(100dvh-6.5rem)] min-h-[540px] flex-col overflow-hidden rounded-[20px] border border-border bg-surface md:h-[calc(100dvh-4rem)]" data-testid="inv-chat">
+    <div className="relative flex h-[calc(100dvh-6.5rem)] min-h-[540px] flex-col overflow-hidden rounded-[20px] border border-border bg-surface md:h-full" data-fill data-testid="inv-chat">
       {/* The periwinkle and sky blue blend behind the mark. Fainter once a chat has started. */}
       <div
         aria-hidden="true"
