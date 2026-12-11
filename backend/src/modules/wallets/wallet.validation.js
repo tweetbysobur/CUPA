@@ -186,3 +186,12 @@ export function scanAddressShape(value) {
   }
   return value;
 }
+
+// The quick scan takes an address (wallet, token or contract) or a transaction: an EVM hash
+// (0x and 64 hexadecimal characters) or a Solana signature (64 to 88 base58 characters).
+export function scanInputShape(value) {
+  if (typeof value !== 'string' || !/^(0x[0-9a-fA-F]{40}|0x[0-9a-fA-F]{64}|[1-9A-HJ-NP-Za-km-z]{32,44}|[1-9A-HJ-NP-Za-km-z]{64,88})$/.test(value)) {
+    throw new ValidationError('Enter a wallet, token or contract address, or a transaction hash, on Solana or an EVM network.', [{ field: 'address', code: 'INVALID_ADDRESS' }]);
+  }
+  return value;
+}

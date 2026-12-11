@@ -34,7 +34,7 @@ export const BOT_COMMANDS = [
   ['ask', 'Ask the AI Investigator about your wallets'],
   ['answer', 'Your latest Investigator answer'],
   ['report', 'Your latest Investigator answer as a PDF'],
-  ['scan', 'Quick scan of any Solana or EVM address'],
+  ['scan', 'Scan an address, token or transaction'],
   ['help', 'What this bot can do'],
 ];
 
@@ -100,7 +100,7 @@ function helpText(linked) {
     return [
       'This chat is not linked to a CUPA account.',
       '',
-      '/scan <address> [network] checks any Solana address for token delegates and risky tokens, or any EVM address for risky approvals and risk reports. Networks: solana, ethereum, base, arbitrum, bnb, polygon. A Solana address scans on Solana. A 0x address scans on Ethereum unless you name another network.',
+      '/scan <address or transaction> [network] tells you what you sent and checks it: a wallet for token delegates or risky approvals, a token or contract for risk flags such as a honeypot or freeze authority, a transaction for what it did and any approval it granted. Networks: solana, ethereum, base, arbitrum, bnb, polygon. Solana input scans on Solana. A 0x address or hash scans on Ethereum unless you name another network.',
       '',
       LINK_HOW,
     ].join('\n');
@@ -192,21 +192,73 @@ export function createTelegramBot({ prisma, limiter = null, services, log = null
       : 'Telegram alerts are off. CUPA will not send alerts to this chat. Send /alerts_on to turn them back on.';
   }
 
+  const why = (reason) => REASON[reason] ?? 'the data provider could not be reached';
+  const flagLine = (c) => `${SEVERITY_LABEL[c.severity] ?? ''}: ${c.title}`.trim();
+
+  function scanTransactionText(r) {
+    const lines = [`Transaction ${short(r.hash)} on ${r.network.name}`, ''];
+    if (r.lookup.status === 'unavailable') {
+      lines.push(`It could not be read, because ${why(r.lookup.reason)}. Try again in a moment.`);
+      return lines.join('\n');
+    }
+    if (r.lookup.status === 'not_found') {
+      lines.push(`${r.network.name} has no transaction with this ${r.ecosystem === 'solana' ? 'signature' : 'hash'}. It may be on another network: add one, for example /scan 0x… base.`);
+      return lines.join('\n');
+    }
+    lines.push(...r.facts.slice(0, 6));
+    if (r.ecosystem === 'evm') {
+      lines.push('', `From ${short(r.from)}${r.to ? ` to ${short(r.to)}` : ''}`);
+      if (r.decoded?.function?.name) lines.push(`Call: ${r.decoded.function.name}`);
+    } else {
+      lines.push('', `Signed by ${r.signers.map(short).join(', ') || 'no one listed'}`, `Programs: ${r.programs.map(short).join(', ') || 'none'}`);
+    }
+    if (r.findings.length) lines.push('', ...r.findings.map((f) => `${flagLine(f)}. ${f.note}`));
+    lines.push('', 'Read on-chain just now. Nothing is stored and no score is given.');
+    return lines.join('\n');
+  }
+
+  function scanTokenText(r) {
+    const name = r.report.symbol ? `${r.report.symbol} ` : '';
+    const lines = [`Quick scan of ${name}${short(r.address)} on ${r.network.name}`];
+    if (r.kind === 'token') {
+      lines.push('This is a token (Solana mint).', '');
+      if (r.authority.status === 'unavailable') lines.push(`Its authorities could not be read, because ${why(r.authority.unavailableReason)}.`);
+      else if (r.authority.outcome === 'confirmed_finding') lines.push(flagLine(r.authority));
+      else lines.push('No authority can freeze holders, move their balance or pause transfers.');
+      lines.push(`Mint authority: ${r.mint.mintAuthority ? short(r.mint.mintAuthority) : 'none, so supply is fixed'}`);
+    } else {
+      lines.push(r.contract.isToken ? 'This is a token contract.' : 'This is a contract.', '');
+      if (r.contract.proxy) lines.push('It is a proxy, so its owner can change the code behind it.');
+      const rep = r.reputation;
+      if (rep.status === 'unavailable') lines.push(`Address reputation could not be checked, because ${why(rep.unavailableReason)}.`);
+      else if (rep.outcome === 'potential_risk') lines.push(flagLine(rep));
+      else lines.push('GoPlus reports no risk flags for this address.');
+    }
+    const t = r.report;
+    if (t.status === 'unavailable') lines.push(`The token report could not be read, because ${why(t.unavailableReason)}. That is not a sign of safety.`);
+    else if (t.outcome === 'potential_risk') lines.push(flagLine(t));
+    else lines.push('GoPlus reports no token risk flags, such as a honeypot or hidden owner.');
+    lines.push('', 'Nothing is stored and no score is given.');
+    return lines.join('\n');
+  }
+
   async function scanText(chatId, args) {
     const [rawAddress, rawNetwork] = args.split(/\s+/).filter(Boolean);
-    if (!rawAddress) return 'Add an address after /scan, for example: /scan <Solana address>, or /scan 0x… base. Networks: solana, ethereum, base, arbitrum, bnb, polygon.';
-    const evmShape = /^0x[0-9a-fA-F]{40}$/.test(rawAddress);
-    const solShape = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(rawAddress);
-    if (!evmShape && !solShape) return 'Enter a Solana address, or an EVM address: 0x followed by 40 letters and numbers.';
+    if (!rawAddress) return 'Add an address or a transaction after /scan, for example: /scan <Solana address>, or /scan 0x… base. Networks: solana, ethereum, base, arbitrum, bnb, polygon.';
+    const evmShape = /^0x([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/.test(rawAddress);
+    const solShape = /^([1-9A-HJ-NP-Za-km-z]{32,44}|[1-9A-HJ-NP-Za-km-z]{64,88})$/.test(rawAddress);
+    if (!evmShape && !solShape) return 'Enter a wallet, token or contract address, or a transaction hash. Solana or EVM (0x…).';
     const networkId = rawNetwork ? NETWORK_ALIASES[rawNetwork.toLowerCase()] : evmShape ? 'ethereum' : 'solana-mainnet';
     if (!networkId || !SCAN_NETWORKS.includes(networkId)) return 'The quick scan covers solana, ethereum, base, arbitrum, bnb and polygon.';
-    if (networkId === 'solana-mainnet' && !solShape) return 'That is an EVM address. Name an EVM network, for example: /scan 0x… base.';
-    if (networkId !== 'solana-mainnet' && !evmShape) return 'That is a Solana address. Send it without a network, or add solana.';
+    if (networkId === 'solana-mainnet' && !solShape) return 'That is an EVM address or hash. Name an EVM network, for example: /scan 0x… base.';
+    if (networkId !== 'solana-mainnet' && !evmShape) return 'That is a Solana address or signature. Send it without a network, or add solana.';
     // Same limits as the landing page scan. The chat stands in for the visitor.
     await limiter?.hit('public_scan_ip', `telegram:${chatId}`);
     await limiter?.hit('public_scan_all', 'all');
     const r = await publicScan.scan(networkId, rawAddress);
-    const lines = [`Quick scan of ${short(r.address)} on ${r.network.name}`, ''];
+    if (r.kind === 'transaction') return scanTransactionText(r);
+    if (r.kind === 'token' || r.kind === 'contract') return scanTokenText(r);
+    const lines = [`Quick scan of ${short(r.address)} on ${r.network.name}`, r.kindChecked === false ? `Could not tell whether this is a wallet or a ${r.ecosystem === 'solana' ? 'token' : 'contract'}, so it was checked as a wallet.` : r.ecosystem === 'solana' ? 'This is not a token mint, so it was checked as a wallet.' : 'This is a wallet address, not a contract.', ''];
     if (r.ecosystem === 'solana') {
       if (r.accountList) {
         lines.push(`Token accounts could not be read, because ${REASON[r.accountList.unavailableReason] ?? 'the data provider could not be reached'}. That is not a sign of safety.`);

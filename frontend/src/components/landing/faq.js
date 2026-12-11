@@ -13,7 +13,7 @@ const QUESTIONS = [
   },
   {
     q: "Do I need an account?",
-    a: <p>Not to scan an address. The quick scan above checks one Solana or EVM address on one network and saves nothing. An account adds every network, the risk score, background alerts and the AI Investigator for the addresses you add.</p>,
+    a: <p>Not to scan an address. The quick scan above checks one wallet, token, contract or transaction on one network and saves nothing. An account adds every network, the risk score, background alerts and the AI Investigator for the addresses you add.</p>,
   },
   {
     q: "What is the difference between connecting and watching a wallet?",
