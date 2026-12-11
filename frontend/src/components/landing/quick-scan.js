@@ -72,13 +72,20 @@ function Reputation({ check }) {
   return <Line tone="bg-success" text="GoPlus reports no risk flags for this address." />;
 }
 
+// Addresses inside a sentence use the figures font, so Inter never draws 0x as a times sign.
+const ADDRESS = /(0x[0-9a-fA-F]{8,}|[1-9A-HJ-NP-Za-km-z]{32,44})/;
+function withAddresses(text) {
+  if (typeof text !== "string") return text;
+  return text.split(ADDRESS).map((part, i) => (i % 2 ? <span key={i} className="num break-all">{part}</span> : part));
+}
+
 function Line({ tone, text, note }) {
   return (
     <div className="flex gap-2.5">
       <Dot tone={tone} />
       <div className="min-w-0">
         <p className="text-[14px] text-[var(--landing-ink)]">{text}</p>
-        {note && <p className="mt-0.5 text-[13px] text-[var(--landing-slate)]">{note}</p>}
+        {note && <p className="mt-0.5 break-words text-[13px] text-[var(--landing-slate)]">{withAddresses(note)}</p>}
       </div>
     </div>
   );
