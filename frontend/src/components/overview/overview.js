@@ -42,6 +42,8 @@ const ORDER = ["portfolio", "attention", "threats", "wallets", "approvals", "inv
 
 const DOT = { danger: "bg-danger", warning: "bg-warning", info: "bg-info", success: "bg-success", unavailable: "bg-unavailable" };
 const bigFigure = "num text-[30px] font-semibold leading-none tracking-tight text-fg";
+// Short desktop rows leave room for one line; the unfolded card shows the rest.
+const cardNote = "mt-2.5 line-clamp-2 text-[13px] text-fg-2 lg:line-clamp-1 xl:line-clamp-2";
 
 function Muted({ children, role }) {
   return <p role={role} className="py-2 text-[13px] text-fg-3">{children}</p>;
@@ -506,7 +508,7 @@ export function Overview() {
               ) : attention.length === 0 ? (
                 partialRead ? "Some reads failed." : <Status tone="success">Nothing needs a look</Status>
               ) : (
-                <span className="line-clamp-2">{attention[0].text}</span>
+                <span className="line-clamp-2 lg:line-clamp-1 xl:line-clamp-2">{attention[0].text}</span>
               )}
             </div>
           </DeckCard>
@@ -520,7 +522,7 @@ export function Overview() {
 
           <DeckCard id="wallets" title="Wallet Intelligence" icon="wallet" href="/wallets" onUnfold={unfold} reading={reading.wallets}>
             <p className={bigFigure}><Figure value={walletList?.length} /> <Unit>wallet{walletList?.length === 1 ? "" : "s"}</Unit></p>
-            <p className="mt-2.5 text-[13px] text-fg-2">
+            <p className={cardNote}>
               {wallets.error ? (
                 <span className="text-danger">{wallets.error}</span>
               ) : mon ? (
@@ -533,14 +535,14 @@ export function Overview() {
 
           <DeckCard id="approvals" title="Approval Guardian" icon="approval" href="/guardian" onUnfold={unfold} reading={reading.threats}>
             <p className={bigFigure}><Figure value={threats.error ? null : threats.data ? approvals.length : null} /> <Unit>risky</Unit></p>
-            <p className="mt-2.5 text-[13px] text-fg-2">Token approvals that completed checks flagged.</p>
+            <p className={cardNote}>Flagged by completed approval checks.</p>
           </DeckCard>
 
           <DoorCard title="Wallet Guardian" icon="guardian" href="/actions">Protective actions you approved, and what CUPA verified on-chain afterwards.</DoorCard>
 
           <DeckCard id="investigations" title="AI Security Investigator" icon="investigator" href="/investigator" pageLabel="Investigator" onUnfold={unfold} reading={reading.investigations}>
             <p className={bigFigure}><Figure value={investigations.error ? null : invs?.length} /> <Unit>asked</Unit></p>
-            <p className="mt-2.5 line-clamp-2 text-[13px] text-fg-2">
+            <p className={cardNote}>
               {investigations.error ? <span className="text-danger">{investigations.error}</span> : invs?.length ? invs[0].question : invs ? "Ask a security question about a wallet, token or transaction." : <Reading>Reading investigations</Reading>}
             </p>
           </DeckCard>
@@ -551,14 +553,14 @@ export function Overview() {
 
           <DeckCard id="coverage" title="Network coverage" icon="network" onUnfold={unfold} reading={reading.portfolio}>
             <p className={bigFigure}>{p && coverage.length ? <><Figure value={fullRead} /> <Unit>of {coverage.length}</Unit></> : "-"}</p>
-            <p className="mt-2.5 text-[13px] text-fg-2">
+            <p className={cardNote}>
               {portfolio.error ? <span className="text-danger">{portfolio.error}</span> : p ? (coverage.length ? "Networks read in full for your wallets" : "Appears once a wallet is added") : <Reading>Reading networks</Reading>}
             </p>
           </DeckCard>
 
           <DeckCard id="health" title="System Health" icon="health" onUnfold={unfold} reading={!health}>
             <p className="text-lg font-semibold text-fg">{healthState ? <Status tone={healthState.tone}>{healthState.label}</Status> : "-"}</p>
-            <p className="mt-2.5 text-[13px] text-fg-2">
+            <p className={cardNote}>
               {health ? <>API and database, checked <time dateTime={health.checkedAt.toISOString()} className="num">{health.checkedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time></> : <Reading>Checking</Reading>}
             </p>
           </DeckCard>

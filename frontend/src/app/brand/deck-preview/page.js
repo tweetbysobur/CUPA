@@ -33,7 +33,7 @@ export default function DeckPreview() {
             </DeckCard>
             <DeckCard id="attention" title="Needs attention" icon="alert" onUnfold={unfold}>
               <p className={big}><Figure value={2} /></p>
-              <p className="mt-2.5 text-[13px] text-fg-2">2 critical or high findings open</p>
+              <p className="mt-2.5 line-clamp-2 text-[13px] text-fg-2 lg:line-clamp-1 xl:line-clamp-2">2 critical or high findings open</p>
             </DeckCard>
             <DeckCard id="threats" title="Threat Centre" icon="threat" href="/" onUnfold={unfold} reading>
               <p className={big}>-</p>
@@ -41,26 +41,26 @@ export default function DeckPreview() {
             </DeckCard>
             <DeckCard id="wallets" title="Wallet Intelligence" icon="wallet" href="/" onUnfold={unfold}>
               <p className={big}><Figure value={3} /> <span className="text-sm font-normal text-fg-3">wallets</span></p>
-              <p className="mt-2.5 text-[13px] text-fg-2">8 of 9 networks monitored</p>
+              <p className="mt-2.5 line-clamp-2 text-[13px] text-fg-2 lg:line-clamp-1 xl:line-clamp-2">8 of 9 networks monitored</p>
             </DeckCard>
             <DeckCard id="approvals" title="Approval Guardian" icon="approval" href="/" onUnfold={unfold}>
               <p className={big}><Figure value={1} /> <span className="text-sm font-normal text-fg-3">risky</span></p>
-              <p className="mt-2.5 text-[13px] text-fg-2">Token approvals that completed checks flagged.</p>
+              <p className="mt-2.5 line-clamp-2 text-[13px] text-fg-2 lg:line-clamp-1 xl:line-clamp-2">Flagged by completed approval checks.</p>
             </DeckCard>
             <DoorCard title="Wallet Guardian" icon="guardian" href="/">Protective actions you approved, and what CUPA verified on-chain afterwards.</DoorCard>
             <DeckCard id="investigations" title="AI Security Investigator" icon="investigator" href="/" onUnfold={unfold}>
               <p className={big}><Figure value={4} /> <span className="text-sm font-normal text-fg-3">asked</span></p>
-              <p className="mt-2.5 text-[13px] text-fg-2">Is this USDC approval safe to keep?</p>
+              <p className="mt-2.5 line-clamp-2 text-[13px] text-fg-2 lg:line-clamp-1 xl:line-clamp-2">Is this USDC approval safe to keep?</p>
             </DeckCard>
             <DoorCard title="Token and Contract Intelligence" icon="contract" href="/">Look up a token or contract before you interact with it.</DoorCard>
             <DoorCard title="Safe Trade Engine" icon="trade" href="/">Check a transaction before you sign it.</DoorCard>
             <DeckCard id="coverage" title="Network coverage" icon="network" onUnfold={unfold}>
               <p className={big}><Figure value={4} /> <span className="text-sm font-normal text-fg-3">of 4</span></p>
-              <p className="mt-2.5 text-[13px] text-fg-2">Networks read in full for your wallets</p>
+              <p className="mt-2.5 line-clamp-2 text-[13px] text-fg-2 lg:line-clamp-1 xl:line-clamp-2">Networks read in full for your wallets</p>
             </DeckCard>
             <DeckCard id="health" title="System Health" icon="health" onUnfold={unfold}>
               <p className="text-lg font-semibold text-fg"><Status tone="success">Operational</Status></p>
-              <p className="mt-2.5 text-[13px] text-fg-2">API and database, checked 09:40</p>
+              <p className="mt-2.5 line-clamp-2 text-[13px] text-fg-2 lg:line-clamp-1 xl:line-clamp-2">API and database, checked 09:40</p>
             </DeckCard>
           </div>
           <AnimatePresence>{open && <Unfolded key="u" origin={open.origin} current={open.current} dir={open.dir} order={ORDER} cards={cards} onSwitch={sw} onClose={fold} />}</AnimatePresence>
