@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { Icon } from "@/components/ui/icon";
+import { docHref } from "@/lib/docs";
 import { FEATURES } from "@/lib/features";
 
-// Every part of CUPA as a card. Each card opens its section on the Features page.
+// Every part of CUPA as a card. Each card opens that feature's page in Docs.
 export function FeaturesGrid() {
   return (
     <section id="features" aria-labelledby="features-title" className="landing-band scroll-mt-6 border-y border-[var(--landing-line)] px-4 py-20 sm:px-6 sm:py-28">
@@ -16,8 +17,8 @@ export function FeaturesGrid() {
               Each one shows what it checked, what it found and what it could not check.
             </p>
           </div>
-          <Link href="/features" className="inline-flex h-11 w-fit items-center gap-1.5 rounded-md border border-[var(--landing-line)] bg-surface px-5 text-[15px] font-medium text-brand-strong transition-colors hover:bg-brand-soft">
-            All features <Icon name="chevron" className="size-4" />
+          <Link href="/docs" className="inline-flex h-11 w-fit items-center gap-1.5 rounded-md border border-[var(--landing-line)] bg-surface px-5 text-[15px] font-medium text-brand-strong transition-colors hover:bg-brand-soft">
+            Read the docs <Icon name="chevron" className="size-4" />
           </Link>
         </div>
 
@@ -25,7 +26,7 @@ export function FeaturesGrid() {
           {FEATURES.map((f, i) => (
             <li key={f.slug} className="lp-reveal">
               <Link
-                href={`/features#${f.slug}`}
+                href={docHref(f.slug)}
                 className="group flex h-full flex-col rounded-2xl border border-[var(--landing-line)] bg-surface p-6 transition-colors hover:border-brand"
               >
                 <Icon name={f.icon} className="size-6 text-brand" />

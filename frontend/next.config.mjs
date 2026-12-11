@@ -28,6 +28,10 @@ const nextConfig = {
       },
     ];
   },
+  // The separate Features page was folded into Docs, where each feature has its own page.
+  async redirects() {
+    return [{ source: "/features", destination: "/docs", permanent: true }];
+  },
   // Local development only: forward /api to the Express server.
   // On Vercel, vercel.json routes /api to the api service before Next.js sees it.
   async rewrites() {

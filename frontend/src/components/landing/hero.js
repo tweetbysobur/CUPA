@@ -26,10 +26,10 @@ export function Hero() {
               Get started
             </Link>
             <a
-              href="#networks"
+              href="#scan"
               className="inline-flex h-11 items-center justify-center rounded-md border border-[var(--landing-line)] bg-surface px-5 text-[15px] font-medium text-brand-strong transition-colors hover:bg-brand-soft"
             >
-              See networks
+              Scan an address
             </a>
           </div>
         </div>

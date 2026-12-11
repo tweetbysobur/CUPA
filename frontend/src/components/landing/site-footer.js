@@ -4,17 +4,18 @@ const COLUMNS = [
   {
     title: "Product",
     links: [
+      { label: "Scan an address", href: "/#scan" },
       { label: "How it works", href: "/#how-it-works" },
-      { label: "Features", href: "/features" },
       { label: "Networks", href: "/#networks" },
+      { label: "FAQ", href: "/#faq" },
     ],
   },
   {
     title: "Docs",
     links: [
-      { label: "Getting started", href: "/docs#getting-started" },
-      { label: "Risk score", href: "/docs#risk-score" },
-      { label: "Your keys and data", href: "/docs#keys-and-data" },
+      { label: "Getting started", href: "/docs/getting-started" },
+      { label: "Risk score", href: "/docs/risk-score" },
+      { label: "Your keys and data", href: "/docs/keys-and-data" },
     ],
   },
   {

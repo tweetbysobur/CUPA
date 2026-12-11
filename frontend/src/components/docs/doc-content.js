@@ -1,0 +1,212 @@
+import Link from "next/link";
+import { SUPPORTED_NETWORKS } from "@/lib/networks";
+
+// The body of each Docs page that is not a feature page. Feature pages are built from FEATURES, plus the
+// extra detail in FEATURE_DETAILS below. Every line describes the app as it is today.
+
+export const linkClass = "font-medium text-brand-strong underline decoration-[var(--landing-line)] underline-offset-4 transition-colors hover:decoration-brand";
+
+export function H2({ children }) {
+  return <h2 className="pt-4 text-[20px] font-semibold tracking-tight text-[var(--landing-ink)]">{children}</h2>;
+}
+
+// PRD section 8.1. The ranges are provisional until calibrated.
+const BANDS = [
+  { name: "Critical", range: "80 to 100", meaning: "Severe indicators that need attention now", tone: "bg-danger" },
+  { name: "High", range: "60 to 79", meaning: "Significant risk indicators", tone: "bg-danger" },
+  { name: "Medium", range: "35 to 59", meaning: "Concerns to review", tone: "bg-warning" },
+  { name: "Low", range: "1 to 34", meaning: "Limited risk indicators", tone: "bg-info" },
+  { name: "Informational", range: "0", meaning: "Completed checks found no risk indicators", tone: "bg-unavailable" },
+];
+
+// PRD section 8.3. Every item shown belongs to exactly one class.
+const CLASSES = [
+  { name: "Confirmed finding", shows: "The evidence, severity, confidence, source and time it was found." },
+  { name: "Potential risk", shows: "The indirect evidence, why it is not confirmed, the source and the time." },
+  { name: "Unavailable check", shows: "Which check could not run, why, and what that means for the result. It never counts as safe." },
+];
+
+function GettingStarted() {
+  return (
+    <>
+      <ol className="list-decimal space-y-2 pl-5 marker:text-brand">
+        <li>
+          <Link href="/sign-up" className={linkClass}>
+            Create an account
+          </Link>{" "}
+          with your email, or continue with Google.
+        </li>
+        <li>If you signed up with email, open the link CUPA sends you to verify it.</li>
+        <li>Open Wallet Intelligence and add your first wallet.</li>
+        <li>Read its risk score and findings, then review its approvals in Approval Guardian.</li>
+      </ol>
+      <p>
+        Next, read{" "}
+        <Link href="/docs/adding-wallets" className={linkClass}>
+          Adding wallets
+        </Link>{" "}
+        to choose between connecting and watching.
+      </p>
+    </>
+  );
+}
+
+function AddingWallets() {
+  return (
+    <>
+      <H2>Connect a wallet you control</H2>
+      <p>Use your browser wallet or WalletConnect. You sign a short message to prove the address is yours. It is not a transaction and moves nothing.</p>
+      <H2>Watch a public address</H2>
+      <p>Paste any public address. CUPA can read and monitor a watched address, but revoking an approval needs a wallet you connect and control.</p>
+      <H2>Change or remove a wallet</H2>
+      <p>You can rename or remove a wallet from its page at any time.</p>
+    </>
+  );
+}
+
+function Networks() {
+  return (
+    <>
+      <p>You can add wallets on these networks:</p>
+      <ul className="grid gap-2 sm:grid-cols-2">
+        {SUPPORTED_NETWORKS.map((n) => (
+          <li key={n.id} className="rounded-xl border border-[var(--landing-line)] bg-surface px-4 py-3 text-[var(--landing-ink)]">
+            {n.name} <span className="text-[13px] text-[var(--landing-slate)]">· {n.ecosystem === "evm" ? "EVM" : "Solana"}</span>
+          </li>
+        ))}
+      </ul>
+      <p>Each wallet is scored on each network it is added on. Some checks, such as token delegates and mint authorities, only apply on Solana.</p>
+    </>
+  );
+}
+
+function RiskScore() {
+  return (
+    <>
+      <p>Each wallet gets a score from 0 to 100 on each network. A higher score means more assessed risk. The score comes from CUPA&apos;s deterministic checks, never from the AI.</p>
+      <div className="overflow-hidden rounded-xl border border-[var(--landing-line)] bg-surface">
+        <table className="w-full text-left text-[14px]">
+          <thead className="bg-[#f6f7ff] text-[13px] text-[var(--landing-ink)]">
+            <tr>
+              <th scope="col" className="px-4 py-2.5 font-medium">Band</th>
+              <th scope="col" className="px-4 py-2.5 font-medium">Score</th>
+              <th scope="col" className="hidden px-4 py-2.5 font-medium sm:table-cell">Meaning</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[var(--landing-line)]">
+            {BANDS.map((b) => (
+              <tr key={b.name}>
+                <td className="px-4 py-2.5 text-[var(--landing-ink)]">
+                  <span className="flex items-center gap-2">
+                    <span className={`size-2 rounded-full ${b.tone}`} />
+                    {b.name}
+                  </span>
+                </td>
+                <td className="num px-4 py-2.5">{b.range}</td>
+                <td className="hidden px-4 py-2.5 sm:table-cell">{b.meaning}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p>Every score shows its scoring version and when it was assessed. The ranges are provisional and may change once they are calibrated.</p>
+      <H2>A score of 0</H2>
+      <p>A score of 0 means the checks that completed found nothing. It is not a promise of safety, so the checks that could not run are shown beside it.</p>
+    </>
+  );
+}
+
+function FindingsAndChecks() {
+  return (
+    <>
+      <p>Everything CUPA shows you is one of three kinds:</p>
+      <dl className="space-y-3">
+        {CLASSES.map((c) => (
+          <div key={c.name} className="rounded-xl border border-[var(--landing-line)] bg-surface p-4">
+            <dt className="font-medium text-[var(--landing-ink)]">{c.name}</dt>
+            <dd className="mt-1 text-[14px]">{c.shows}</dd>
+          </div>
+        ))}
+      </dl>
+      <H2>What a wallet&apos;s checks cover</H2>
+      <p>Address reputation, token approvals and the tokens it holds, plus token delegates and mint authorities on Solana.</p>
+      <H2>When only some checks run</H2>
+      <p>The wallet shows as partly checked. If a wallet holds many tokens, some may wait for a later run, and CUPA says how many.</p>
+    </>
+  );
+}
+
+function AccountAndSignIn() {
+  return (
+    <>
+      <H2>Signing up</H2>
+      <p>Sign up with your email and a password, or continue with Google. With Google, CUPA receives your Google account identifier, email address and name. It gets no access to your Gmail, Drive or contacts.</p>
+      <H2>Email links</H2>
+      <p>A verification link expires after 24 hours. A password reset link expires after 30 minutes. Each works once.</p>
+      <H2>Sessions</H2>
+      <p>A session lasts up to 7 days. It ends when you sign out or reset your password. You can link or unlink Google in Settings.</p>
+    </>
+  );
+}
+
+function KeysAndData() {
+  return (
+    <>
+      <H2>Your keys</H2>
+      <p>CUPA never asks for, receives or stores your seed phrase, recovery phrase or private keys. If anyone asks for them in CUPA&apos;s name, do not share them.</p>
+      <H2>Transactions</H2>
+      <p>CUPA does not sign, submit or execute transactions. Every transaction is approved and signed in your own wallet.</p>
+      <H2>Your data</H2>
+      <p>CUPA does not sell your information and uses no advertising or analytics cookies. To show wallet information, it sends public wallet addresses and network names to blockchain data providers.</p>
+      <p>
+        Read the{" "}
+        <Link href="/privacy" className={linkClass}>
+          Privacy policy
+        </Link>{" "}
+        for everything CUPA collects, who handles it and your choices.
+      </p>
+    </>
+  );
+}
+
+export const DOC_CONTENT = {
+  "getting-started": GettingStarted,
+  "adding-wallets": AddingWallets,
+  networks: Networks,
+  "risk-score": RiskScore,
+  "findings-and-checks": FindingsAndChecks,
+  "account-and-sign-in": AccountAndSignIn,
+  "keys-and-data": KeysAndData,
+};
+
+// Extra detail for some feature pages, after the steps.
+export const FEATURE_DETAILS = {
+  "approval-guardian": (
+    <>
+      <H2>Revoking an approval</H2>
+      <p>CUPA prepares the transaction and shows what it will do. You approve and sign it in your own wallet. Afterwards CUPA reads the chain to check the result and records it in Wallet Guardian.</p>
+    </>
+  ),
+  "safe-trade-engine": (
+    <>
+      <H2>What to paste</H2>
+      <p>For an EVM network, paste the contract, data and value of the call. For Solana, paste the transaction as the site passes it to your wallet.</p>
+      <p>When a simulation cannot run, CUPA says why.</p>
+    </>
+  ),
+  "ai-security-investigator": (
+    <>
+      <H2>Good questions to ask</H2>
+      <ul className="list-disc space-y-2 pl-5 marker:text-brand">
+        <li>Why is this wallet&apos;s score High?</li>
+        <li>Which approvals should I review first?</li>
+      </ul>
+    </>
+  ),
+  notifications: (
+    <>
+      <H2>Choosing what reaches you</H2>
+      <p>In Notifications, turn on email and set the lowest severity it should send. Telegram alerts are coming soon, through a CUPA bot you link to your account.</p>
+    </>
+  ),
+};
