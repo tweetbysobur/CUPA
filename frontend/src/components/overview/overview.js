@@ -553,14 +553,14 @@ export function Overview() {
 
           <DeckCard id="coverage" title="Network coverage" icon="network" onUnfold={unfold} reading={reading.portfolio}>
             <p className={bigFigure}>{p && coverage.length ? <><Figure value={fullRead} /> <Unit>of {coverage.length}</Unit></> : "-"}</p>
-            <p className={cardNote}>
+            <p className="mt-2.5 line-clamp-2 text-[13px] text-fg-2">
               {portfolio.error ? <span className="text-danger">{portfolio.error}</span> : p ? (coverage.length ? "Networks read in full for your wallets" : "Appears once a wallet is added") : <Reading>Reading networks</Reading>}
             </p>
           </DeckCard>
 
           <DeckCard id="health" title="System Health" icon="health" onUnfold={unfold} reading={!health}>
             <p className="text-lg font-semibold text-fg">{healthState ? <Status tone={healthState.tone}>{healthState.label}</Status> : "-"}</p>
-            <p className={cardNote}>
+            <p className="mt-2.5 line-clamp-2 text-[13px] text-fg-2">
               {health ? <>API and database, checked <time dateTime={health.checkedAt.toISOString()} className="num">{health.checkedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time></> : <Reading>Checking</Reading>}
             </p>
           </DeckCard>
