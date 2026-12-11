@@ -57,7 +57,7 @@ async function newVersion(tx, id, params = PARAMS) {
 test('v1 stays the active version and v2-provisional is valid but not active', { skip }, async () => {
   assert.equal(await currentVersion(owner), 'v1-provisional');
   assert.deepEqual(await validateVersion(owner, 'v2-provisional'), { ok: true, engine: 'v2' });
-  assert.deepEqual(await validateVersion(owner, 'v1-provisional'), { ok: true, engine: 'v1' });
+  assert.deepEqual(await validateVersion(owner, 'v1-provisional'), { ok: true, engine: 'v2' }, 'v1 runs the grouped engine with its parameters in code');
   assert.equal((await validateVersion(owner, 'nope')).ok, false);
   const list = await listActivations(owner);
   assert.equal(list[0].kind, 'initial');

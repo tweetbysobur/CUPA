@@ -11,7 +11,7 @@ export async function currentVersion(db) {
 export async function validateVersion(db, versionId) {
   const v = await db.scoringVersion.findUnique({ where: { id: versionId } });
   if (!v) return { ok: false, error: `version ${versionId} does not exist` };
-  if (versionId === 'v1-provisional') return { ok: true, engine: 'v1' };
+  if (versionId === 'v1-provisional') return { ok: true, engine: 'v2' }; // parameters in code (scoring.js)
   const rows = await db.scoringCategoryRange.findMany({ where: { scoringVersionId: versionId } });
   const err = parametersError(v.parameters, rows.map((r) => ({ category: r.category, min: r.minScore, max: r.maxScore })));
   return err ? { ok: false, error: err } : { ok: true, engine: 'v2' };

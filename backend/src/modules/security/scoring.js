@@ -1,22 +1,24 @@
-// Deterministic risk scoring, version v1-provisional (Phase 6, PRD 8.1 and 8.2).
+// Risk scoring, version v1-provisional (Phase 6, PRD 8.1 and 8.2).
 //
-// The ranges are provisional until D-19 (calibration) is resolved. A change to
-// any number here is a new scoring version, never an edit of this one.
+// 11 December 2026, owner decision (GENTLE): v1-provisional runs the grouped engine in scoring-v2.js, with the
+// weights and ranges below. No separate v2 version is used for now. This was changed in place because production
+// held no assessment yet (0 rows in risk_assessment), so no stored v1 score means something different.
+// From now on, a change to any number here is a new scoring version, never an edit of this one.
 //
-// Rules:
-//   1. Only completed checks with a finding outcome contribute.
-//   2. Correlated checks count once: findings are grouped (one group per
-//      approval spender, per token, and one for the wallet address), and a
-//      group contributes its worst finding only.
-//   3. The score starts at the base points of the worst group's severity.
-//   4. Each further group adds EXTRA_PER_GROUP, up to EXTRA_MAX, but never
-//      lifts the score out of the worst severity's category.
-//   5. A low-confidence potential risk counts LOW_CONFIDENCE_PENALTY less.
-//   6. No contributing check gives 0 (informational). That means only that
-//      completed checks found no risk indicators: the unavailable checks are
-//      reported beside it, and an assessment is not made at all when no
-//      check completed.
+// What v1-provisional does now (scoring-v2.js has the detail):
+//   1. Findings are grouped by underlying issue (spender, delegate, token, token account, wallet). Each group
+//      counts once, with its worst finding.
+//   2. One severity per fact, whatever source reported it.
+//   3. Open findings not re-checked in a run are carried forward until resolved, or until CARRY_FORWARD days
+//      after they were last seen.
+//   4. The score starts at the worst group's base points. Each further group adds extraPerGroup, up to extraMax,
+//      never past the worst severity's range. A low-confidence potential risk counts lowConfidencePenalty less.
+//   5. Without a confirmed finding the score stops at the top of High.
+//   6. A zero score is shown with its coverage, never as plain "no risk". No completed check gives no assessment.
 //   7. A model never sets or changes a score.
+//
+// scoreChecks below is the original v1 rule set (one group per check target, no carry-forward, no cap). No engine
+// uses it. It stays for the D-23 audit comparison (scripts/d23-audit-scenarios.js) and its tests.
 
 export const SCORING_V1 = {
   id: 'v1-provisional',
@@ -31,6 +33,18 @@ export const SCORING_V1 = {
     { category: 'high', min: 60, max: 79 },
     { category: 'critical', min: 80, max: 100 },
   ],
+};
+
+// The parameters the grouped engine runs v1-provisional with. Same weights and ranges as above.
+export const SCORING_V1_PARAMETERS = {
+  engine: 'v2',
+  basePoints: SCORING_V1.basePoints,
+  extraPerGroup: SCORING_V1.extraPerGroup,
+  extraMax: SCORING_V1.extraMax,
+  lowConfidencePenalty: SCORING_V1.lowConfidencePenalty,
+  potentialOnlyCap: 'high',
+  criticalRequires: 'any_confirmed',
+  carryForwardMaxAgeDays: 30,
 };
 
 const ORDER = ['informational', 'low', 'medium', 'high', 'critical'];
