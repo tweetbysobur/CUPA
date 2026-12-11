@@ -454,3 +454,96 @@ test('T17: a carried finding resolved by a completed clean check leaves the scor
   assert.equal(a.explanation.coverage.level, 'full');
   assert.equal((await owner.securityFinding.count({ where: { walletNetworkId: wn.id, status: 'resolved' } })), 1);
 });
+
+// Shadow scoring: while v1 is active, v2 scores the same checks and is stored hidden beside the v1 result.
+const shadowAssessor = (script, options = {}, shadowEngineFor) =>
+  createAssessor({
+    prisma: wk, retrieval: createWalletDataRetrieval({ registry: createProviderRegistry([adapter(script)]), timeoutMs: 2000 }),
+    notify: notifyFindingChanges, engineFor: async () => v1Engine(), options, ...(shadowEngineFor ? { shadowEngineFor } : {}),
+  });
+
+test('shadow: v1 stays the stored score and v2 is kept hidden beside it', { skip }, async () => {
+  const { w, wn } = await setup();
+  const r = await shadowAssessor(healthy()).assess({ walletNetworkId: wn.id, force: true });
+  assert.equal(r.assessed, true);
+  const a = await owner.riskAssessment.findFirst({ where: { walletNetworkId: wn.id } });
+  assert.equal(a.scoringVersionId, 'v1-provisional');
+  assert.equal(a.explanation.engine, undefined, 'the stored score is v1');
+  const s = a.explanation.shadow;
+  assert.equal(s.scoringVersion, 'v2-provisional');
+  assert.equal(typeof s.score, 'number');
+  assert.equal(s.explanation.engine, 'v2');
+  assert.equal(s.explanation.coverage.level, 'full');
+  assert.equal(s.tokenOrder, 'v1');
+  assert.ok(['findings', 'no_indicators_full', 'no_indicators_partial'].includes(s.state));
+  // The API and the investigator read the v1 score only.
+  const view = await security.walletSecurity(alice, w.id);
+  const shown = view.networks[0].assessment;
+  assert.equal(shown.score, a.score);
+  assert.equal(shown.scoringVersion, 'v1-provisional');
+  assert.equal(JSON.stringify(view).includes('v2-provisional'), false);
+});
+
+test('shadow: the v1 score, findings, links and notifications are the same with the shadow on or off', { skip }, async () => {
+  // Two users with the same wallet run the same checks, one with the shadow on and one with it off.
+  const run = async (who, options) => {
+    const w = await wallets.registerWatchOnly(who, { address: EVM, networks: ['ethereum'] });
+    const wn = await owner.walletNetwork.findFirst({ where: { walletId: w.id } });
+    await shadowAssessor(healthy(), options).assess({ walletNetworkId: wn.id, force: true });
+    const a = await owner.riskAssessment.findFirst({ where: { walletNetworkId: wn.id } });
+    const { shadow, startedAt, ...explanation } = a.explanation;
+    return {
+      shadow,
+      score: a.score,
+      category: a.category,
+      contributions: explanation.contributions?.length ?? null,
+      findings: (await owner.securityFinding.findMany({ where: { walletNetworkId: wn.id }, select: { findingKey: true, severity: true, status: true } })).map((f) => `${f.findingKey.split(':')[0]}|${f.severity}|${f.status}`).sort(),
+      links: (await owner.riskAssessmentCheck.findMany({ where: { riskAssessmentId: a.id }, select: { role: true } })).map((l) => l.role).sort(),
+      notifications: await owner.notification.count({ where: { userId: who.userId } }),
+    };
+  };
+  const on = await run(alice, {});
+  const off = await run(bob, { shadowVersionId: null });
+  assert.ok(on.shadow);
+  assert.equal(off.shadow, undefined);
+  assert.equal(on.score, off.score);
+  assert.equal(on.category, off.category);
+  assert.equal(on.contributions, off.contributions);
+  assert.deepEqual(on.findings, off.findings);
+  assert.deepEqual(on.links, off.links);
+  assert.equal(on.notifications, off.notifications);
+});
+
+test('shadow: a failing shadow version leaves the v1 run stored and records why', { skip }, async () => {
+  const { wn } = await setup();
+  const broken = async () => { throw new Error('boom'); };
+  const r = await shadowAssessor(healthy(), {}, broken).assess({ walletNetworkId: wn.id, force: true });
+  assert.equal(r.assessed, true);
+  const a = await owner.riskAssessment.findFirst({ where: { walletNetworkId: wn.id } });
+  assert.equal(a.scoringVersionId, 'v1-provisional');
+  assert.deepEqual(a.explanation.shadow, { scoringVersion: 'v2-provisional', score: null, category: null, state: 'shadow_failed', error: 'shadow_failed' });
+  // An unknown shadow version is a configuration problem, recorded the same way.
+  const r2 = await shadowAssessor(healthy(), { shadowVersionId: 'v9-missing' }).assess({ walletNetworkId: wn.id, force: true });
+  assert.equal(r2.assessed, true);
+  const b = await owner.riskAssessment.findFirst({ where: { walletNetworkId: wn.id }, orderBy: { calculatedAt: 'desc' } });
+  assert.equal(b.explanation.shadow.error, 'version_not_runnable');
+});
+
+test('shadow: no shadow is stored when v2 itself is the active version', { skip }, async () => {
+  const { wn } = await setup();
+  await assessorWith(healthy(), v2).assess({ walletNetworkId: wn.id, force: true });
+  const a = await owner.riskAssessment.findFirst({ where: { walletNetworkId: wn.id } });
+  assert.equal(a.scoringVersionId, 'v2-provisional');
+  assert.equal(a.explanation.shadow, undefined);
+});
+
+test('shadow: v2 carries an open finding forward in the shadow while v1 leaves it out', { skip }, async () => {
+  const { wn } = await setup();
+  await shadowAssessor(healthy()).assess({ walletNetworkId: wn.id, force: true });
+  const down = healthy({ token_balances: () => { throw new ProviderError('provider_error', 'down'); } });
+  await shadowAssessor(down).assess({ walletNetworkId: wn.id, force: true });
+  const a = await owner.riskAssessment.findFirst({ where: { walletNetworkId: wn.id }, orderBy: { calculatedAt: 'desc' } });
+  assert.equal(a.scoringVersionId, 'v1-provisional');
+  assert.ok(a.explanation.shadow.explanation.carriedForwardCount >= 1, 'v2 carries the open token finding');
+  assert.ok(a.explanation.shadow.score > a.score, 'v1 omits the finding that was not re-checked');
+});

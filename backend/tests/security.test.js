@@ -182,3 +182,14 @@ test('finding DTO carries the target type from the finding key, for Threat Centr
   assert.equal(d.targetRef, 'J4j6EyR4huKcWoVisjMn5zQh57p1DaLQ6XwyvWdSRLw4');
   assert.equal(d.checkId, 'solana_token_delegate');
 });
+
+test('assessment DTO never exposes the shadow score', async () => {
+  const { assessmentDto } = await import('../src/modules/security/security.service.js');
+  const stored = { id: 'a', score: 20, category: 'low', scoringVersionId: 'v1-provisional', calculatedAt: new Date('2026-12-11T00:00:00Z'), explanation: { contributions: [], shadow: { scoringVersion: 'v2-provisional', score: 45, category: 'medium' } } };
+  const d = assessmentDto(stored, 'v1-provisional');
+  assert.equal(d.score, 20);
+  assert.equal(d.scoringVersion, 'v1-provisional');
+  assert.equal(d.explanation.shadow, undefined);
+  assert.equal(JSON.stringify(d).includes('v2-provisional'), false);
+  assert.ok(stored.explanation.shadow, 'the stored record is not changed');
+});

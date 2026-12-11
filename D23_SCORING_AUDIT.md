@@ -400,6 +400,21 @@ Implementation status (updated as work passes tests):
 | Labelled scenario set (T27) | Engineering part done: 30 scenarios (L01 to L30) with engineering category labels, measured agreement recorded. Calibration-owner labels not provided. Product and security approval of expected outcomes pending. T27 is NOT closed. |
 | Local quality gaps (notification tests, cross-network, expiry, T01 to T27 review) | Done, see section L. |
 | Production activation | Not started and not in scope. Separate approval. |
+| Shadow scoring while v1 is active | Done on branch `scoring-v2-shadow`. Every v1 assessment also scores the same checks with `v2-provisional` and stores the result in `explanation.shadow` (version, score, category, state, v2 explanation with coverage). The API, the interface, the investigator and notifications never see it. Tokens keep the v1 order. A shadow failure is recorded as `shadow_failed` or `version_not_runnable` and never stops the v1 run. Off with the assessor option `shadowVersionId: null`. Unit and DB tests pass. |
+
+### K.1 Comparing v1 and the shadow v2 (read only)
+
+Run as the owner role on the production branch. It lists the latest assessment per wallet network with both scores:
+
+```sql
+SELECT DISTINCT ON (wallet_network_id) wallet_network_id, network_id, calculated_at,
+       score AS v1_score, category AS v1_category,
+       (explanation->'shadow'->>'score')::int AS v2_score, explanation->'shadow'->>'category' AS v2_category,
+       explanation->'shadow'->>'state' AS v2_state, explanation->'shadow'->'explanation'->'coverage'->>'level' AS coverage
+FROM risk_assessment
+WHERE scoring_version_id = 'v1-provisional' AND explanation ? 'shadow'
+ORDER BY wallet_network_id, calculated_at DESC;
+```
 
 ## L. Quality-gap review (local, 9 December 2026)
 

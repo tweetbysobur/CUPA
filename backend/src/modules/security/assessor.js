@@ -3,7 +3,8 @@
 // 1. Retrieve provider data: address reputation, approvals, held tokens and
 //    their contract flags, and on-chain allowances where Alchemy is configured.
 // 2. Run the deterministic rules (rules.js). Every rule gives exactly one check.
-// 3. Score the completed checks (scoring.js).
+// 3. Score the completed checks with the active scoring version. While v1 is
+//    active, also score them with v2 as a hidden shadow for comparison (D-19).
 // 4. Store evidence, checks, findings and the assessment in one transaction.
 //
 // Findings follow DATABASE_SCHEMA.md 9.2: one open finding per issue per
@@ -13,7 +14,8 @@
 import { randomUUID } from 'node:crypto';
 import { approvalRef, approvalSpenderRisk, CHECKS, findingKey, heldTokenSecurity, solanaDelegateScan, solanaMintAuthority, solanaTokenDelegate, unavailableListCheck, walletAddressReputation } from './rules.js';
 import { coverageOf } from './coverage.js';
-import { activeEngine } from './scoring-registry.js';
+import { activeEngine, loadVersion } from './scoring-registry.js';
+import { stateFor } from './scoring-v2.js';
 
 const SEVERITY_RANK = { informational: 0, low: 1, medium: 2, high: 3, critical: 4 };
 
@@ -22,6 +24,9 @@ export const ASSESSMENT_DEFAULTS = {
   tokenConcurrency: 3,
   // Monitoring asks for an assessment after each check; this keeps provider use bounded.
   minIntervalMs: 60 * 60 * 1000,
+  // While v1 is active, the same checks are also scored with this version and stored hidden beside the v1 result.
+  // null turns the shadow off.
+  shadowVersionId: 'v2-provisional',
 };
 
 async function mapLimit(items, limit, fn) {
@@ -43,7 +48,8 @@ const first = (r) => r.networks[0];
 // notify: optional (tx, { userId, walletNetwork, opened, escalated, resolved }) run inside the
 // assessment transaction, so a stored change and its notification commit together.
 // engineFor: resolves the scoring engine for a run. Production uses the active version. Tests may inject one.
-export function createAssessor({ prisma, retrieval, options = {}, now = () => new Date(), log = null, notify = null, engineFor = activeEngine }) {
+// shadowEngineFor: resolves the shadow engine by version id. Tests may inject one.
+export function createAssessor({ prisma, retrieval, options = {}, now = () => new Date(), log = null, notify = null, engineFor = activeEngine, shadowEngineFor = loadVersion }) {
   const o = { ...ASSESSMENT_DEFAULTS, ...options };
 
   // Provider data for one wallet network. Every failure stays an unavailable result.
@@ -195,7 +201,33 @@ export function createAssessor({ prisma, retrieval, options = {}, now = () => ne
     });
   }
 
-  async function store(wn, target, g, checks, scored, startedAt, engine, carried, coverage) {
+  // Shadow scoring (D-19 comparison). While v1 is active, the same checks are also scored with the shadow version.
+  // The result is stored in the v1 assessment's explanation under `shadow`. It is never shown, never notifies, never
+  // links checks and never changes the v1 score. Tokens keep the v1 order (v2 would put priced tokens first), so both
+  // scores rest on exactly the same checks. A shadow failure leaves the v1 run as it is and records why it is missing.
+  async function shadowScore(engine, wn, checks, { tokensSkipped, coverage, asOf }) {
+    const versionId = o.shadowVersionId;
+    if (!versionId || engine.engine !== 'v1' || engine.id === versionId) return null;
+    try {
+      const shadowEngine = await shadowEngineFor(prisma, versionId);
+      const carried = shadowEngine.engine === 'v2' ? await carriedFindings(wn, checks) : [];
+      const s = shadowEngine.score(checks, { tokensSkipped, carried, asOf });
+      if (!s) return { scoringVersion: shadowEngine.id, score: null, category: null, state: 'not_assessed', tokenOrder: 'v1' };
+      return {
+        scoringVersion: shadowEngine.id,
+        score: s.score,
+        category: s.category,
+        state: stateFor(s.score, coverage).state,
+        tokenOrder: 'v1',
+        explanation: { ...s.explanation, coverage },
+      };
+    } catch (err) {
+      log?.warn?.({ walletNetworkId: wn.id, shadowVersion: versionId, errorName: err?.name ?? 'Error' }, 'shadow scoring skipped');
+      return { scoringVersion: versionId, score: null, category: null, state: 'shadow_failed', error: err?.name === 'ScoringConfigurationError' ? 'version_not_runnable' : 'shadow_failed' };
+    }
+  }
+
+  async function store(wn, target, g, checks, scored, startedAt, engine, carried, coverage, shadow = null) {
     const runId = randomUUID();
     const at = now();
     const evidence = evidenceFor(wn.networkId, target, g);
@@ -256,7 +288,7 @@ export function createAssessor({ prisma, retrieval, options = {}, now = () => ne
         const assessment = await tx.riskAssessment.create({
           data: {
             targetType: 'wallet', targetRef: target.address, networkId: wn.networkId, walletNetworkId: wn.id, score: scored.score, category: scored.category,
-            scoringVersionId: engine.id, explanation: { ...scored.explanation, ...(engine.engine === 'v2' ? { coverage } : {}), startedAt: startedAt.toISOString() }, calculatedAt: at,
+            scoringVersionId: engine.id, explanation: { ...scored.explanation, ...(engine.engine === 'v2' ? { coverage } : {}), ...(shadow ? { shadow } : {}), startedAt: startedAt.toISOString() }, calculatedAt: at,
           },
         });
         const role = (c) => (c.status === 'unavailable' ? 'unavailable' : c.outcome === 'no_issue_detected' ? 'completed_no_issue' : 'contributing');
@@ -290,7 +322,8 @@ export function createAssessor({ prisma, retrieval, options = {}, now = () => ne
       const carried = engine.engine === 'v2' ? await carriedFindings(wn, checks) : [];
       const coverage = coverageOf(checks, { tokensHeld: g.held.length, tokensChecked: g.tokens.length, tokenLimit: o.maxTokensPerRun, pricedFirst: g.pricedFirst });
       const scored = engine.score(checks, { tokensSkipped, carried, asOf: startedAt });
-      const result = await store(wn, target, g, checks, scored, startedAt, engine, carried, coverage);
+      const shadow = scored ? await shadowScore(engine, wn, checks, { tokensSkipped, coverage, asOf: startedAt }) : null;
+      const result = await store(wn, target, g, checks, scored, startedAt, engine, carried, coverage, shadow);
       log?.info?.({ walletNetworkId, checks: result.checks, opened: result.opened.length, assessed: result.assessed }, 'security assessment stored');
       return { ...result, walletNetworkId, userId: wn.wallet.userId, networkId: wn.networkId };
     },

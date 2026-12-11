@@ -69,7 +69,10 @@ export function versionCurrency(assessmentVersion, activeVersion) {
 }
 
 export function assessmentDto(a, activeVersion) {
-  const e = a.explanation ?? {};
+  // The shadow score (a second scoring version run for comparison, D-19) is internal. It never reaches the API,
+  // the interface or the investigator.
+  const e = { ...(a.explanation ?? {}) };
+  delete e.shadow;
   const engine = e.engine ?? 'v1';
   const coverage = e.coverage ?? null;
   const st = coverage ? stateFor(a.score, coverage) : { state: a.score > 0 ? 'findings' : 'no_indicators_unknown_coverage', atLeast: null };
