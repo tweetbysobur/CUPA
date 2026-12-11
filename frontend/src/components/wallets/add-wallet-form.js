@@ -31,7 +31,7 @@ export function AddWalletForm({ networks, onAdded }) {
     setMessage(null);
     setAddressError(null);
     if (!ecosystem) {
-      setAddressError("Enter a public EVM (0x…) or Solana address.");
+      setAddressError("Enter a public Solana or EVM (0x…) address.");
       return;
     }
     if (chosen.length === 0) {
@@ -64,7 +64,7 @@ export function AddWalletForm({ networks, onAdded }) {
         onChange={(e) => setAddress(e.target.value)}
         autoComplete="off"
         spellCheck={false}
-        placeholder="0x… or Solana address"
+        placeholder="Solana or 0x… address"
         className="[&_input]:font-mono"
         hint="Watch-only. CUPA reads public data and never asks for a seed phrase or private key."
         error={addressError}

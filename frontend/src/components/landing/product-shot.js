@@ -8,14 +8,14 @@ import { NetworkMark } from "@/components/landing/network-mark";
 // result, the ring fills to the score and the findings follow. Classes live in landing.css; with reduced
 // motion every element simply shows its final state.
 const COVERAGE = [
-  { label: "Address reputation", state: "Checked", tone: "bg-success", at: 850 },
-  { label: "Token approvals", state: "Checked", tone: "bg-success", at: 1050 },
-  { label: "Held token contracts", state: "Partly checked", tone: "bg-unavailable", at: 1250 },
+  { label: "Token account delegates", state: "Checked", tone: "bg-success", at: 850 },
+  { label: "Mint authorities", state: "Checked", tone: "bg-success", at: 1050 },
+  { label: "Held token risk reports", state: "Partly checked", tone: "bg-unavailable", at: 1250 },
 ];
 
 const FINDINGS = [
-  { title: "Unlimited USDC approval", meta: "High · Confirmed finding", note: "The spender was flagged by the approval check. Revoke it in your wallet.", tone: "bg-danger", at: 1500 },
-  { title: "Token with a sell tax", meta: "Medium · Potential risk", note: "A held token's contract can take a share of each sale.", tone: "bg-warning", at: 1620 },
+  { title: "Token with a permanent delegate", meta: "High · Confirmed finding", note: "Another address can move any holder's balance of this token, yours included.", tone: "bg-danger", at: 1500 },
+  { title: "Delegate on your USDC account", meta: "Medium · Potential risk", note: "Another address can transfer your whole USDC balance. Revoke it in your wallet.", tone: "bg-warning", at: 1620 },
   { title: "One held token not checked", meta: "Unavailable check", note: "Not part of this score. Risks in it may exist.", tone: "bg-unavailable", at: 1740 },
 ];
 
@@ -41,7 +41,7 @@ function SecurityView() {
         <div>
           <p className="font-display text-[17px] font-semibold tracking-tight">Example wallet</p>
           <p className="mt-0.5 flex items-center gap-1.5 text-[12px] text-fg-3">
-            <NetworkMark id="ethereum" className="size-3.5 text-fg-2" /> Ethereum · Watch-only
+            <NetworkMark id="solana-mainnet" className="size-3.5 text-fg-2" /> Solana · Watch-only
           </p>
         </div>
         <p className="text-[12px] text-fg-3">Scoring v1-provisional</p>
@@ -112,11 +112,11 @@ function InvestigatorView() {
 
       <div className="mt-5 flex-1 space-y-4">
         <p className="lp-rise ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-brand px-3.5 py-2 text-[13px] text-on-brand" style={{ "--lp-rise": "6px", animationDelay: "1900ms" }}>
-          Why is my Ethereum score High?
+          Why is my Solana score High?
         </p>
         <div className="lp-rise rounded-2xl rounded-bl-md border border-border-soft bg-surface p-3.5 text-[13px] leading-relaxed text-fg" style={{ "--lp-rise": "6px", animationDelay: "2250ms" }}>
-          <p>Most of the score comes from one confirmed finding: an unlimited USDC approval to a spender the approval check flagged.</p>
-          <p className="mt-2">Revoking it in your wallet removes that part. One held token could not be checked, so the score does not include it.</p>
+          <p>Most of the score comes from one confirmed finding: a token you hold has a permanent delegate, so another address can move your balance of it.</p>
+          <p className="mt-2">Moving out of that token removes that part. One held token could not be checked, so the score does not include it.</p>
         </div>
       </div>
 

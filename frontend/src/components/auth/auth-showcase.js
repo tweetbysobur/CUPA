@@ -4,7 +4,7 @@ import { TokenLogo } from "@/components/ui/token-logo";
 // "Example" on the card itself, because nothing on this page belongs to a real account. The figures add up:
 // the three holdings sum to the total, and the ring shares match the holdings.
 const HOLDINGS = [
-  { symbol: "ETH", name: "Ethereum", amount: "4.20 ETH", usd: "$13,140.12", share: 0.53, color: "#5158DC", logo: "https://coin-images.coingecko.com/coins/images/279/large/ethereum.png" },
+  { symbol: "SOL", name: "Solana", amount: "62.40 SOL", usd: "$13,140.12", share: 0.53, color: "#5158DC", logo: "https://coin-images.coingecko.com/coins/images/4128/large/solana.png" },
   { symbol: "USDC", name: "USD Coin", amount: "6,250.00 USDC", usd: "$6,250.00", share: 0.25, color: "#0284C7", logo: "https://coin-images.coingecko.com/coins/images/6319/large/usdc.png" },
   { symbol: "WBTC", name: "Wrapped Bitcoin", amount: "0.08 WBTC", usd: "$5,426.28", share: 0.22, color: "#8B91EE", logo: "https://coin-images.coingecko.com/coins/images/7598/large/wrapped_bitcoin_wbtc.png" },
 ];

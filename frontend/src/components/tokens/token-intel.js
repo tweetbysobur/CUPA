@@ -98,7 +98,7 @@ export function TokenIntel() {
   const params = useSearchParams();
   const verified = session.user?.emailVerified === true;
   const [networks, setNetworks] = useState([]);
-  const [networkId, setNetworkId] = useState(params.get("network") ?? "ethereum");
+  const [networkId, setNetworkId] = useState(params.get("network") ?? "solana-mainnet");
   const [address, setAddress] = useState(params.get("address") ?? "");
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState(null);
@@ -171,7 +171,7 @@ export function TokenIntel() {
               ))}
             </select>
           </div>
-          <Field id="tk-address" label="Token or contract address" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="0x… or a Solana mint" autoComplete="off" spellCheck={false} />
+          <Field id="tk-address" label="Token or contract address" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Solana mint or 0x…" autoComplete="off" spellCheck={false} />
           <Button type="submit" variant="primary" disabled={pending}>
             {pending ? "Looking up" : "Look up"}
           </Button>
