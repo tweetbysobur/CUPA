@@ -52,7 +52,7 @@ const QUESTIONS = [
   },
   {
     q: "How do alerts reach me?",
-    a: <p>In the app, whenever a finding opens, gets worse or is resolved on an address you added. Email alerts stay off until you turn them on. Telegram alerts are coming soon.</p>,
+    a: <p>In the app, whenever a finding opens, gets worse or is resolved on an address you added. Email and Telegram alerts stay off until you turn them on in Notifications.</p>,
   },
   {
     q: "What if my wallet holds a lot of tokens?",

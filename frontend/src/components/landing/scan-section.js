@@ -2,12 +2,11 @@ import Link from "next/link";
 import { Icon } from "@/components/ui/icon";
 import { QuickScan } from "@/components/landing/quick-scan";
 
-// What an account adds on top of the quick scan. Each line is a part of the app that works today,
-// except Telegram, which is marked as coming.
+// What an account adds on top of the quick scan. Each line is a part of the app that works today.
 const ACCOUNT = [
   { icon: "network", text: "All six networks, Solana included" },
   { icon: "threat", text: "A risk score with every check and finding behind it" },
-  { icon: "bell", text: "Background checks, with an alert when something critical changes. Telegram alerts coming soon." },
+  { icon: "bell", text: "Background checks, with an alert in the app or on Telegram when something critical changes" },
   { icon: "investigator", text: "Ask the AI Investigator about your own addresses and download its report" },
   { icon: "approval", text: "Revoke a risky approval by signing in your own wallet" },
 ];
