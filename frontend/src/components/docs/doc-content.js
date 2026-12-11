@@ -34,9 +34,8 @@ function GettingStarted() {
           <Link href="/sign-up" className={linkClass}>
             Create an account
           </Link>{" "}
-          with your email, or continue with Google.
+          with Google.
         </li>
-        <li>If you signed up with email, open the link CUPA sends you to verify it.</li>
         <li>Open Wallet Intelligence and add your first wallet.</li>
         <li>Read its risk score and findings, then review its approvals in Approval Guardian.</li>
       </ol>
@@ -140,11 +139,10 @@ function AccountAndSignIn() {
   return (
     <>
       <H2>Signing up</H2>
-      <p>Sign up with your email and a password, or continue with Google. With Google, CUPA receives your Google account identifier, email address and name. It gets no access to your Gmail, Drive or contacts.</p>
-      <H2>Email links</H2>
-      <p>A verification link expires after 24 hours. A password reset link expires after 30 minutes. Each works once.</p>
+      <p>Sign up and sign in with Google. CUPA receives your Google account identifier, email address and name. It gets no access to your Gmail, Drive or contacts.</p>
+      <p>Email and password sign-in is off for now. If you made an account with a password, continue with Google using the same email to open it.</p>
       <H2>Sessions</H2>
-      <p>A session lasts up to 7 days. It ends when you sign out or reset your password. You can link or unlink Google in Settings.</p>
+      <p>A session lasts up to 7 days. It ends when you sign out.</p>
     </>
   );
 }

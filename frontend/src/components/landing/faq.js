@@ -60,7 +60,7 @@ const QUESTIONS = [
   },
   {
     q: "How do I sign up?",
-    a: <p>With your email and a password, or with Google. If you use email, CUPA sends a link to verify it, which works once within 24 hours.</p>,
+    a: <p>With Google. Email and password sign-up is off for now. If you made an account with a password, continue with Google using the same email to open it.</p>,
   },
   {
     q: "Can I remove a wallet or my data?",
