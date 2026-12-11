@@ -14,6 +14,11 @@ const PATHS = {
   menu: "M4 7h16M4 12h16M4 17h16",
   close: "M6 6l12 12M18 6L6 18",
   refresh: "M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4",
+  send: "M12 19V5M6 11l6-6 6 6",
+  plus: "M12 5v14M5 12h14",
+  history: "M12 7v5l3 2M3.5 12a8.5 8.5 0 1 0 2.5-6M3 4v4h4",
+  download: "M12 4v11M7 10l5 5 5-5M5 20h14",
+  chevron: "M9 6l6 6-6 6",
 };
 
 export function Icon({ name, className = "size-4" }) {

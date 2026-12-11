@@ -96,7 +96,7 @@ test('scripted run: tool call recorded, unavailable stays unavailable, explanati
   await orch(model).run(inv.id);
   const got = await service.get(alice, inv.id);
   assert.equal(got.status, 'completed');
-  assert.deepEqual(got.toolCalls.map((c) => [c.seq, c.tool, c.status]), [[1, 'token_lookup', 'completed'], [2, 'wallet_security', 'completed'], [3, 'insert_finding', 'rejected']]);
+  assert.deepEqual(got.toolCalls.map((c) => [c.seq, c.tool, c.status]), [[1, 'account_overview', 'completed'], [2, 'token_lookup', 'completed'], [3, 'wallet_security', 'completed'], [4, 'insert_finding', 'rejected']]);
   assert.ok(got.report.unavailable.length > 0, 'unavailable checks are reported');
   assert.equal(got.report.confirmed.length, 0);
   assert.ok(!got.explanation.includes('looks safe') && !got.explanation.includes('score is 7'));
@@ -114,8 +114,10 @@ test('ownership: a model asking for another user\'s wallet gets a rejection and 
   const inv = await service.create(bob, { question: 'Check this wallet please' });
   await orch(scripted([{ type: 'calls', calls: [{ id: 'a', name: 'wallet_security', input: { walletId: w.id } }] }, { type: 'final', text: 'Nothing found.' }])).run(inv.id);
   const got = await service.get(bob, inv.id);
-  assert.equal(got.toolCalls[0].status, 'rejected');
-  assert.equal(got.toolCalls[0].result, null);
+  assert.equal(got.toolCalls[0].tool, 'account_overview');
+  assert.deepEqual(got.toolCalls[0].result.wallets, [], 'bob\'s own record holds none of alice\'s wallets');
+  assert.equal(got.toolCalls[1].status, 'rejected');
+  assert.equal(got.toolCalls[1].result, null);
   assert.ok(!JSON.stringify(got).includes(EVM));
 });
 
@@ -128,7 +130,7 @@ test('no model: deterministic checks run for the entities found, with a clear no
   assert.equal(got.explanation, null);
   assert.equal(got.modelProvider, null);
   const tools = got.toolCalls.map((c) => c.tool).sort();
-  assert.deepEqual(tools, ['token_lookup', 'wallet_security']);
+  assert.deepEqual(tools, ['account_overview', 'token_lookup', 'wallet_security']);
   assert.ok(got.toolCalls.find((c) => c.tool === 'wallet_security').input.walletId === w.id);
   const codes = got.guardNotes.map((n) => n.code);
   assert.ok(codes.includes('model_not_configured') && codes.includes('network_needed'));
@@ -140,12 +142,13 @@ test('model failure: before any tool the investigation fails honestly, after a t
   const ga = await service.get(alice, a.id);
   assert.equal(ga.status, 'failed');
   assert.ok(!ga.failureReason.includes('exploded'));
+  assert.equal(ga.explanation, null);
   const b = await service.create(alice, { question: `Look at ${SOL}` });
   await orch(scripted([{ type: 'calls', calls: [{ id: 'a', name: 'token_lookup', input: { networkId: 'solana-mainnet', address: SOL } }] }, new Error('boom')])).run(b.id);
   const gb = await service.get(alice, b.id);
   assert.equal(gb.status, 'completed');
   assert.equal(gb.explanation, null);
-  assert.equal(gb.toolCalls.length, 1);
+  assert.equal(gb.toolCalls.length, 2);
   assert.ok(gb.guardNotes.some((n) => n.code === 'model_error'));
 });
 
@@ -188,4 +191,69 @@ test('a run that never finished shows as failed after 15 minutes and stops block
   const got = await service.get(alice, list.items[0].id);
   assert.match(got.failureReason, /did not finish/);
   await service.create(alice, { question: 'A new question works again' });
+});
+
+test('account overview: the first step reads the user\'s own record and the model gets it up front', { skip }, async () => {
+  const w = await wallets.registerWatchOnly(alice, { address: EVM, networks: ['ethereum'], label: 'Main' });
+  await wallets.registerWatchOnly(bob, { address: '0xdAC17F958D2ee523a2206206994597C13D831ec7', networks: ['ethereum'], label: 'Bob' });
+  const wn = await owner.walletNetwork.findFirst({ where: { walletId: w.id } });
+  await owner.balanceSnapshot.create({ data: { walletNetworkId: wn.id, snapshotDate: new Date('2026-12-10'), assetCount: 2, pricedCount: 1, valueUsd: '125.5', holdingsDiscovered: 2, holdingsCaptured: 2,
+    items: { create: [{ assetKey: 'native', symbol: 'ETH', rawAmount: '1', priceUsd: '125.5', valueUsd: '125.5' }, { assetKey: 'x', symbol: 'XYZ', rawAmount: '5', valueUsd: null }] } } });
+  await owner.notification.create({ data: { userId: alice.userId, kind: 'finding_opened', title: 'A finding opened', body: 'b', dedupKey: 'k1' } });
+  await owner.notification.create({ data: { userId: bob.userId, kind: 'finding_opened', title: 'Bob only', body: 'b', dedupKey: 'k2' } });
+  const inv = await service.create(alice, { question: 'What do my wallets look like?' });
+  const seen = [];
+  await orch(scripted([{ type: 'final', text: `You watch one wallet, ${EVM}, on Ethereum.\nIt has no risk assessment yet.` }], seen)).run(inv.id);
+  const got = await service.get(alice, inv.id);
+  assert.equal(got.status, 'completed');
+  assert.deepEqual(got.toolCalls.map((c) => c.tool), ['account_overview']);
+  const o = got.toolCalls[0].result;
+  assert.equal(o.summary.wallets, 1);
+  assert.equal(o.wallets[0].walletId, w.id);
+  assert.equal(o.wallets[0].access, 'watch_only');
+  const bal = o.wallets[0].networks[0].latestBalance;
+  assert.equal(bal.snapshotDate, '2026-12-10');
+  assert.deepEqual(bal.topHoldings.map((h) => h.symbol), ['ETH', 'XYZ'], 'priced holdings first, unpriced last');
+  assert.deepEqual(o.alerts.map((a) => a.title), ['A finding opened']);
+  assert.ok(!JSON.stringify(o).includes('0xdAC17F958D2ee523a2206206994597C13D831ec7'), 'another user\'s wallet never appears');
+  assert.ok(seen[0][0].content.includes('Account data read by CUPA just now'));
+  assert.ok(seen[0][0].content.toLowerCase().includes(EVM.toLowerCase()));
+  assert.equal(got.explanation, `You watch one wallet, ${EVM}, on Ethereum.\nIt has no risk assessment yet.`, 'line breaks survive the guard');
+  assert.ok(got.report.unavailable.some((u) => u.reason === 'no_completed_check'));
+});
+
+test('streaming: a draft is written while the answer streams, and a follow-up sees the earlier answer', { skip }, async () => {
+  const first = await service.create(alice, { question: 'Summarise my account.' });
+  const drafts = [];
+  const streaming = { async complete({ onText }) {
+    for (const part of ['You have no wallets yet. ', 'Add one under Wallets ', 'to start.']) {
+      onText(part);
+      await new Promise((r) => setTimeout(r, 300));
+      drafts.push((await owner.investigation.findUnique({ where: { id: first.id } })).explanation);
+    }
+    return { type: 'final', text: 'You have no wallets yet. Add one under Wallets to start.' };
+  } };
+  await orch(streaming).run(first.id);
+  assert.ok(drafts.some((d) => d === 'You have no wallets yet.'), `a finished sentence shows before the end: ${JSON.stringify(drafts)}`);
+  assert.ok(!drafts.some((d) => d && d.includes('Add one under Wallets') && !d.includes('to start')), 'a half sentence never shows');
+  const done = await service.get(alice, first.id);
+  assert.equal(done.explanation, 'You have no wallets yet. Add one under Wallets to start.');
+  const follow = await service.create(alice, { question: 'Why does that matter?', parentInvestigationId: first.id });
+  const seen = [];
+  await orch(scripted([{ type: 'final', text: 'Without a wallet CUPA has nothing to check.' }], seen)).run(follow.id);
+  assert.ok(seen[0][0].content.includes('Earlier in this conversation'));
+  assert.ok(seen[0][0].content.includes('You have no wallets yet.'));
+});
+
+test('report PDF: owner gets the whole conversation, others get not found, a running answer is refused', { skip }, async () => {
+  const first = await service.create(alice, { question: `Look at ${SOL}` });
+  await orch(scripted([{ type: 'final', text: 'First answer.' }])).run(first.id);
+  const second = await service.create(alice, { question: 'And then?', parentInvestigationId: first.id });
+  await assert.rejects(service.reportPdf(alice, second.id), (e) => e.details?.[0]?.code === 'NOT_FINISHED');
+  await orch(scripted([{ type: 'final', text: 'Second answer.' }])).run(second.id);
+  const { filename, buffer } = await service.reportPdf(alice, second.id);
+  assert.match(filename, /^cupa-investigation-\d{4}-\d{2}-\d{2}\.pdf$/);
+  assert.equal(buffer.subarray(0, 5).toString(), '%PDF-');
+  await assert.rejects(service.reportPdf(bob, second.id), /not found/i);
+  await assert.rejects(service.reportPdf(alice, 'not-a-uuid'), /not found/i);
 });

@@ -39,3 +39,33 @@ test("simulation text states what moves and never calls a failure fine", () => {
   assert.match(simulationUnavailableText({ reason: "missing_data" }, false), /Enter your wallet address/);
   assert.match(simulationUnavailableText({ reason: "unsupported_network" }, false), /^Not run\./);
 });
+
+import { answerBlocks, conversations, progressText, TOOL_LABEL } from "../src/lib/investigator.js";
+
+test("an answer keeps its paragraphs, lists and bold runs", () => {
+  const b = answerBlocks("One open finding on **Main**.\nIt is high.\n\n- Revoke the approval.\n- Check again.\n\n1. First\n2. Second");
+  assert.deepEqual(b.map((x) => x.type), ["p", "ul", "ol"]);
+  assert.equal(b[0].lines.length, 2);
+  assert.deepEqual(b[0].lines[0][1], { bold: true, text: "Main" });
+  assert.equal(b[1].items.length, 2);
+  assert.deepEqual(answerBlocks(null), []);
+});
+
+test("past chats group follow-ups under the first question", () => {
+  const rows = [
+    { id: "b", question: "And approvals?", parentInvestigationId: "a", status: "running", createdAt: "2026-12-11T08:01:00Z" },
+    { id: "a", question: "Is my wallet safe?", parentInvestigationId: null, status: "completed", createdAt: "2026-12-11T08:00:00Z" },
+    { id: "c", question: "Check this token", parentInvestigationId: null, status: "failed", createdAt: "2026-12-11T07:00:00Z" },
+  ];
+  assert.deepEqual(conversations(rows), [
+    { id: "b", title: "Is my wallet safe?", count: 2, status: "running", at: "2026-12-11T08:01:00Z" },
+    { id: "c", title: "Check this token", count: 1, status: "failed", at: "2026-12-11T07:00:00Z" },
+  ]);
+});
+
+test("progress names the step and every tool has a label", () => {
+  assert.equal(progressText({ status: "queued" }), "Starting");
+  assert.equal(progressText({ status: "running", toolCalls: [{ tool: "account_overview" }] }), "Writing the answer");
+  assert.equal(progressText({ status: "running", toolCalls: [{ tool: "account_overview" }, { tool: "wallet_approvals" }] }), "Reading token approvals");
+  for (const t of ["account_overview", "wallet_approvals", "lookup_transaction"]) assert.ok(TOOL_LABEL[t]);
+});

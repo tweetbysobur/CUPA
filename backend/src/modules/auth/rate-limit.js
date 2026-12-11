@@ -22,6 +22,7 @@ export const LIMITS = {
   contract_analysis_user: { limit: 10, windowSec: 3600 },
   telegram_link_user: { limit: 10, windowSec: 3600 },
   investigation_user: { limit: 20, windowSec: 3600 },
+  investigation_pdf_user: { limit: 30, windowSec: 3600 },
   ownership_challenge_user: { limit: 20, windowSec: 3600 },
 };
 
