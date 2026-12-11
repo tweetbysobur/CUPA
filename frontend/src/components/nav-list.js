@@ -102,8 +102,8 @@ function TreeRow({ item, pathname, onNavigate, first, last }) {
   const active = item.available && isActive(item.href, pathname);
   const elbow = (
     <>
-      <span aria-hidden="true" className={`pointer-events-none absolute -left-[13px] w-[11px] rounded-bl-[7px] border-b border-l ${first ? "-top-2.5 h-7" : "top-0 h-[18px]"} ${active ? "border-brand/50" : "border-border"}`} />
-      {!last && <span aria-hidden="true" className={`pointer-events-none absolute -bottom-0.5 -left-[13px] border-l border-border ${first ? "-top-2.5" : "top-0"}`} />}
+      <span aria-hidden="true" className={`pointer-events-none absolute -left-[13px] w-[11px] rounded-bl-[7px] border-b border-l ${first ? "-top-2.5 h-7" : "top-0 h-[18px]"} ${active ? "border-brand/50" : "border-fg-3/30"}`} />
+      {!last && <span aria-hidden="true" className={`pointer-events-none absolute -bottom-0.5 -left-[13px] border-l border-fg-3/30 ${first ? "-top-2.5" : "top-0"}`} />}
     </>
   );
   if (!item.available) {
