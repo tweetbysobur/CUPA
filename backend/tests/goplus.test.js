@@ -135,6 +135,16 @@ test('unsupported chain, unsupported capability and envelope errors', async () =
   await rejectsWith(adapterWith(mockFetch(() => ({ status: 200, ok: true, headers: new Headers(), json: async () => { throw new Error('bad'); } }))).tokenSecurity({ network: NET.ethereum, address: USDT }), 'invalid_response');
 });
 
+test('a GoPlus system error (code 5000) is retried once, then reported as an outage', async () => {
+  const always = mockFetch(() => json(200, { code: 5000, message: 'system error', result: null }));
+  await rejectsWith(adapterWith(always).approvals({ network: NET.ethereum, address: WALLET }), 'outage');
+  assert.equal(always.calls.length, 2);
+  const recover = mockFetch((u, i, n) => (n === 1 ? json(200, { code: 5000, message: 'system error', result: null }) : ok([])));
+  const r = await adapterWith(recover).approvals({ network: NET.ethereum, address: WALLET });
+  assert.equal(recover.calls.length, 2);
+  assert.ok(r);
+});
+
 test('rate limits: HTTP 429 and code 4029 start a cooldown with no further calls', async () => {
   let t = 0;
   const f = mockFetch(() => json(429, {}, { 'retry-after': '30' }));
