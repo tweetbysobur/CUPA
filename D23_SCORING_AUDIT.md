@@ -400,6 +400,7 @@ Implementation status (updated as work passes tests):
 | Labelled scenario set (T27) | Engineering part done: 30 scenarios (L01 to L30) with engineering category labels, measured agreement recorded. Calibration-owner labels not provided. Product and security approval of expected outcomes pending. T27 is NOT closed. |
 | Local quality gaps (notification tests, cross-network, expiry, T01 to T27 review) | Done, see section L. |
 | Production activation | Not started and not in scope. Separate approval. |
+| v2 behaviour inside v1 (11 December 2026) | Owner decision: v1-provisional runs the grouped engine (`scoring-v2.js`) with its parameters in code (`SCORING_V1_PARAMETERS`, same weights and ranges, 30-day carry-forward, High cap without a confirmed finding). No separate v2 is used for now. Changed in place because production held no assessment (0 rows in `risk_assessment`). `v2-provisional` stays registered but has no behaviour of its own, so activating it changes nothing. Unit and DB tests pass. |
 
 ## L. Quality-gap review (local, 9 December 2026)
 

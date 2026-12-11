@@ -2,6 +2,7 @@
 // choose a tool by name and give inputs that pass the schema. Ownership comes from the
 // authenticated user in the context, never from model input.
 import { AppError, NotFoundError, ValidationError } from '../../utils/errors.js';
+import { accountOverview } from './account.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -20,6 +21,12 @@ function check(schema, input) {
 
 export function createToolRegistry({ prisma, portfolio, security, tokenIntel, safeTrade, txLookup, protection }) {
   const tools = [
+    {
+      name: 'account_overview',
+      description: 'Everything CUPA holds about the signed-in user in one read: wallets (connected or watch-only) and their networks, monitoring status, the latest stored risk score per network, open findings, the latest stored balance snapshot with top holdings, recent observed activity, alerts and contract checks. From CUPA records, no live provider read.',
+      schema: { type: 'object', properties: {}, required: [] },
+      run: ({ userId }) => accountOverview(prisma, userId),
+    },
     {
       name: 'list_my_wallets',
       description: 'List the wallets the signed-in user watches, with ids, addresses and networks.',

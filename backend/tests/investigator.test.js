@@ -9,6 +9,7 @@ import { buildReport } from '../src/modules/investigator/report.js';
 import { createModel, modelConfigured } from '../src/modules/investigator/model.js';
 import { createToolRegistry } from '../src/modules/investigator/tools.js';
 import { loadConfig } from '../src/config/env.js';
+import { renderInvestigationPdf, reportFilename } from '../src/modules/investigator/report-pdf.js';
 
 const EVM = '0xdAC17F958D2ee523a2206206994597C13D831ec7';
 const SOL = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
@@ -43,6 +44,12 @@ test('guard removes unverified addresses, scores and safe claims', () => {
   assert.ok(g.text.includes('42'));
   assert.ok(!/is safe/.test(g.text));
   assert.deepEqual(g.notes.map((n) => n.code).sort(), ['safe_claim_with_unavailable', 'unverified_identifier', 'unverified_score']);
+  // "No risk assessment" names a missing check. It is not a safe claim.
+  assert.equal(guardExplanation('It has no risk assessment yet.', { evidenceText: '[]', anyUnavailable: true }).text, 'It has no risk assessment yet.');
+  assert.equal(guardExplanation('There are no risks.', { evidenceText: '[]', anyUnavailable: true }).text, '');
+  // Paragraphs and list lines survive; a removed sentence takes only itself with it.
+  const lines = guardExplanation(`First line.\n\n- Item one is fine.\n- The risk score is 99.\nLast.`, { evidenceText: '[]', anyUnavailable: false });
+  assert.equal(lines.text, 'First line.\n\n- Item one is fine.\nLast.');
   const ok = guardExplanation('This token is safe.', { evidenceText: '[]', anyUnavailable: false });
   assert.equal(ok.text, 'This token is safe.');
 });
@@ -77,7 +84,7 @@ test('tools: unknown tool, bad input and extra fields are rejected before any se
   assert.equal((await tools.execute('wallet_security', { walletId: ID }, ctx)).status, 'completed');
   assert.equal(ran, 1);
   // The tool list has no tool that can write a finding, a score or a protective action.
-  assert.deepEqual(tools.describe().map((t) => t.name), ['list_my_wallets', 'wallet_security', 'wallet_portfolio', 'token_lookup', 'finding_detail', 'check_transaction']);
+  assert.deepEqual(tools.describe().map((t) => t.name), ['account_overview', 'list_my_wallets', 'wallet_security', 'wallet_portfolio', 'token_lookup', 'finding_detail', 'check_transaction']);
 });
 
 test('tools: provider failures become unavailable or failed, never a clean result', async () => {
@@ -297,4 +304,16 @@ test('readOnlyApprovals never writes to the approval table and passes other tabl
   assert.deepEqual(merged, { ...row, state: 'revoked' });
   assert.equal(ro.approval.create, undefined);
   assert.deepEqual(writes, []);
+});
+
+test('report PDF renders a conversation with evidence, a failed turn and embedded fonts', async () => {
+  const turns = [
+    { question: 'Is my wallet safe?', status: 'completed', explanation: 'One open finding.\n\n- Revoke the approval.', report: { confirmed: [{ title: 'Unlimited approval', severity: 'high' }], potential: [], unavailable: [{ title: 'No risk assessment yet for Main on Base.', reason: 'no_completed_check' }], scores: [] }, guardNotes: [], createdAt: new Date('2026-12-11T08:00:00Z'), toolCalls: [{ seq: 1, tool: 'account_overview', status: 'completed' }] },
+    { question: 'And approvals?', status: 'failed', explanation: null, report: null, guardNotes: [], failureReason: 'The model provider did not respond.', createdAt: new Date('2026-12-11T08:01:00Z'), toolCalls: [] },
+  ];
+  const buf = await renderInvestigationPdf({ turns, user: { email: 'a@example.com', name: 'Alice' }, generatedAt: new Date('2026-12-11T09:00:00Z') });
+  assert.equal(buf.subarray(0, 5).toString(), '%PDF-');
+  assert.ok(buf.length > 5000);
+  assert.ok(!buf.includes('Helvetica'), 'only embedded fonts are used');
+  assert.equal(reportFilename(turns[0]), 'cupa-investigation-2026-12-11.pdf');
 });

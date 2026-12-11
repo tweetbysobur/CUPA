@@ -843,5 +843,8 @@ Rules: on-chain facts are confirmed findings, GoPlus reports are potential risks
 | POST /api/v1/investigations | Body `{ question, parentInvestigationId? }`. Returns 202 with a queued investigation. A question that looks like it holds a private key or seed phrase is refused with `SECRET_DETECTED` and not stored. At most 3 active per user, 20 per hour. |
 | GET /api/v1/investigations | The user's last 30 investigations. |
 | GET /api/v1/investigations/:id | One investigation with `report` (built by code from tool results), `explanation` (written by the model, stored apart), `guardNotes` and every `toolCalls` entry. Another user's id answers 404. |
+| GET /api/v1/investigations/:id/report.pdf | The conversation up to and including this investigation, oldest question first, as a PDF: each question, the guarded answer, the evidence lists and the checks run. Built from stored rows only, no model call. A queued or running last question answers 400 `NOT_FINISHED`. 30 per hour. |
+
+Every run first reads the user's own record with the `account_overview` tool (wallets, latest scores, open findings, latest stored balances, recent monitoring events, alerts and contract checks) and gives it to the model up front. With `stream: true` the worker writes finished sentences of the answer, guarded, to `explanation` while the rest is written; the page reads it every 700 ms. Earlier questions in the same conversation and their answers go to the model as context, not evidence.
 
 Worker configuration: `INVESTIGATOR_MODEL_PROVIDER` (`anthropic` or `openai-compatible`), `INVESTIGATOR_MODEL`, `INVESTIGATOR_API_KEY`, `INVESTIGATOR_BASE_URL`, `INVESTIGATOR_MAX_STEPS`, `INVESTIGATOR_TIMEOUT_MS`. Nothing is called until provider, model and key are all set.
