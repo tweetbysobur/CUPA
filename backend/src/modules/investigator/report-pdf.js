@@ -4,15 +4,15 @@
 import { readFileSync } from 'node:fs';
 import PDFDocument from 'pdfkit';
 
-const asset = (p) => readFileSync(new URL(`../../../assets/${p}`, import.meta.url));
+// Literal paths so the deployment bundler traces and ships each file.
 let fonts;
 function loadFonts() {
   fonts ??= {
-    body: asset('fonts/Inter-Regular.woff'),
-    bodyBold: asset('fonts/Inter-SemiBold.woff'),
-    head: asset('fonts/Geist-SemiBold.ttf'),
-    mono: asset('fonts/GeistMono-Regular.ttf'),
-    mark: asset('brand/cupa-mark.png'),
+    body: readFileSync(new URL('../../../assets/fonts/Inter-Regular.woff', import.meta.url)),
+    bodyBold: readFileSync(new URL('../../../assets/fonts/Inter-SemiBold.woff', import.meta.url)),
+    head: readFileSync(new URL('../../../assets/fonts/Geist-SemiBold.ttf', import.meta.url)),
+    mono: readFileSync(new URL('../../../assets/fonts/GeistMono-Regular.ttf', import.meta.url)),
+    mark: readFileSync(new URL('../../../assets/brand/cupa-mark.png', import.meta.url)),
   };
   return fonts;
 }
