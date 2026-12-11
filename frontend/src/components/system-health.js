@@ -40,7 +40,7 @@ function Row({ label, children }) {
   );
 }
 
-export function SystemHealth() {
+export function SystemHealth({ embedded = false } = {}) {
   const [result, setResult] = useState(null);
   const [checking, setChecking] = useState(true);
   const [worker, setWorker] = useState(null);
@@ -72,18 +72,14 @@ export function SystemHealth() {
   const overall = OVERALL[checking && !result ? "checking" : result.overall];
   const placeholder = <span className="text-fg-3">-</span>;
 
-  return (
-    <Panel
-      id="system-health"
-      title="System Health"
-      description="Live readiness of the CUPA API and database."
-      action={
-        <Button onClick={refresh} disabled={checking}>
-          <Icon name="refresh" />
-          {checking ? "Checking" : "Refresh"}
-        </Button>
-      }
-    >
+  const action = (
+    <Button onClick={refresh} disabled={checking}>
+      <Icon name="refresh" />
+      {checking ? "Checking" : "Refresh"}
+    </Button>
+  );
+  const body = (
+    <>
       <div role="status" aria-live="polite" className="mb-2 text-base font-medium">
         <Status tone={overall.tone}>{overall.label}</Status>
       </div>
@@ -119,6 +115,22 @@ export function SystemHealth() {
         </p>
       )}
       {result?.overall === "degraded" && <p className="mt-3 text-sm text-fg-2">The API is up but cannot reach its database. Data-backed features will not work until it recovers.</p>}
+    </>
+  );
+  if (embedded) {
+    return (
+      <div>
+        <div className="mb-3 flex items-start justify-between gap-4">
+          <p className="text-sm text-fg-2">Live readiness of the CUPA API and database.</p>
+          {action}
+        </div>
+        {body}
+      </div>
+    );
+  }
+  return (
+    <Panel id="system-health" title="System Health" description="Live readiness of the CUPA API and database." action={action}>
+      {body}
     </Panel>
   );
 }
