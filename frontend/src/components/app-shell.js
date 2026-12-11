@@ -4,7 +4,7 @@ import Link from "next/link";
 import { MotionConfig } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/ui/icon";
-import { AccountMenu } from "@/components/account-menu";
+import { AccountCard, AccountMenu } from "@/components/account-menu";
 import { NavFooter, NavList } from "@/components/nav-list";
 
 const COLLAPSE_KEY = "cupa:sidebar-collapsed";
@@ -35,7 +35,7 @@ function CollapseButton({ collapsed, onClick }) {
   );
 }
 
-export function AppShell({ children }) {
+export function AppShell({ children, previewUser }) {
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const toggleRef = useRef(null);
@@ -96,7 +96,7 @@ export function AppShell({ children }) {
               <CollapseButton collapsed onClick={toggleCollapsed} />
             </div>
           )}
-          <AccountMenu collapsed={collapsed} />
+          {previewUser ? <AccountCard user={previewUser} collapsed={collapsed} /> : <AccountMenu collapsed={collapsed} />}
         </div>
       </aside>
 
