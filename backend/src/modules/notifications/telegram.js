@@ -1,7 +1,7 @@
 // Telegram channel. Two parts:
-//   createTelegramSender: worker side, sends one text message through the Bot API.
+//   createTelegramSender: sends a text message or a file through the Bot API.
 //   createTelegramLinks:  API side, links a chat to a user with a single-use code, and
-//                          handles the bot's webhook.
+//                          handles the bot's webhook. Commands go to telegram-bot.js.
 // A chat is linked only by the user opening a link CUPA gave them while signed in. The webhook
 // is accepted only with the secret Telegram echoes back. Messages are plain text.
 import { noopAudit } from '../audit/audit.js';
@@ -40,6 +40,26 @@ export function createTelegramSender({ botToken, fetchImpl = fetch, timeoutMs = 
       // 400 and 403: the chat is gone or the user blocked the bot. Retrying will not help.
       throw new TelegramDeliveryError(`Telegram answered HTTP ${res.status}.`, { permanent: res.status === 400 || res.status === 403 || res.status === 404 });
     },
+    // One file, such as an Investigator PDF. Same error rules as sendMessage.
+    async sendDocument(chatId, { filename, buffer, contentType = 'application/pdf' }, caption = '') {
+      if (!botToken) throw new TelegramDeliveryError('Telegram is not configured.', { permanent: true });
+      const form = new FormData();
+      form.set('chat_id', String(chatId));
+      if (caption) form.set('caption', caption.slice(0, 1000));
+      form.set('document', new Blob([buffer], { type: contentType }), filename);
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), timeoutMs);
+      let res;
+      try {
+        res = await fetchImpl(`https://api.telegram.org/bot${botToken}/sendDocument`, { method: 'POST', body: form, signal: ctl.signal });
+      } catch {
+        throw new TelegramDeliveryError('Telegram could not be reached.');
+      } finally {
+        clearTimeout(timer);
+      }
+      if (res.ok) return;
+      throw new TelegramDeliveryError(`Telegram answered HTTP ${res.status}.`, { permanent: res.status === 400 || res.status === 403 || res.status === 404 });
+    },
   };
 }
 
@@ -53,7 +73,7 @@ function safeEq(a, b) {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-export function createTelegramLinks({ prisma, config, audit = noopAudit, now = () => new Date() }) {
+export function createTelegramLinks({ prisma, config, audit = noopAudit, bot = null, now = () => new Date() }) {
   const tg = config.telegram;
   const requireUser = (auth) => {
     if (!auth?.userId) throw new AuthenticationRequiredError();
@@ -88,14 +108,21 @@ export function createTelegramLinks({ prisma, config, audit = noopAudit, now = (
       return { linked: false };
     },
 
-    // Returns the reply to send back in the webhook response, or null. A wrong secret is a 401.
-    async handleUpdate(update, secretHeader) {
-      if (!tg.webhookSecret || !safeEq(secretHeader, tg.webhookSecret)) return { status: 401, reply: null };
+    // Returns the messages to send back. `reply` is the first text in the form Telegram accepts as
+    // the webhook response. `messages` is every message, for sending through the Bot API.
+    // A wrong secret is a 401. Only private chats get an answer.
+    async handleUpdate(update, secretHeader, { canSendFiles = false } = {}) {
+      if (!tg.webhookSecret || !safeEq(secretHeader, tg.webhookSecret)) return { status: 401, reply: null, messages: [] };
       const msg = update?.message;
-      if (!msg || msg.chat?.type !== 'private' || typeof msg.text !== 'string' || !Number.isSafeInteger(msg.chat.id)) return { status: 200, reply: null };
+      if (!msg || msg.chat?.type !== 'private' || typeof msg.text !== 'string' || !Number.isSafeInteger(msg.chat.id)) return { status: 200, reply: null, messages: [] };
+      const chatId = msg.chat.id;
+      const out = (messages) => {
+        const first = messages.find((x) => x.text);
+        return { status: 200, chatId, messages, reply: first ? { method: 'sendMessage', chat_id: chatId, text: first.text } : null };
+      };
+      const send = (text) => out([{ text }]);
       const m = START_RE.exec(msg.text.trim());
-      const send = (text) => ({ status: 200, reply: { method: 'sendMessage', chat_id: msg.chat.id, text } });
-      if (!m) return send('To link this chat, open the link in CUPA settings.');
+      if (!m) return bot ? out(await bot.handle({ chatId, text: msg.text, canSendFiles })) : send('To link this chat, open the link in CUPA settings.');
       const codeHash = sha256(m[1]);
       const row = await prisma.telegramLinkCode.findUnique({ where: { codeHash } });
       if (!row || row.usedAt || row.expiresAt <= now()) return send('This link has expired or was already used. Create a new one in CUPA settings.');
@@ -109,7 +136,7 @@ export function createTelegramLinks({ prisma, config, audit = noopAudit, now = (
         return send('This Telegram chat is already linked to another CUPA account.');
       }
       await audit.record({ action: 'notification.telegram_linked', subjectUserId: row.userId, actorType: 'system' });
-      return send('Linked. CUPA will send your alerts here once you turn Telegram on in settings.');
+      return send('Linked. Send /alerts_on to get your CUPA alerts here, or /help to see what else this chat can do.');
     },
   };
 }

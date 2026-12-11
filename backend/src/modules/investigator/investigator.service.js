@@ -41,7 +41,8 @@ function requireUser(auth) {
 
 export function createInvestigatorService({ prisma, queue }) {
   return {
-    async create(auth, body) {
+    // notify 'telegram': the worker also sends the answer to the user's linked Telegram chat.
+    async create(auth, body, { notify = null } = {}) {
       const userId = requireUser(auth);
       const extra = Object.keys(body ?? {}).filter((k) => !['question', 'parentInvestigationId'].includes(k));
       if (extra.length) throw new ValidationError('The request contains unsupported fields.', extra.map((field) => ({ field, code: 'UNSUPPORTED_FIELD' })));
@@ -59,7 +60,7 @@ export function createInvestigatorService({ prisma, queue }) {
       const active = await prisma.investigation.count({ where: { userId, status: { in: ['queued', 'running'] }, createdAt: { gt: new Date(Date.now() - STALE_MS) } } });
       if (active >= MAX_ACTIVE) throw new TooManyRequestsError('Wait for your running investigations to finish.');
       const row = await prisma.investigation.create({ data: { userId, question, parentInvestigationId: parentId } });
-      await enqueueInvestigation(queue, row.id);
+      await enqueueInvestigation(queue, row.id, { notify });
       return investigationDto(row);
     },
 

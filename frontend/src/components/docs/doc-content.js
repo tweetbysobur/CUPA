@@ -207,6 +207,16 @@ export const FEATURE_DETAILS = {
     <>
       <H2>Choosing what reaches you</H2>
       <p>In Notifications, turn on email or Telegram and set the lowest severity each should send. For Telegram, press Link Telegram, open the CUPA bot and press Start, then turn Telegram alerts on.</p>
+      <H2>Using the Telegram bot</H2>
+      <p>Once your chat is linked, the CUPA bot reads your account the same way the app does. Send it a command:</p>
+      <ul className="list-disc space-y-2 pl-5 marker:text-brand">
+        <li>/wallets shows your saved wallets with the score on each network.</li>
+        <li>/findings lists open findings, worst first.</li>
+        <li>/alerts shows your latest alerts. /alerts_on and /alerts_off start and stop alerts in that chat.</li>
+        <li>/ask and a question asks the AI Investigator. The answer arrives in the chat, /answer shows it again and /report sends it as a PDF.</li>
+        <li>/scan and an address runs the quick scan. It works in any chat, linked or not, with the same limits as the scan on the home page.</li>
+      </ul>
+      <p>The bot only works in a private chat. It never asks for your seed phrase, private keys or password.</p>
     </>
   ),
 };

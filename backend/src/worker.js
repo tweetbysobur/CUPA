@@ -29,6 +29,7 @@ import { createEmailProvider } from './modules/auth/email.js';
 import { createDeliverer } from './modules/notifications/delivery.js';
 import { enqueueDelivery, registerNotificationJobs } from './modules/notifications/jobs.js';
 import { createTelegramSender } from './modules/notifications/telegram.js';
+import { sendInvestigationToTelegram } from './modules/notifications/telegram-bot.js';
 import { notifyFindingChanges } from './modules/notifications/notifier.js';
 
 async function main() {
@@ -88,8 +89,11 @@ async function main() {
   // AI Security Investigator (D-4 reversed). Runs with no model when none is configured.
   const investigatorTools = createInvestigatorTools({ prisma, retrieval: createWalletDataRetrieval({ registry: providers, timeoutMs: 60000 }), queue });
   const model = createModel({ ...config.investigator });
+  // A question asked from Telegram gets its answer sent back to the user's linked chat.
+  const investigationTelegram = createTelegramSender({ botToken: config.telegram.botToken });
   registerInvestigationJobs(registry, {
     prisma,
+    afterRun: (id, payload) => (payload.notify === 'telegram' ? sendInvestigationToTelegram({ prisma, sender: investigationTelegram, investigationId: id }) : null),
     orchestrator: createOrchestrator({ prisma, tools: investigatorTools, model, modelConfig: config.investigator, maxSteps: config.investigator.maxSteps, log: logger.child({ module: 'investigator' }) }),
   });
   // A monitoring check asks for an assessment; the assessor skips it if one ran within the minimum interval.
