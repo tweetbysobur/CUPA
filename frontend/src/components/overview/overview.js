@@ -243,7 +243,7 @@ export function Overview() {
   const walletCount = wallets.data?.items?.length;
 
   return (
-    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
       <Hero portfolio={p} portfolioError={portfolio.error} range={range} setRange={setRange} history={history} />
 
       <section aria-labelledby="ov-attention" className={`${card} lg:col-span-4`}>
@@ -279,9 +279,9 @@ export function Overview() {
       <section aria-labelledby="ov-security" className={`${card} flex flex-col lg:col-span-12`}>
         <CardHead id="ov-security" title="Security" meta="Open findings from completed checks, risky token approvals and live monitoring" />
         <div className="grid flex-1 grid-cols-1 md:grid-cols-3">
-          <div className="flex flex-col px-5 py-5">
+          <div className="flex flex-col px-5 py-4">
             <h3 className="text-[13px] text-fg-3">Open findings</h3>
-            <p className="num mt-2 text-[32px] font-semibold leading-none text-fg">{threats.error ? "-" : open ?? "…"}</p>
+            <p className="num mt-2 text-[28px] font-semibold leading-none text-fg">{threats.error ? "-" : open ?? "…"}</p>
             {threats.error ? (
               <p className="mt-3 text-[13px] text-danger">{threats.error}</p>
             ) : counts ? (
@@ -291,22 +291,22 @@ export function Overview() {
                 ))}
               </ul>
             ) : null}
-            <div className="mt-auto pt-4">
+            <div className="mt-auto pt-3">
               <button type="button" className={linkCls} onClick={() => setSheet("findings")} disabled={!threats.data}>View findings <Arrow /></button>
             </div>
           </div>
-          <div className="flex flex-col border-t border-border-soft px-5 py-5 md:border-l md:border-t-0">
+          <div className="flex flex-col border-t border-border-soft px-5 py-4 md:border-l md:border-t-0">
             <h3 className="text-[13px] text-fg-3">Risky token approvals</h3>
-            <p className="num mt-2 text-[32px] font-semibold leading-none text-fg">{threats.error ? "-" : threats.data ? approvals.length : "…"}</p>
-            <p className="mt-3 text-[13px] text-fg-2">Approvals to spenders that completed checks flagged. Review and revoke them in Approval Guardian.</p>
-            <div className="mt-auto flex flex-wrap gap-x-4 pt-4">
+            <p className="num mt-2 text-[28px] font-semibold leading-none text-fg">{threats.error ? "-" : threats.data ? approvals.length : "…"}</p>
+            <p className="mt-3 text-[13px] text-fg-2">Spenders that completed checks flagged. Revoke them in Approval Guardian.</p>
+            <div className="mt-auto flex flex-wrap gap-x-4 pt-3">
               <button type="button" className={linkCls} onClick={() => setSheet("approvals")} disabled={!threats.data}>View approvals <Arrow /></button>
               <Link href="/guardian" className={linkCls}>Approval Guardian <Arrow /></Link>
             </div>
           </div>
-          <div className="flex flex-col border-t border-border-soft px-5 py-5 md:border-l md:border-t-0">
+          <div className="flex flex-col border-t border-border-soft px-5 py-4 md:border-l md:border-t-0">
             <h3 className="text-[13px] text-fg-3">Monitoring</h3>
-            <p className="num mt-2 text-[32px] font-semibold leading-none text-fg">
+            <p className="num mt-2 text-[28px] font-semibold leading-none text-fg">
               {wallets.error ? "-" : mon ? <>{mon.active}<span className="text-lg text-fg-3"> of {mon.networks} active</span></> : "…"}
             </p>
             {wallets.error ? (
@@ -318,7 +318,7 @@ export function Overview() {
                 {mon.unknown > 0 && <li><Status tone="unavailable"><span className="tabular-nums">{mon.unknown}</span> not read</Status></li>}
               </ul>
             ) : null}
-            <div className="mt-auto pt-4">
+            <div className="mt-auto pt-3">
               <button type="button" className={linkCls} onClick={() => setSheet("monitoring")} disabled={!monitoring}>View monitoring <Arrow /></button>
             </div>
           </div>
@@ -398,7 +398,7 @@ export function Overview() {
         </div>
       </section>
 
-      <section aria-labelledby="ov-findings" className={`${card} lg:col-span-7`}>
+      <section aria-labelledby="ov-findings" className={`${card} lg:col-span-6 xl:col-span-4`}>
         <CardHead id="ov-findings" title="Recent findings" meta="Open findings, newest first" action={<Link href="/threats" className={linkCls}>All findings <Arrow /></Link>} />
         <div className="px-5 py-1">
           {threats.error ? (
@@ -415,7 +415,7 @@ export function Overview() {
         </div>
       </section>
 
-      <section aria-labelledby="ov-investigations" className={`${card} lg:col-span-5`}>
+      <section aria-labelledby="ov-investigations" className={`${card} lg:col-span-6 xl:col-span-4`}>
         <CardHead id="ov-investigations" title="Recent investigations" action={<Link href="/investigator" className={linkCls}>Investigator <Arrow /></Link>} />
         <div className="px-5 py-1">
           {investigations.error ? (
@@ -443,7 +443,11 @@ export function Overview() {
         </div>
       </section>
 
-      <section aria-labelledby="ov-networks" className={`${card} lg:col-span-8`}>
+      <div className="lg:col-span-4 [&>*]:h-full">
+        <SystemHealth />
+      </div>
+
+      <section aria-labelledby="ov-networks" className={`${card} lg:col-span-8 xl:col-span-12`}>
         <CardHead id="ov-networks" title="Network coverage" meta="How fully each network was read for your wallets" />
         <div className="px-5 py-1">
           {portfolio.error ? (
@@ -467,10 +471,6 @@ export function Overview() {
           )}
         </div>
       </section>
-
-      <div className="lg:col-span-4">
-        <SystemHealth />
-      </div>
 
       <Sheet open={sheet === "findings"} title="Open findings" description={counts ? `${open} open across your wallets` : undefined} onClose={closeSheet}>
         {findings.length === 0 ? <Muted>Completed checks found no open findings.</Muted> : <ul className="divide-y divide-border-soft">{findings.map((f) => <FindingLine key={f.id} f={f} />)}</ul>}
