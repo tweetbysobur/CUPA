@@ -57,7 +57,7 @@ export function SignInForm() {
 
   return (
     <AuthCard
-      title="Sign in"
+      title="Sign in to CUPA"
       description="Welcome back to CUPA."
       footer={
         <>
