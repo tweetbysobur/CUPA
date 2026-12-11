@@ -206,7 +206,7 @@ export const FEATURE_DETAILS = {
   notifications: (
     <>
       <H2>Choosing what reaches you</H2>
-      <p>In Notifications, turn on email and set the lowest severity it should send. Telegram alerts are coming soon, through a CUPA bot you link to your account.</p>
+      <p>In Notifications, turn on email or Telegram and set the lowest severity each should send. For Telegram, press Link Telegram, open the CUPA bot and press Start, then turn Telegram alerts on.</p>
     </>
   ),
 };
