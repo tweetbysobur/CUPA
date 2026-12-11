@@ -7,7 +7,7 @@ import { AppShell } from "@/components/app-shell";
 import { DeckCard, DoorCard, Figure, Unfolded } from "@/components/overview/deck";
 import { Status } from "@/components/ui/status";
 
-const ORDER = ["portfolio", "attention", "threats", "wallets"];
+const ORDER = ["portfolio", "attention", "threats", "wallets", "approvals", "investigations", "coverage", "health"];
 const body = <p className="text-[13px] text-fg-2">Example content for a layout check.</p>;
 const cards = Object.fromEntries(ORDER.map((id) => [id, { title: id, href: "/", body }]));
 

@@ -147,6 +147,8 @@ export function Unfolded({ origin, current, dir, order, cards, onSwitch, onClose
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose, onSwitch]);
 
+  if (!card) return null;
+
   const iconBtn = "inline-flex size-9 items-center justify-center rounded-lg text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg";
 
   return (
