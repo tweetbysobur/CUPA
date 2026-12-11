@@ -5,7 +5,7 @@ import { MotionConfig } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { AccountMenu } from "@/components/account-menu";
-import { NavList } from "@/components/nav-list";
+import { NavFooter, NavList } from "@/components/nav-list";
 
 const COLLAPSE_KEY = "cupa:sidebar-collapsed";
 
@@ -17,6 +17,21 @@ function Logo({ showWord = true }) {
       <img src="/brand/cupa-mark.svg" alt="" width={28} height={28} className="size-7 shrink-0" />
       <span className={showWord ? "font-display text-[17px] font-semibold tracking-[0.08em] text-brand" : "sr-only"}>CUPA</span>
     </Link>
+  );
+}
+
+function CollapseButton({ collapsed, onClick }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-expanded={!collapsed}
+      title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+      className="inline-flex size-9 items-center justify-center rounded-lg text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg"
+    >
+      <Icon name="sidebar" className={`size-4 transition-transform motion-reduce:transition-none ${collapsed ? "rotate-180" : ""}`} />
+      <span className="sr-only">{collapsed ? "Expand sidebar" : "Collapse sidebar"}</span>
+    </button>
   );
 }
 
@@ -60,30 +75,28 @@ export function AppShell({ children }) {
         Skip to content
       </a>
 
-      {/* Desktop sidebar. The button at the bottom folds it to icons and back. */}
-      <aside className={`hidden bg-surface transition-[width] duration-200 md:flex md:h-full md:shrink-0 md:flex-col ${collapsed ? "md:w-[64px]" : "md:w-[248px]"}`}>
-        <div className={`flex h-14 items-center ${collapsed ? "justify-center" : "px-3"}`}>
+      {/* Desktop sidebar: Overview, groups that fold open, then notifications, settings, help and the account.
+          The button beside the logo folds the whole sidebar to icons and back. */}
+      <aside className={`hidden bg-surface transition-[width] duration-200 motion-reduce:transition-none md:flex md:h-full md:shrink-0 md:flex-col ${collapsed ? "md:w-[64px]" : "md:w-[248px]"}`}>
+        <div className={`flex h-14 shrink-0 items-center ${collapsed ? "justify-center" : "justify-between pl-3 pr-1.5"}`}>
           <Logo showWord={!collapsed} />
+          {!collapsed && <CollapseButton collapsed={false} onClick={toggleCollapsed} />}
         </div>
-        <nav aria-label="Primary" className={`flex-1 overflow-y-auto pb-4 ${collapsed ? "px-3" : "px-3"}`}>
-          <NavList collapsed={collapsed} />
-        </nav>
-        <div className="pb-3">
-          <AccountMenu collapsed={collapsed} />
-          <div className={`mt-2 ${collapsed ? "flex justify-center" : "px-3"}`}>
-            <button
-              type="button"
-              onClick={toggleCollapsed}
-              aria-expanded={!collapsed}
-              title={collapsed ? "Expand sidebar" : undefined}
-              className={`flex min-h-9 items-center gap-2.5 rounded-lg text-[13px] text-fg-2 hover:bg-surface-2 hover:text-fg ${collapsed ? "size-9 justify-center" : "w-full px-2.5"}`}
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`size-4 shrink-0 transition-transform ${collapsed ? "rotate-180" : ""}`}>
-                <path d="M4 5h16v14H4zM9 5v14M15 10l-2 2 2 2" />
-              </svg>
-              <span className={collapsed ? "sr-only" : ""}>{collapsed ? "Expand sidebar" : "Collapse sidebar"}</span>
-            </button>
+        <nav aria-label="Primary" className="flex min-h-0 flex-1 flex-col px-3">
+          <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-3">
+            <NavList collapsed={collapsed} />
           </div>
+          <div className="border-t border-border-soft pt-2">
+            <NavFooter collapsed={collapsed} />
+          </div>
+        </nav>
+        <div className="space-y-2 px-3 pb-1 pt-3">
+          {collapsed && (
+            <div className="flex justify-center">
+              <CollapseButton collapsed onClick={toggleCollapsed} />
+            </div>
+          )}
+          <AccountMenu collapsed={collapsed} />
         </div>
       </aside>
 
@@ -105,6 +118,9 @@ export function AppShell({ children }) {
         </div>
         <nav id="mobile-nav" aria-label="Primary" hidden={!open} className="max-h-[calc(100dvh-3.5rem)] overflow-y-auto border-t border-border px-3 py-3">
           <NavList onNavigate={() => setOpen(false)} />
+          <div className="mt-2 border-t border-border-soft pt-2">
+            <NavFooter onNavigate={() => setOpen(false)} />
+          </div>
           <div className="mt-3 pb-1">
             <AccountMenu />
           </div>

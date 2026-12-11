@@ -22,6 +22,10 @@ const PATHS = {
   history: "M12 7v5l3 2M3.5 12a8.5 8.5 0 1 0 2.5-6M3 4v4h4",
   download: "M12 4v11M7 10l5 5 5-5M5 20h14",
   chevron: "M9 6l6 6-6 6",
+  layers: "M12 3l8 4.5-8 4.5-8-4.5zM4 12l8 4.5 8-4.5M4 16.5l8 4.5 8-4.5",
+  help: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.5v.4M12 16.8h.01",
+  logout: "M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 8l-4 4 4 4M6 12h10",
+  sidebar: "M4 5h16v14H4zM9 5v14M15 10l-2 2 2 2",
 };
 
 export function Icon({ name, className = "size-4" }) {
