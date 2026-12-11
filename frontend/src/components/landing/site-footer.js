@@ -4,6 +4,7 @@ const COLUMNS = [
   {
     title: "Product",
     links: [
+      { label: "Scan an address", href: "/#scan" },
       { label: "How it works", href: "/#how-it-works" },
       { label: "Networks", href: "/#networks" },
       { label: "FAQ", href: "/#faq" },

@@ -24,6 +24,10 @@ export const LIMITS = {
   investigation_user: { limit: 20, windowSec: 3600 },
   investigation_pdf_user: { limit: 30, windowSec: 3600 },
   ownership_challenge_user: { limit: 20, windowSec: 3600 },
+  // Quick scan on the landing page, no account. Two GoPlus calls each: per visitor, and a cap for everyone
+  // together so anonymous use cannot use up the GoPlus quota signed-in users depend on.
+  public_scan_ip: { limit: 10, windowSec: 3600 },
+  public_scan_all: { limit: 300, windowSec: 3600 },
 };
 
 export function createRateLimiter({ prisma, now = () => new Date() }) {

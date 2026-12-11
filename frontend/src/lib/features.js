@@ -115,7 +115,7 @@ export const FEATURES = [
     how: [
       "CUPA keeps checking your wallets in the background.",
       "When a finding opens, gets worse or is resolved, you get an alert in the app.",
-      "Email and Telegram alerts stay off until you turn them on, each with its own minimum severity.",
+      "Email alerts stay off until you turn them on, with their own minimum severity. Telegram alerts are coming soon.",
     ],
     limit: "Alerts cover what CUPA's checks can see on the networks it supports.",
   },

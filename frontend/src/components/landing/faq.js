@@ -12,6 +12,10 @@ const QUESTIONS = [
     a: <p>A security and intelligence service for crypto wallets. It shows what a wallet holds, what it has approved and what risk CUPA&apos;s checks found, and explains the evidence in plain words.</p>,
   },
   {
+    q: "Do I need an account?",
+    a: <p>Not to scan an address. The quick scan above checks one EVM address on one network and saves nothing. An account adds every network, the risk score, background alerts and the AI Investigator for the addresses you add.</p>,
+  },
+  {
     q: "What is the difference between connecting and watching a wallet?",
     a: <p>Connecting is for a wallet you control and lets you act on it, such as revoking an approval. Watching works for any public address, which CUPA can read and monitor but not act on.</p>,
   },
@@ -48,7 +52,7 @@ const QUESTIONS = [
   },
   {
     q: "How do alerts reach me?",
-    a: <p>In the app, whenever a finding opens, gets worse or is resolved. Email and Telegram alerts stay off until you turn them on, each with its own minimum severity.</p>,
+    a: <p>In the app, whenever a finding opens, gets worse or is resolved on an address you added. Email alerts stay off until you turn them on. Telegram alerts are coming soon.</p>,
   },
   {
     q: "What if my wallet holds a lot of tokens?",
