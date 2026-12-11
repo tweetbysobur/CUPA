@@ -6,7 +6,7 @@ import { NextResponse } from "next/server";
 // "/" is the exception: without a session cookie it shows the landing page
 // (rewritten, so the address stays "/"); with one it shows the Overview.
 const LANDING_PATH = "/home";
-const PUBLIC_PATHS = [LANDING_PATH, "/sign-in", "/sign-up", "/verify-email", "/forgot-password", "/reset-password", "/privacy", "/terms"];
+const PUBLIC_PATHS = [LANDING_PATH, "/features", "/docs", "/sign-in", "/sign-up", "/verify-email", "/forgot-password", "/reset-password", "/privacy", "/terms"];
 const SESSION_COOKIES = ["__Host-cupa_session", "cupa_session"];
 
 export function proxy(request) {

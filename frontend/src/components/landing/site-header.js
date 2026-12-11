@@ -1,8 +1,10 @@
 import Link from "next/link";
 
+// Absolute links, so they work from the Features and Docs pages too.
 const LINKS = [
-  { label: "Product", href: "#product" },
-  { label: "Networks", href: "#networks" },
+  { label: "How it works", href: "/#how-it-works" },
+  { label: "Features", href: "/features" },
+  { label: "Docs", href: "/docs" },
 ];
 
 // Small corner ticks on the bar, as on a cropped frame.
@@ -30,9 +32,9 @@ export function SiteHeader() {
         </Link>
         <nav aria-label="Page" className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-8 text-[14px] text-[var(--landing-slate)] sm:flex">
           {LINKS.map((l) => (
-            <a key={l.href} href={l.href} className="rounded transition-colors hover:text-brand">
+            <Link key={l.href} href={l.href} className="rounded transition-colors hover:text-brand">
               {l.label}
-            </a>
+            </Link>
           ))}
         </nav>
         <Link href="/sign-in" className="inline-flex h-10 items-center rounded-md bg-brand px-4 text-[14px] font-medium text-on-brand transition-colors hover:bg-brand-strong">
