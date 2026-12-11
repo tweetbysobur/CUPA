@@ -1,4 +1,4 @@
-import { ContactLine, LegalPage, List } from "@/components/legal/legal-page";
+import { ContactLine, DataTable, LegalPage, List } from "@/components/legal/legal-page";
 
 export const metadata = {
   title: "Privacy Policy · CUPA",
@@ -55,10 +55,38 @@ const sections = [
           "To create and secure your account, and to verify your email address.",
           "To let you add wallets and to show you information about them.",
           "To send account emails such as verification and password reset links, when email delivery is available.",
+          "To answer questions you ask the AI Security Investigator (see the next section).",
           "To detect abuse, limit repeated attempts and keep the service reliable.",
           "To meet legal obligations and to respond to requests you make.",
         ]}
       />
+    ),
+  },
+  {
+    id: "investigator",
+    title: "The AI Security Investigator",
+    body: (
+      <>
+        <p>
+          The Investigator answers questions about your wallets in plain language. To do that, CUPA sends your question and a summary of your own CUPA records to a language model provider. Nothing is sent until you ask a question.
+        </p>
+        <DataTable
+          caption="What the Investigator shares with the model provider"
+          columns={["What is sent", "Why", "Not sent"]}
+          rows={[
+            ["Your question, plus earlier questions and answers in the same conversation", "So the answer fits what you asked", "Your name, email address or password"],
+            ["Your wallet addresses, labels and networks", "So the model knows which wallets you mean", "Seed phrases or private keys. CUPA never holds them"],
+            ["Latest stored balances, open findings, risk scores, recent activity and alerts", "So the answer rests on your real records", "Session cookies or sign-in tokens"],
+            ["Results of read-only checks the model asks for, such as a token lookup", "So every claim has evidence behind it", "Anything from other CUPA accounts"],
+          ]}
+        />
+        <p>
+          The model provider today is FortyTwo, which runs DeepSeek models. The model can only read. It cannot sign, send, revoke or change anything, and it never sets a risk score. Deterministic checks produce the findings. The model explains them.
+        </p>
+        <p>
+          Your questions, the answers and the checks behind them are stored in your account so you can return to them and download them as a PDF. If you do not want your records shared with the model provider, do not use the Investigator. The rest of CUPA works without it.
+        </p>
+      </>
     ),
   },
   {
@@ -89,6 +117,7 @@ const sections = [
             "Database: a managed PostgreSQL provider stores account and wallet records.",
             "Google: handles sign-in if you choose it. Google's own privacy policy applies to your Google account.",
             "Blockchain data providers: to show wallet information, CUPA sends public wallet addresses and network identifiers to data providers. Blockchain data is public by design.",
+            "Language model provider: FortyTwo, running DeepSeek models, receives your Investigator questions and the account summary described in the Investigator section, only when you ask a question.",
             "Email delivery: when an email provider is in use, it receives your email address and the message we send.",
           ]}
         />

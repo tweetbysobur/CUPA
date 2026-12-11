@@ -11,6 +11,23 @@ const nextConfig = {
       },
     },
   },
+  // Security headers for every page. frame-ancestors and X-Frame-Options stop other sites from
+  // framing CUPA over sign-in or revoke screens (clickjacking). This is not a full content policy:
+  // the wallet libraries load scripts and frames that a strict policy would need to list first.
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
+        ],
+      },
+    ];
+  },
   // Local development only: forward /api to the Express server.
   // On Vercel, vercel.json routes /api to the api service before Next.js sees it.
   async rewrites() {

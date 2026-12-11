@@ -48,6 +48,38 @@ export function List({ items }) {
   );
 }
 
+// A plain facts table: what is shared, with whom, and when. Stacks into labelled rows on phones.
+export function DataTable({ caption, columns, rows }) {
+  return (
+    <div className="overflow-hidden rounded-lg border border-border">
+      <table className="w-full border-collapse text-left text-sm">
+        <caption className="sr-only">{caption}</caption>
+        <thead className="hidden bg-surface sm:table-header-group">
+          <tr>
+            {columns.map((c) => (
+              <th key={c} scope="col" className="border-b border-border px-4 py-2.5 font-medium text-fg">
+                {c}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i} className="block border-b border-border last:border-b-0 sm:table-row">
+              {r.map((cell, j) => (
+                <td key={j} className="block px-4 py-1.5 align-top leading-6 text-fg-2 first:pt-3 last:pb-3 sm:table-cell sm:py-3 sm:first:text-fg">
+                  <span className="block text-xs font-medium text-fg-3 sm:hidden">{columns[j]}</span>
+                  {cell}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function ContactLine() {
   return CONTACT_EMAIL ? (
     <p>
