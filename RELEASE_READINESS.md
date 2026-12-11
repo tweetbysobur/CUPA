@@ -414,6 +414,7 @@ Local automated evidence: 43 of 43 WalletConnect browser checks and 15 of 15 Sol
 - Scoring code and rules were not changed. v2 is not active in production. The migration seeds v1-provisional as active.
 - New this sprint: reports and API carry `activeScoringVersion`, `isCurrentVersion` and `supersededByActiveVersion`, so older assessments are labelled instead of rewritten.
 - Activation still needs T27 calibration owner approval.
+- 11 December 2026: superseded by the owner's decision to run the v2 behaviour inside v1-provisional (D23_SCORING_AUDIT.md section K). No activation is needed.
 
 ### 18.6 Slither
 
@@ -453,7 +454,7 @@ G. Slither: the worker image needs outbound HTTPS to `binaries.soliditylang.org`
 H. Reown: add the production domain to the allow-list of the CUPA Reown project in the Reown dashboard. Your action.
 I. Email and Telegram: section 18.2.
 J. Real wallet testing: section 18.3.
-K. D-19: T27 calibration owner approval, then `node scripts/scoring-config.js activate v2-provisional` with the approval flags. Approval required.
+K. D-19: decided 11 December 2026. v1-provisional runs the v2 behaviour, so no activation is needed. T27 owner labels stay open as calibration evidence.
 L. Final health checks: `/api/health`, `/api/health/ready`, `/api/health/worker` (status ok, `failedJobsLastHour` 0), one investigation, one monitored wallet check.
 
 ### 19.5 Preview deployment result (9 December 2026)

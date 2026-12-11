@@ -12,6 +12,7 @@ import { createJobQueue } from '../../src/infrastructure/queue/job-queue.js';
 import { createJobRegistry } from '../../src/infrastructure/queue/job-registry.js';
 import { createAssessor } from '../../src/modules/security/assessor.js';
 import { loadVersion, v1Engine } from '../../src/modules/security/scoring-registry.js';
+import { scoreChecks } from '../../src/modules/security/scoring.js';
 import { registerSecurityJobTypesForApi } from '../../src/modules/security/jobs.js';
 import { createSecurityService } from '../../src/modules/security/security.service.js';
 import { notifyFindingChanges } from '../../src/modules/notifications/notifier.js';
@@ -80,6 +81,8 @@ const healthy = (over = {}) => ({
 const assessorWith = (script, engineFor, now) =>
   createAssessor({ prisma: wk, retrieval: createWalletDataRetrieval({ registry: createProviderRegistry([adapter(script)]), timeoutMs: 2000 }), notify: notifyFindingChanges, engineFor, now });
 const v2 = (p) => loadVersion(p, 'v2-provisional');
+// The rules v1-provisional ran before 11 December 2026, to produce an assessment stored the old way (no engine, no coverage).
+const legacyV1 = async () => ({ engine: 'v1', id: 'v1-provisional', score: (checks, ctx) => scoreChecks(checks, { tokensNotChecked: ctx.tokensSkipped ?? 0 }) });
 
 before(async () => {
   if (skip) return;
@@ -120,12 +123,32 @@ test('v2 through the assessor: stores the v2 version, coverage and per-fact cont
   assert.equal(a.explanation.coverage.level, 'full');
   assert.ok(a.explanation.contributions.length >= 1);
   assert.equal(a.explanation.parametersDigest.length, 16);
-  // v1 still runs through the same assessor and records its own version.
+  // v1 runs through the same assessor with the grouped engine and records its own version.
   const r1 = await assessorWith(healthy(), async () => v1Engine()).assess({ walletNetworkId: wn.id, force: true });
   assert.equal(r1.assessed, true);
   const all = await owner.riskAssessment.findMany({ where: { walletNetworkId: wn.id }, orderBy: { calculatedAt: 'asc' } });
   assert.deepEqual(all.map((x) => x.scoringVersionId), ['v2-provisional', 'v1-provisional']);
-  assert.equal(all[1].explanation.engine, undefined);
+  assert.equal(all[1].explanation.engine, 'v2');
+  assert.equal(all[1].explanation.scoringVersion, 'v1-provisional');
+  assert.equal(all[1].explanation.coverage.level, 'full');
+  assert.equal(all[1].score, a.score, 'same weights and ranges, so the same score');
+});
+
+test('v1-provisional has every v2 behaviour: carry-forward, the High cap without a confirmed finding, coverage', { skip }, async () => {
+  const { wn } = await setup();
+  const t0 = new Date('2026-12-01T00:00:00Z');
+  await assessorWith(healthy(), async () => v1Engine(), () => t0).assess({ walletNetworkId: wn.id, force: true });
+  const first = await owner.riskAssessment.findFirst({ where: { walletNetworkId: wn.id }, orderBy: { calculatedAt: 'desc' } });
+  assert.ok(first.score > 0);
+  assert.ok(first.score <= 79, 'potential-only findings stop at High');
+  // The approvals provider fails next run: the spender finding is carried forward, not dropped.
+  const down = healthy({ approvals: () => { throw new ProviderError('provider_error', 'down'); } });
+  await assessorWith(down, async () => v1Engine(), () => new Date('2026-12-02T00:00:00Z')).assess({ walletNetworkId: wn.id, force: true });
+  const second = await owner.riskAssessment.findFirst({ where: { walletNetworkId: wn.id }, orderBy: { calculatedAt: 'desc' } });
+  assert.equal(second.scoringVersionId, 'v1-provisional');
+  assert.ok(second.explanation.carriedForwardCount >= 1, 'the open spender finding still counts');
+  assert.equal(second.score, first.score);
+  assert.equal(second.explanation.coverage.level, 'partial');
 });
 
 test('v2 carries an open finding forward when its check is not completed, and keeps its original timestamps', { skip }, async () => {
@@ -176,11 +199,15 @@ test('v2 prioritises priced tokens and reports the tokens it skipped', { skip },
   const a = await owner.riskAssessment.findFirst({ where: { walletNetworkId: wn.id } });
   assert.deepEqual([a.explanation.coverage.tokens.held, a.explanation.coverage.tokens.checked, a.explanation.coverage.tokens.skipped, a.explanation.coverage.tokens.pricedFirst], [20, 15, 5, true]);
   assert.equal(a.explanation.coverage.level, 'partial');
-  // v1 keeps provider order and the same limit.
+  // v1-provisional now does the same.
   asked.length = 0;
   await assessorWith(script, async () => v1Engine()).assess({ walletNetworkId: wn.id, force: true });
   assert.equal(asked.length, 15);
-  assert.ok(!asked.includes(priced), 'v1 keeps provider order');
+  assert.ok(asked.includes(priced), 'v1 checks the priced token first too');
+  // An assessment stored the old way kept provider order.
+  asked.length = 0;
+  await assessorWith(script, legacyV1).assess({ walletNetworkId: wn.id, force: true });
+  assert.ok(!asked.includes(priced), 'the old v1 rules kept provider order');
 });
 
 test('an active version the code cannot run stops the assessment and stores nothing', { skip }, async () => {
@@ -191,9 +218,9 @@ test('an active version the code cannot run stops the assessment and stores noth
   assert.equal(await owner.securityCheck.count({ where: { walletNetworkId: wn.id } }), 0);
 });
 
-test('API: v2 assessment adds state, coverage and contributions; a v1 assessment loads unchanged with unknown coverage', { skip }, async () => {
+test('API: v2 assessment adds state, coverage and contributions; an old-style v1 assessment loads unchanged with unknown coverage', { skip }, async () => {
   const { w, wn } = await setup();
-  await assessorWith(healthy({ address_security: () => ({ signals: sigs({ cybercrime: false }), dataSources: [], complete: true }), token_security: () => ({ signals: sigs({ is_honeypot: false }), attributes: {}, complete: true }), approvals: () => ({ items: [], complete: true }) }), async () => v1Engine(), () => new Date('2026-12-01T00:00:00Z')).assess({ walletNetworkId: wn.id, force: true });
+  await assessorWith(healthy({ address_security: () => ({ signals: sigs({ cybercrime: false }), dataSources: [], complete: true }), token_security: () => ({ signals: sigs({ is_honeypot: false }), attributes: {}, complete: true }), approvals: () => ({ items: [], complete: true }) }), legacyV1, () => new Date('2026-12-01T00:00:00Z')).assess({ walletNetworkId: wn.id, force: true });
   let net = (await security.walletSecurity(alice, w.id)).networks[0];
   assert.equal(net.assessment.engine, 'v1');
   assert.equal(net.assessment.scoringVersion, 'v1-provisional');
