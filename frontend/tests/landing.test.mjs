@@ -46,8 +46,10 @@ test("Docs is public and the old Features page sends visitors to Docs", () => {
   assert.ok(proxy.includes('"/docs"'), "/docs is public");
   assert.ok(!proxy.includes('"/features"'), "no Features page left to serve");
   assert.match(read("next.config.mjs"), /source: "\/features", destination: "\/docs"/);
-  const header = read("src/components/landing/site-header.js");
-  assert.ok(!header.includes("/features"), "no Features link at the top");
+  const header = read("src/components/landing/site-header.js") + read("src/components/landing/header-nav.js");
+  assert.ok(!header.includes('"/features"'), "no link to a Features page at the top");
+  assert.match(header, /FEATURES\.map/, "the Features drop-down lists every feature");
+  assert.match(header, /docHref\(f\.slug\)/, "each feature opens its own page");
 });
 
 test("every Docs page has a body, and every feature has its own Docs page", () => {
@@ -67,4 +69,11 @@ test("the landing page answers common questions", () => {
   const home = read("src/app/(marketing)/home/page.js");
   assert.match(home, /<Faq \/>/);
   assert.match(read("src/components/landing/faq.js"), /id="faq"/);
+  assert.match(home, /<ScanSection \/>/);
+});
+
+test("the quick scan offers only the networks the API scans", () => {
+  const api = read("../backend/src/modules/public-scan/public-scan.service.js");
+  const listed = [...api.slice(api.indexOf("SCAN_NETWORKS = [")).split("]")[0].matchAll(/'([a-z0-9-]+)'/g)].map((m) => m[1]);
+  assert.deepEqual(SUPPORTED_NETWORKS.filter((n) => n.ecosystem === "evm").map((n) => n.id).sort(), listed.sort());
 });

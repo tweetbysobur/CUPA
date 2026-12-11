@@ -170,3 +170,11 @@ export function monitoringEventsQuery(query) {
   }
   return { networkId: query.network === undefined ? undefined : networkId(query.network), cursor: query.cursor, limit };
 }
+
+// Shape only (0x and 40 hex characters); the service checks the EIP-55 checksum.
+export function evmAddressShape(value) {
+  if (typeof value !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(value)) {
+    throw new ValidationError('Enter an EVM address: 0x followed by 40 hexadecimal characters.', [{ field: 'address', code: 'INVALID_ADDRESS' }]);
+  }
+  return value;
+}

@@ -9,6 +9,7 @@ import { createPortfolioRouter } from '../modules/portfolio/portfolio.routes.js'
 import { createInvestigatorRouter } from '../modules/investigator/investigator.routes.js';
 import { createSafeTradeRouter } from '../modules/safe-trade/safe-trade.routes.js';
 import { createAuditRouter } from '../modules/audit/audit.routes.js';
+import { createPublicScanRouter } from '../modules/public-scan/public-scan.routes.js';
 
 // Central route registration. Product modules are added here once built.
 export function createApiRouter(deps) {
@@ -16,6 +17,7 @@ export function createApiRouter(deps) {
   router.use('/health', createHealthRouter(deps));
   router.use('/v1/auth', createAuthRouter(deps));
   router.use('/v1/networks', createNetworkRouter(deps));
+  router.use('/v1/scan', createPublicScanRouter(deps));
   router.use('/v1/wallets', createWalletRouter(deps));
   router.use('/v1/tokens', createTokenRouter(deps));
   router.use('/v1/portfolio', createPortfolioRouter(deps));

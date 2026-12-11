@@ -4,6 +4,7 @@ import { Hero } from "@/components/landing/hero";
 import { HowItWorks } from "@/components/landing/how-it-works";
 import { Networks } from "@/components/landing/networks";
 import { Safety } from "@/components/landing/safety";
+import { ScanSection } from "@/components/landing/scan-section";
 
 // The landing page. Signed-out visitors see it at "/" (the proxy rewrites "/" here when there is no session
 // cookie); signed-in visitors get the Overview at "/".
@@ -17,6 +18,7 @@ export default function LandingPage() {
     <>
       <Hero />
       <Networks />
+      <ScanSection />
       <HowItWorks />
       <FeaturesGrid />
       <Safety />
