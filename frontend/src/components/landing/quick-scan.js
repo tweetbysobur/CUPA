@@ -5,8 +5,12 @@ import { useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { SUPPORTED_NETWORKS } from "@/lib/networks";
 
-// Networks where the quick scan runs (GoPlus serves address reputation and approvals there).
-const SCAN_NETWORKS = SUPPORTED_NETWORKS.filter((n) => n.ecosystem === "evm");
+// The quick scan runs on every network, Solana first. Solana is read on-chain (token account
+// delegates and mint authorities). EVM uses GoPlus's address reputation and approval index.
+const SCAN_NETWORKS = SUPPORTED_NETWORKS;
+const EVM_RE = /^0x[0-9a-fA-F]{40}$/;
+const SOL_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const ecosystemOf = (id) => SCAN_NETWORKS.find((n) => n.id === id)?.ecosystem;
 const SHOWN = 8;
 const TONE = { critical: "bg-danger", high: "bg-danger", medium: "bg-warning", low: "bg-info", informational: "bg-unavailable" };
 const REASON = {
@@ -40,25 +44,80 @@ function Line({ tone, text, note }) {
   );
 }
 
+function Summary({ cells, blank }) {
+  return (
+    <dl className="grid grid-cols-3 gap-2">
+      {cells.map(([label, n]) => (
+        <div key={label} className="rounded-xl border border-[var(--landing-line)] px-3 py-2.5">
+          <dt className="text-[12px] text-[var(--landing-slate)]">{label}</dt>
+          <dd className="num mt-0.5 text-[20px] font-semibold text-[var(--landing-ink)]">{blank ? "–" : n}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function SolanaResult({ r }) {
+  const s = r.summary;
+  const rest = r.delegates.length - SHOWN;
+  return (
+    <div className="lp-in mt-5 space-y-5 border-t border-[var(--landing-line)] pt-5" aria-live="polite">
+      <p className="text-[13px] text-[var(--landing-slate)]">
+        <span className="num">{short(r.address)}</span> on {r.network.name}
+      </p>
+      <Summary blank={!!r.accountList} cells={[["Token accounts", s.accounts], ["Delegated", s.delegated], ["Risky tokens", s.riskyTokens]]} />
+
+      {r.accountList ? (
+        <Line tone="bg-unavailable" text={`Token accounts could not be read, because ${why(r.accountList)}. That is not a sign of safety. Try again in a minute.`} />
+      ) : (
+        <>
+          {s.delegated === 0 ? (
+            <Line tone="bg-success" text="No token account has a delegate, so no other address can move these tokens for you." />
+          ) : (
+            <ul className="space-y-3">
+              {r.delegates.slice(0, SHOWN).map((d) => (
+                <li key={d.tokenAccount} className="rounded-xl border border-[var(--landing-line)] p-3">
+                  <Line tone={TONE[d.severity] ?? "bg-unavailable"} text={d.title ?? "Not enough data to check this token account."} />
+                </li>
+              ))}
+              {rest > 0 && <li className="text-[13px] text-[var(--landing-slate)]">{rest} more token accounts. Add this address to your account to see them all.</li>}
+            </ul>
+          )}
+          {r.tokens.length === 0 ? (
+            <Line tone="bg-success" text="No held token lets another address move or pause your balance." />
+          ) : (
+            <ul className="space-y-3">
+              {r.tokens.slice(0, SHOWN).map((t) => (
+                <li key={t.token.address} className="rounded-xl border border-[var(--landing-line)] p-3">
+                  <Line tone={TONE[t.severity]} text={t.title} />
+                </li>
+              ))}
+            </ul>
+          )}
+          {s.tokenNotes > 0 && (
+            <p className="text-[13px] text-[var(--landing-slate)]">
+              {s.tokenNotes} held {s.tokenNotes === 1 ? "token has" : "tokens have"} a lower-level note, such as a freeze authority. Add this address to your account to see them.
+            </p>
+          )}
+        </>
+      )}
+
+      <p className="text-[13px] leading-relaxed text-[var(--landing-slate)]">
+        Read on-chain just now. Address reputation is not checked on Solana, no score is given and nothing is saved.
+      </p>
+    </div>
+  );
+}
+
 function Result({ r }) {
+  if (r.ecosystem === "solana") return <SolanaResult r={r} />;
   const rest = r.approvals.length - SHOWN;
   return (
     <div className="lp-in mt-5 space-y-5 border-t border-[var(--landing-line)] pt-5" aria-live="polite">
       <p className="text-[13px] text-[var(--landing-slate)]">
         <span className="num">{short(r.address)}</span> on {r.network.name}
       </p>
-      <dl className="grid grid-cols-3 gap-2">
-        {[
-          ["Approvals", r.summary.approvals],
-          ["Flagged", r.summary.flagged],
-          ["Unlimited", r.summary.unlimited],
-        ].map(([label, n]) => (
-          <div key={label} className="rounded-xl border border-[var(--landing-line)] px-3 py-2.5">
-            <dt className="text-[12px] text-[var(--landing-slate)]">{label}</dt>
-            <dd className="num mt-0.5 text-[20px] font-semibold text-[var(--landing-ink)]">{r.approvalList ? "–" : n}</dd>
-          </div>
-        ))}
-      </dl>
+      <Summary blank={!!r.approvalList} cells={[["Approvals", r.summary.approvals], ["Flagged", r.summary.flagged], ["Unlimited", r.summary.unlimited]]} />
 
       <Reputation check={r.reputation} />
 
@@ -105,8 +164,9 @@ export function QuickScan() {
   async function scan(e) {
     e.preventDefault();
     const a = address.trim();
-    if (!/^0x[0-9a-fA-F]{40}$/.test(a)) {
-      setState({ status: "error", message: "Enter an EVM address: 0x followed by 40 letters and numbers." });
+    const solana = ecosystemOf(network) === "solana";
+    if (solana ? !SOL_RE.test(a) : !EVM_RE.test(a)) {
+      setState({ status: "error", message: solana ? "Enter a Solana address, or pick an EVM network for a 0x address." : "Enter an EVM address: 0x followed by 40 letters and numbers." });
       return;
     }
     setState({ status: "loading" });
@@ -134,8 +194,15 @@ export function QuickScan() {
         <input
           id="scan-address"
           value={address}
-          onChange={(e) => setAddress(e.target.value)}
-          placeholder="0x…"
+          onChange={(e) => {
+            const v = e.target.value;
+            setAddress(v);
+            // A pasted address picks its own kind of network: 0x moves to Ethereum, base58 to Solana.
+            const t = v.trim();
+            if (EVM_RE.test(t) && ecosystemOf(network) !== "evm") setNetwork("ethereum");
+            else if (SOL_RE.test(t) && ecosystemOf(network) !== "solana") setNetwork("solana-mainnet");
+          }}
+          placeholder="Solana or 0x… address"
           autoComplete="off"
           spellCheck={false}
           inputMode="text"

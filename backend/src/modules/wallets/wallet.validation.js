@@ -178,3 +178,11 @@ export function evmAddressShape(value) {
   }
   return value;
 }
+
+// Shape only for the quick scan: an EVM address, or a base58 Solana public key. The service checks the rest.
+export function scanAddressShape(value) {
+  if (typeof value !== 'string' || !(/^0x[0-9a-fA-F]{40}$/.test(value) || /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value))) {
+    throw new ValidationError('Enter a Solana address or an EVM address (0x followed by 40 hexadecimal characters).', [{ field: 'address', code: 'INVALID_ADDRESS' }]);
+  }
+  return value;
+}

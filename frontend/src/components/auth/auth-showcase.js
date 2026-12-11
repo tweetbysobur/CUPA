@@ -85,9 +85,9 @@ function ProductPreview() {
         <img src="/brand/cupa-mark.svg" alt="" width={28} height={28} className="size-7" />
         <div>
           <p className="flex items-center gap-1.5 text-xs font-medium leading-tight">
-            <Dot tone="bg-danger" /> Unlimited USDC approval
+            <Dot tone="bg-danger" /> Token with a permanent delegate
           </p>
-          <p className="text-[11px] text-fg-3">Flagged as high risk. Revoke it in your wallet.</p>
+          <p className="text-[11px] text-fg-3">Flagged as high risk. Another address can move your balance.</p>
         </div>
       </div>
     </div>
@@ -103,7 +103,7 @@ export function AuthShowcase() {
       <div className="relative text-center">
         <h2 className="mx-auto max-w-md font-display text-[34px] font-semibold leading-tight tracking-tight">Know what your wallet is exposed to</h2>
         <p className="mx-auto mt-3 max-w-md text-[15px] leading-relaxed text-on-brand/80">
-          CUPA watches your wallets, flags risky token approvals and checks a transaction before you sign it. It never holds your keys or signs for you.
+          CUPA watches your wallets, flags risky token delegates and approvals and checks a transaction before you sign it. It never holds your keys or signs for you.
         </p>
       </div>
     </aside>

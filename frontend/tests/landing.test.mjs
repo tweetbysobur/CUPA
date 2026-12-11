@@ -72,8 +72,9 @@ test("the landing page answers common questions", () => {
   assert.match(home, /<ScanSection \/>/);
 });
 
-test("the quick scan offers only the networks the API scans", () => {
+test("the quick scan offers the networks the API scans, Solana first", () => {
   const api = read("../backend/src/modules/public-scan/public-scan.service.js");
   const listed = [...api.slice(api.indexOf("SCAN_NETWORKS = [")).split("]")[0].matchAll(/'([a-z0-9-]+)'/g)].map((m) => m[1]);
-  assert.deepEqual(SUPPORTED_NETWORKS.filter((n) => n.ecosystem === "evm").map((n) => n.id).sort(), listed.sort());
+  assert.deepEqual(SUPPORTED_NETWORKS.map((n) => n.id), listed);
+  assert.equal(listed[0], "solana-mainnet");
 });

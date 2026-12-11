@@ -321,7 +321,7 @@ export function ApprovalGuardian() {
   if (!wallets.length)
     return (
       <EmptyState title="No wallets yet">
-        Add an EVM or Solana address in <Link href="/wallets" className="underline">Wallet Intelligence</Link>. Approval Guardian checks ERC-20 approvals on EVM networks and token account delegates on Solana.
+        Add a Solana or EVM address in <Link href="/wallets" className="underline">Wallet Intelligence</Link>. Approval Guardian checks token account delegates on Solana and ERC-20 approvals on EVM networks.
       </EmptyState>
     );
 

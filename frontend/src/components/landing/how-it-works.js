@@ -10,7 +10,7 @@ const STEPS = [
   {
     icon: "refresh",
     title: "CUPA runs its checks",
-    text: "Address reputation, token approvals and the tokens you hold, plus delegates and mint authorities on Solana. A check that cannot run is shown as unavailable, never as safe.",
+    text: "Token delegates and mint authorities on Solana, address reputation and token approvals on EVM, and the tokens you hold. A check that cannot run is shown as unavailable, never as safe.",
   },
   {
     icon: "threat",
