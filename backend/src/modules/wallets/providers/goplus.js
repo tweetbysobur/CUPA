@@ -312,7 +312,12 @@ export function createGoPlusAdapter({
         cooldownUntil = now() + DEFAULT_COOLDOWN_MS;
         throw fail('rate_limited', 'GoPlus rate limit reached. Try again later.');
       }
-      // code 5000 ("system error") and anything else undocumented.
+      // code 5000 ("system error") and anything else undocumented. GoPlus sends 5000 now and then for a request
+      // that works a moment later, so it gets the same single retry as an HTTP 5xx.
+      if (attempt < retries && !signal?.aborted) {
+        await sleep(RETRY_DELAY_MS);
+        continue;
+      }
       throw fail('outage', 'GoPlus returned an error.');
     }
   }

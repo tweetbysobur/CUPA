@@ -10,6 +10,8 @@ import { AddressError, detectEcosystem, normaliseAddress } from './address.js';
 import { toWalletDto } from './wallet.dto.js';
 import { encodeHistoryCursor } from './wallet.validation.js';
 
+// The order every network list follows: Solana first, then the EVM chains as the app shows them.
+const NETWORK_ORDER = ['solana-mainnet', 'ethereum', 'base', 'arbitrum', 'bnb-smart-chain', 'polygon'];
 const MONITORING_OFF_REASON = 'Monitoring is off. Turn it on to start checking this network.';
 const INCLUDE = {
   walletNetworks: { include: { network: true }, orderBy: { createdAt: 'asc' } },
@@ -92,9 +94,11 @@ export function createWalletService({ prisma, retrieval, audit = noopAudit, now 
       return { networkId: network.id, address: normalised.display, ...result };
     },
 
-    // Solana is CUPA's main chain, so it leads every list ('solana' sorts after 'evm').
+    // Solana is CUPA's main chain, so it leads every list. The EVM chains follow in the order the app shows them.
     async listNetworks() {
-      const rows = await prisma.network.findMany({ orderBy: [{ ecosystem: 'desc' }, { name: 'asc' }] });
+      const rows = await prisma.network.findMany();
+      const rank = (id) => (NETWORK_ORDER.includes(id) ? NETWORK_ORDER.indexOf(id) : NETWORK_ORDER.length);
+      rows.sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name));
       return rows.map((n) => ({
         id: n.id,
         ecosystem: n.ecosystem,
