@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 const root = new URL("../src/app/", import.meta.url);
@@ -31,5 +31,14 @@ test("error copy has no em dashes and shows no raw error message", () => {
     const src = read(f);
     assert.ok(!src.includes("—"), f);
     assert.ok(!/error\.message/.test(src), f);
+  }
+});
+
+test("signed-out visitors on an unknown address get Page not found, not sign-in", () => {
+  const proxy = readFileSync(new URL("../src/proxy.js", import.meta.url), "utf8");
+  assert.ok(proxy.includes("APP_PATHS"), "only app pages redirect to sign-in");
+  const appDirs = readdirSync(new URL("(app)/", root), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
+  for (const dir of appDirs) {
+    assert.ok(proxy.includes(`"/${dir}"`), `/${dir} still needs a session`);
   }
 });
