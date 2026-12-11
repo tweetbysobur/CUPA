@@ -52,7 +52,7 @@ const QUESTIONS = [
   },
   {
     q: "How do alerts reach me?",
-    a: <p>In the app, whenever a finding opens, gets worse or is resolved on an address you added. Email and Telegram alerts stay off until you turn them on in Notifications.</p>,
+    a: <p>In the app, whenever a finding opens, gets worse or is resolved on an address you added. Email and Telegram alerts stay off until you turn them on in Notifications. Once linked, the CUPA bot on Telegram can also show your wallets, findings and alerts, and answer Investigator questions.</p>,
   },
   {
     q: "What if my wallet holds a lot of tokens?",

@@ -1,0 +1,208 @@
+// Telegram bot commands with fake services (MOCK). Proves which chats see account data, what each
+// command says and that limits apply. Not evidence that Telegram accepts the messages.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import express from 'express';
+import request from 'supertest';
+import { BOT_COMMANDS, chunkText, createTelegramBot, investigationText, parseCommand, scoreLine, sendInvestigationToTelegram } from '../src/modules/notifications/telegram-bot.js';
+import { createTelegramLinks } from '../src/modules/notifications/telegram.js';
+import { createTelegramWebhookRouter } from '../src/modules/notifications/notifications.routes.js';
+import { TooManyRequestsError, ValidationError } from '../src/utils/errors.js';
+
+const USER = '11111111-1111-4111-8111-111111111111';
+const INV = '22222222-2222-4222-8222-222222222222';
+const LINKED_CHAT = 42;
+const ADDR = '0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed';
+
+function fakePrisma({ verified = true, status = 'active' } = {}) {
+  return {
+    telegramLink: {
+      findUnique: async ({ where }) => {
+        if (where.chatId !== undefined) return where.chatId === BigInt(LINKED_CHAT) ? { userId: USER, chatId: BigInt(LINKED_CHAT) } : null;
+        return where.userId === USER ? { userId: USER, chatId: BigInt(LINKED_CHAT) } : null;
+      },
+    },
+    user: { findUnique: async () => ({ id: USER, status, deletedAt: null, emailVerifiedAt: verified ? new Date() : null }) },
+    investigation: {
+      findUnique: async () => ({ id: INV, userId: USER, question: 'Is my wallet ok?', status: 'completed', explanation: 'One approval is unlimited.', guardNotes: [], createdAt: new Date(), parentInvestigationId: null }),
+    },
+  };
+}
+
+function fakeServices(calls = []) {
+  const net = (over = {}) => ({ networkId: 'ethereum', name: 'Ethereum', assessment: { score: 12, category: 'low', atLeast: false, state: 'findings' }, findings: [{ id: 'f' }], unavailableChecks: [], assessmentPending: null, ...over });
+  return {
+    wallets: { listWallets: async (auth) => { calls.push(['wallets', auth.userId]); return { items: [{ id: 'w1', label: 'Main', address: ADDR }] }; } },
+    security: {
+      walletSecurity: async () => ({ networks: [net(), net({ networkId: 'base', name: 'Base', assessment: null, findings: [] })] }),
+      threats: async () => ({ counts: { critical: 0, high: 1, medium: 0, low: 0, informational: 0 }, items: [{ severity: 'high', title: 'Unlimited approval to an unverified contract', walletLabel: 'Main', walletAddress: ADDR, networkName: 'Ethereum' }] }),
+    },
+    publicScan: {
+      scan: async (networkId, address) => {
+        calls.push(['scan', networkId, address]);
+        return {
+          address, network: { id: networkId, name: networkId === 'base' ? 'Base' : 'Ethereum' },
+          reputation: { status: 'completed', outcome: 'no_indicator', severity: null, title: null },
+          approvalList: null,
+          summary: { approvals: 2, flagged: 1, unlimited: 1 },
+          approvals: [{ token: { symbol: 'USDT', address: ADDR }, spender: { name: null, address: ADDR }, outcome: 'potential_risk', severity: 'high', title: 'Spender is on a doubt list' }],
+        };
+      },
+    },
+    investigator: {
+      create: async (auth, body, opts) => { calls.push(['ask', body.question, opts]); return { id: INV }; },
+      list: async () => ({ items: [{ id: INV }] }),
+      get: async () => ({ id: INV, question: 'Is my wallet ok?', status: 'completed', explanation: 'One approval is unlimited.', guardNotes: [] }),
+      reportPdf: async () => ({ filename: 'cupa-report.pdf', buffer: Buffer.from('%PDF') }),
+    },
+    notifications: {
+      list: async () => ({ items: [{ severity: 'critical', title: 'New risky approval', createdAt: '2026-12-11T18:20:00.000Z' }] }),
+      preferences: async () => ({ externalChannels: [{ channel: 'telegram', enabled: false, minSeverity: 'high' }] }),
+      setPreferences: async (auth, body) => { calls.push(['prefs', body]); return { externalChannels: [{ channel: 'telegram', enabled: body.enabled, minSeverity: 'high' }] }; },
+    },
+  };
+}
+
+function fakeLimiter(over = new Set()) {
+  const hits = [];
+  return { hits, async hit(scope, id) { hits.push([scope, id]); if (over.has(scope)) throw new TooManyRequestsError(600); } };
+}
+
+const say = async (bot, chatId, text, extra = {}) => (await bot.handle({ chatId, text, ...extra }));
+const textOf = (msgs) => msgs.map((m) => m.text ?? '').join('\n');
+
+test('parseCommand reads the command, a bot suffix and the arguments', () => {
+  assert.deepEqual(parseCommand('/scan 0xabc base'), { name: 'scan', args: '0xabc base' });
+  assert.deepEqual(parseCommand('/Wallets@CupaBot'), { name: 'wallets', args: '' });
+  assert.equal(parseCommand('hello'), null);
+});
+
+test('a chat that is not linked sees no account data and gets the scan and the way to link', async () => {
+  const calls = [];
+  const bot = createTelegramBot({ prisma: fakePrisma(), services: fakeServices(calls) });
+  for (const cmd of ['/wallets', '/findings', '/alerts', '/alerts_on', '/ask is it safe', '/answer', '/report']) {
+    const t = textOf(await say(bot, 7, cmd));
+    assert.match(t, /not linked to a CUPA account/, cmd);
+  }
+  assert.match(textOf(await say(bot, 7, '/help')), /\/scan <address>/);
+  assert.equal(calls.length, 0);
+});
+
+test('a linked chat gets wallets with scores, findings and alerts', async () => {
+  const bot = createTelegramBot({ prisma: fakePrisma(), services: fakeServices() });
+  const w = textOf(await say(bot, LINKED_CHAT, '/wallets'));
+  assert.match(w, /1\. Main \(0x5aae…eaed\)/);
+  assert.match(w, /Ethereum: Low risk, 12 of 100, 1 open finding/);
+  assert.match(w, /Base: Not assessed yet/);
+  assert.doesNotMatch(w, /safe/i);
+  assert.match(textOf(await say(bot, LINKED_CHAT, '/findings')), /1 open finding: 1 high\.\n\nHigh: Unlimited approval to an unverified contract \(Main, Ethereum\)/);
+  const a = textOf(await say(bot, LINKED_CHAT, '/alerts'));
+  assert.match(a, /Critical, 2026-12-11 18:20 UTC\nNew risky approval/);
+  assert.match(a, /Telegram alerts are off/);
+  const help = textOf(await say(bot, LINKED_CHAT, '/start'));
+  for (const [c] of BOT_COMMANDS) assert.match(help, new RegExp(`/${c} - `));
+});
+
+test('alerts on and off change only the Telegram preference', async () => {
+  const calls = [];
+  const bot = createTelegramBot({ prisma: fakePrisma(), services: fakeServices(calls) });
+  assert.match(textOf(await say(bot, LINKED_CHAT, '/alerts_on')), /on\. CUPA will send alerts of high severity and above/);
+  assert.match(textOf(await say(bot, LINKED_CHAT, '/alerts_off')), /Telegram alerts are off/);
+  assert.deepEqual(calls.filter((c) => c[0] === 'prefs').map((c) => c[1]), [{ channel: 'telegram', enabled: true }, { channel: 'telegram', enabled: false }]);
+});
+
+test('scan works without an account, under the landing page limits keyed by chat', async () => {
+  const calls = [];
+  const limiter = fakeLimiter();
+  const bot = createTelegramBot({ prisma: fakePrisma(), limiter, services: fakeServices(calls) });
+  const t = textOf(await say(bot, 7, `/scan ${ADDR} base`));
+  assert.match(t, /Quick scan of 0x5aae…eaed on Base/);
+  assert.match(t, /Approvals: 2, flagged: 1, unlimited: 1/);
+  assert.match(t, /High: Spender is on a doubt list \(USDT to 0x5aae…eaed\)/);
+  assert.deepEqual(limiter.hits, [['public_scan_ip', 'telegram:7'], ['public_scan_all', 'all']]);
+  assert.deepEqual(calls[0], ['scan', 'base', ADDR]);
+  // Bad input is answered before any limit is spent.
+  assert.match(textOf(await say(bot, 7, '/scan 0x123')), /Enter an EVM address/);
+  assert.match(textOf(await say(bot, 7, `/scan ${ADDR} solana`)), /covers ethereum, base/);
+  assert.equal(limiter.hits.length, 2);
+  const capped = createTelegramBot({ prisma: fakePrisma(), limiter: fakeLimiter(new Set(['public_scan_ip'])), services: fakeServices() });
+  assert.match(textOf(await say(capped, 7, `/scan ${ADDR}`)), /limit for this for now\. Try again in 10 minutes/);
+});
+
+test('ask queues an investigation that reports to Telegram, answer and report read the latest', async () => {
+  const calls = [];
+  const limiter = fakeLimiter();
+  const bot = createTelegramBot({ prisma: fakePrisma(), limiter, services: fakeServices(calls) });
+  assert.match(textOf(await say(bot, LINKED_CHAT, '/ask')), /Add your question/);
+  assert.match(textOf(await say(bot, LINKED_CHAT, '/ask Which approvals look risky?')), /answer will be sent here/);
+  assert.deepEqual(calls.find((c) => c[0] === 'ask'), ['ask', 'Which approvals look risky?', { notify: 'telegram' }]);
+  assert.deepEqual(limiter.hits, [['investigation_user', USER]]);
+  assert.match(textOf(await say(bot, LINKED_CHAT, '/answer')), /You asked: Is my wallet ok\?\n\nOne approval is unlimited\./);
+  assert.match(textOf(await say(bot, LINKED_CHAT, '/report')), /cannot be sent from this chat yet/);
+  const doc = await say(bot, LINKED_CHAT, '/report', { canSendFiles: true });
+  assert.equal(doc[0].document.filename, 'cupa-report.pdf');
+});
+
+test('service errors that are safe to show are passed on, others are not', async () => {
+  const services = fakeServices();
+  services.investigator.create = async () => { throw new ValidationError('Ask a question of 3 to 2000 characters.'); };
+  services.security.threats = async () => { throw new Error('db password leaked in message'); };
+  const bot = createTelegramBot({ prisma: fakePrisma(), services });
+  assert.match(textOf(await say(bot, LINKED_CHAT, '/ask hi')), /3 to 2000 characters/);
+  const t = textOf(await say(bot, LINKED_CHAT, '/findings'));
+  assert.doesNotMatch(t, /password/);
+  assert.match(t, /did not work just now/);
+});
+
+test('an account that is disabled reads as not linked', async () => {
+  const bot = createTelegramBot({ prisma: fakePrisma({ status: 'disabled' }), services: fakeServices() });
+  assert.match(textOf(await say(bot, LINKED_CHAT, '/wallets')), /not linked/);
+});
+
+test('score lines follow the app: never safe, zero without full coverage is neutral', () => {
+  assert.equal(scoreLine({ assessment: { score: 0, state: 'no_indicators_partial' } }), 'No risk indicators in the checks that ran, but coverage is incomplete');
+  assert.equal(scoreLine({ assessment: { score: 40, category: 'medium', atLeast: true } }), 'Medium risk, at least 40 of 100');
+  assert.equal(scoreLine({ assessment: null, unavailableChecks: [{}] }), 'Not assessed: every check was unavailable');
+});
+
+test('long text is split under the limit on line breaks', () => {
+  const parts = chunkText(['a'.repeat(30), 'b'.repeat(30), 'c'.repeat(30)].join('\n'), 64);
+  assert.deepEqual(parts, [`${'a'.repeat(30)}\n${'b'.repeat(30)}`, 'c'.repeat(30)]);
+  assert.ok(chunkText('x'.repeat(150), 64).every((p) => p.length <= 64));
+  assert.match(investigationText({ question: 'q', status: 'failed', failureReason: 'Ask again.' }), /could not be answered\. Ask again\./);
+});
+
+test('worker sends a finished answer only to the linked chat', async () => {
+  const sent = [];
+  const sender = { configured: true, sendMessage: async (chatId, text) => sent.push([String(chatId), text]) };
+  assert.deepEqual(await sendInvestigationToTelegram({ prisma: fakePrisma(), sender, investigationId: INV }), { sent: true });
+  assert.equal(sent[0][0], String(LINKED_CHAT));
+  assert.match(sent[0][1], /One approval is unlimited/);
+  assert.deepEqual(await sendInvestigationToTelegram({ prisma: fakePrisma(), sender: { configured: false }, investigationId: INV }), { sent: false });
+});
+
+test('webhook: wrong secret 401, inline reply without a token, Bot API sends with one', async () => {
+  const config = { telegram: { botUsername: 'CupaBot', webhookSecret: 'wh-secret-1234567890', botToken: null } };
+  const bot = createTelegramBot({ prisma: fakePrisma(), services: fakeServices() });
+  const update = { message: { chat: { id: LINKED_CHAT, type: 'private' }, text: '/findings' } };
+  const app = (sender) => {
+    const a = express();
+    a.use(express.json());
+    a.use('/t', createTelegramWebhookRouter({ config, telegramLinks: createTelegramLinks({ prisma: fakePrisma(), config, bot }), telegramSender: sender }));
+    return a;
+  };
+  await request(app({ configured: false })).post('/t/webhook').set('x-telegram-bot-api-secret-token', 'nope').send(update).expect(401);
+  const inline = await request(app({ configured: false })).post('/t/webhook').set('x-telegram-bot-api-secret-token', 'wh-secret-1234567890').send(update).expect(200);
+  assert.equal(inline.body.method, 'sendMessage');
+  assert.equal(inline.body.chat_id, LINKED_CHAT);
+  assert.match(inline.body.text, /1 open finding/);
+  const sent = [];
+  const sender = { configured: true, sendMessage: async (id, text) => sent.push([id, text]), sendDocument: async (id, doc) => sent.push([id, doc.filename]) };
+  const viaApi = await request(app(sender)).post('/t/webhook').set('x-telegram-bot-api-secret-token', 'wh-secret-1234567890').send(update).expect(200);
+  assert.deepEqual(viaApi.body, { ok: true });
+  assert.equal(sent.length, 1);
+  assert.match(sent[0][1], /1 open finding/);
+  // Groups are ignored.
+  const group = await request(app(sender)).post('/t/webhook').set('x-telegram-bot-api-secret-token', 'wh-secret-1234567890').send({ message: { chat: { id: 5, type: 'group' }, text: '/wallets' } }).expect(200);
+  assert.deepEqual(group.body, { ok: true });
+});

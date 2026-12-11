@@ -3,7 +3,15 @@ import { Router } from 'express';
 import { requireVerifiedUser } from '../../middleware/auth.js';
 import { sendSuccess } from '../../utils/response.js';
 import { ValidationError } from '../../utils/errors.js';
-import { createTelegramLinks } from './telegram.js';
+import { createTelegramLinks, createTelegramSender } from './telegram.js';
+import { createTelegramBot } from './telegram-bot.js';
+import { createWalletService } from '../wallets/wallet.service.js';
+import { createProviderRegistry } from '../wallets/providers/registry.js';
+import { createWalletDataRetrieval } from '../wallets/providers/retrieval.js';
+import { createSecurityService } from '../security/security.service.js';
+import { apiQueue } from '../security/security.routes.js';
+import { createPublicScanService } from '../public-scan/public-scan.service.js';
+import { createInvestigatorService } from '../investigator/investigator.service.js';
 import { createNotificationsService, parseListQuery, parsePreferences } from './notifications.service.js';
 
 const noBody = (b) => {
@@ -36,14 +44,43 @@ export function createNotificationsRouter(deps) {
   return router;
 }
 
+// The bot's commands read the account through the same services as the app.
+function botFor(deps) {
+  const { prisma, audit } = deps;
+  return createTelegramBot({
+    prisma,
+    limiter: deps.limiter,
+    log: deps.logger?.child?.({ module: 'telegram' }) ?? deps.logger,
+    services: {
+      wallets: deps.walletService ?? createWalletService({ prisma, audit, retrieval: null }),
+      security: deps.securityService ?? createSecurityService({ prisma, audit, queue: deps.queue ?? apiQueue(prisma) }),
+      publicScan: deps.publicScanService ?? createPublicScanService({ prisma, retrieval: createWalletDataRetrieval({ registry: createProviderRegistry(deps.providerAdapters ?? []) }) }),
+      investigator: deps.investigatorService ?? createInvestigatorService({ prisma, queue: deps.queue ?? apiQueue(prisma) }),
+      notifications: deps.notificationsService ?? createNotificationsService({ prisma, config: deps.config, audit }),
+    },
+  });
+}
+
 // Public. Telegram calls this with its secret header. Only the secret authenticates the request.
+// With the bot token set, every message goes out through the Bot API in order and the response is
+// empty. Without it, the first text goes back in the webhook response, which needs no token.
 export function createTelegramWebhookRouter(deps) {
-  const telegram = deps.telegramLinks ?? createTelegramLinks({ prisma: deps.prisma, config: deps.config, audit: deps.audit });
+  const sender = deps.telegramSender ?? createTelegramSender({ botToken: deps.config?.telegram?.botToken });
+  const telegram = deps.telegramLinks ?? createTelegramLinks({ prisma: deps.prisma, config: deps.config, audit: deps.audit, bot: deps.telegramBot ?? botFor(deps) });
   const router = Router();
   router.post('/webhook', async (req, res) => {
-    const out = await telegram.handleUpdate(req.body, req.get('x-telegram-bot-api-secret-token'));
+    const out = await telegram.handleUpdate(req.body, req.get('x-telegram-bot-api-secret-token'), { canSendFiles: sender.configured });
     if (out.status === 401) return res.status(401).json({ success: false, error: { code: 'UNAUTHORIZED', message: 'Unauthorized.' } });
-    return res.status(200).json(out.reply ?? { ok: true });
+    if (!sender.configured || !out.messages?.length) return res.status(200).json(out.reply ?? { ok: true });
+    try {
+      for (const m of out.messages) {
+        if (m.document) await sender.sendDocument(out.chatId, m.document, m.caption);
+        else await sender.sendMessage(out.chatId, m.text);
+      }
+    } catch (err) {
+      deps.logger?.warn?.({ err: String(err?.message) }, 'telegram reply failed');
+    }
+    return res.status(200).json({ ok: true });
   });
   return router;
 }

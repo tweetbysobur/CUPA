@@ -5,13 +5,17 @@ import { PermanentJobError, exponentialBackoff } from '../../infrastructure/queu
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function validatePayload(p) {
   if (!UUID_RE.test(p?.investigationId ?? '')) throw new PermanentJobError('investigationId is required');
+  if (p.notify !== undefined && p.notify !== 'telegram') throw new PermanentJobError('notify must be telegram');
 }
 const BACKOFF = exponentialBackoff({ baseMs: 30000, maxMs: 300000 });
 
 export const investigationKey = (id) => `investigation.run:${id}`;
-export const enqueueInvestigation = (queue, investigationId) => queue.enqueue('investigation.run', { investigationId }, { dedupKey: investigationKey(investigationId) });
+export const enqueueInvestigation = (queue, investigationId, { notify = null } = {}) =>
+  queue.enqueue('investigation.run', { investigationId, ...(notify ? { notify } : {}) }, { dedupKey: investigationKey(investigationId) });
 
-export function registerInvestigationJobs(registry, { orchestrator, prisma }) {
+// afterRun(investigationId, payload) runs once the investigation has finished or failed, for
+// example to send the answer to Telegram. Its failure never fails the job.
+export function registerInvestigationJobs(registry, { orchestrator, prisma, afterRun = null }) {
   registry.register('investigation.run', {
     maxAttempts: 1,
     backoff: BACKOFF,
@@ -25,8 +29,10 @@ export function registerInvestigationJobs(registry, { orchestrator, prisma }) {
           where: { id: payload.investigationId, status: { in: ['queued', 'running'] } },
           data: { status: 'failed', failureReason: 'The investigation stopped unexpectedly.', completedAt: new Date() },
         });
+        await afterRun?.(payload.investigationId, payload).catch(() => {});
         throw new PermanentJobError('investigation failed');
       }
+      await afterRun?.(payload.investigationId, payload).catch(() => {});
     },
   });
 }
