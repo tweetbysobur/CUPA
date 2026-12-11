@@ -12,7 +12,7 @@ export function Hero() {
         <p className="mx-auto mt-5 max-w-[540px] text-[16px] leading-relaxed text-fg-2 sm:text-[17px]">
           CUPA scores your wallet&apos;s risk, flags risky token approvals and checks a transaction before you sign it. It never holds your keys or signs for you.
         </p>
-        <div className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
+        <div className="mt-8 flex flex-col-reverse items-stretch justify-center gap-3 sm:flex-row sm:items-center">
           <a
             href="#networks"
             className="inline-flex h-11 items-center justify-center rounded-md border border-border bg-surface px-5 text-[15px] font-medium text-fg shadow-[0_1px_2px_rgba(20,27,77,0.06)] transition-colors hover:bg-surface-2"
