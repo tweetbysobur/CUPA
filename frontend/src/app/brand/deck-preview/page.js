@@ -24,9 +24,9 @@ export default function DeckPreview() {
         <p className="mt-1 text-sm text-fg-3">Every part of CUPA as a card. Open one to see more, or go to its page.</p>
       </header>
       <LayoutGroup>
-        <div className="relative flex-1">
+        <div data-fill className="relative flex-1 md:min-h-0">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:h-full lg:grid-cols-3 lg:grid-rows-[repeat(4,minmax(176px,1fr))] xl:grid-cols-4 xl:grid-rows-[repeat(3,minmax(184px,1fr))]">
-            <DeckCard id="portfolio" title="Portfolio value · Example" href="/" onUnfold={unfold} brand className="sm:col-span-2">
+            <DeckCard id="portfolio" title="Portfolio value · Example" href="/" onUnfold={unfold} brand className="sm:col-span-2" backdrop={<svg viewBox="0 0 200 200" aria-hidden="true" className="pointer-events-none absolute -bottom-24 -right-10 -z-10 size-72 opacity-50"><defs><linearGradient id="deck-ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#0AD5FD" /><stop offset="1" stopColor="#9472FF" /></linearGradient></defs><circle cx="100" cy="100" r="72" fill="none" stroke="url(#deck-ring)" strokeWidth="26" /></svg>}>
               <p className="text-[40px] font-semibold leading-none tracking-tight"><Figure value={24816.4} format={{ style: "currency", currency: "USD" }} className="num" /></p>
               <p className="mt-3 text-[13px]"><span className="glass num rounded-md px-2 py-0.5 font-medium">▲ $312.08 (1.27%)</span> over 7 days</p>
               <p className="mt-auto pt-3 text-xs text-on-brand/90">Example figures.</p>

@@ -435,7 +435,7 @@ export function Overview() {
 
   return (
     <LayoutGroup>
-      <div ref={wrapRef} className="relative flex-1 scroll-mt-4">
+      <div ref={wrapRef} data-fill className="relative flex-1 scroll-mt-4 md:min-h-0">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:h-full lg:grid-cols-3 lg:grid-rows-[repeat(4,minmax(176px,1fr))] xl:grid-cols-4 xl:grid-rows-[repeat(3,minmax(184px,1fr))]">
           <DeckCard
             id="portfolio"
