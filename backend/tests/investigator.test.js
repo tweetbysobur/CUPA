@@ -32,6 +32,8 @@ test('entity extraction is deterministic and finds addresses and networks', () =
   assert.deepEqual(e.solanaAddresses, [SOL]);
   assert.ok(e.networks.includes('base') && e.networks.includes('solana-mainnet'));
   assert.deepEqual(extractEntities('what is a hash').txHashes, []);
+  assert.deepEqual(extractEntities('my wallet on Solana mainnet').networks, ['solana-mainnet']);
+  assert.deepEqual(extractEntities('my wallet on mainnet').networks, ['ethereum']);
 });
 
 test('guard removes unverified addresses, scores and safe claims', () => {
