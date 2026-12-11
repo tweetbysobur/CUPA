@@ -6,8 +6,8 @@ import { ProductShot } from "@/components/landing/product-shot";
 export function Hero() {
   return (
     <section aria-labelledby="hero-title" className="landing-wash px-4 pt-12 sm:px-6 sm:pt-20">
-      <div className="mx-auto grid max-w-[1200px] gap-8 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-end lg:gap-16">
-        <h1 id="hero-title" className="font-display text-[40px] font-semibold leading-[1.04] tracking-[-0.035em] sm:text-[64px]">
+      <div className="mx-auto grid max-w-[1200px] gap-8 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:items-end lg:gap-16">
+        <h1 id="hero-title" className="font-display text-[40px] font-semibold leading-[1.04] tracking-[-0.035em] sm:text-[56px] md:text-[64px] lg:text-[52px] xl:text-[64px]">
           <span className="lp-rise block text-[var(--landing-ink)]">Know what your wallet</span>
           <span className="lp-rise block text-brand" style={{ animationDelay: "90ms" }}>
             is exposed to
