@@ -4,7 +4,7 @@ import { QuickScan } from "@/components/landing/quick-scan";
 
 // What an account adds on top of the quick scan. Each line is a part of the app that works today.
 const ACCOUNT = [
-  { icon: "network", text: "All six networks, Solana included" },
+  { icon: "network", text: "All six networks, Solana first" },
   { icon: "threat", text: "A risk score with every check and finding behind it" },
   { icon: "bell", text: "Background checks, with an alert in the app or on Telegram when something critical changes" },
   { icon: "investigator", text: "Ask the AI Investigator about your own addresses and download its report" },
@@ -20,7 +20,7 @@ export function ScanSection() {
             Scan an address now
           </h2>
           <p className="mt-4 max-w-[540px] text-[16px] leading-relaxed text-[var(--landing-slate)] sm:text-[17px]">
-            Paste any EVM address to see its token approvals and whether it has been reported for risk. No account needed.
+            Paste any Solana address to see its token delegates and risky tokens, or an EVM address to see its approvals and risk reports. No account needed.
           </p>
           <div className="mt-8">
             <QuickScan />

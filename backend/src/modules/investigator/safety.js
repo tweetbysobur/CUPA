@@ -7,13 +7,14 @@ const SOLANA_ADDRESS = /\b[1-9A-HJ-NP-Za-km-z]{32,44}\b/g;
 const SOLANA_SECRET = /\b[1-9A-HJ-NP-Za-km-z]{64,90}\b/;
 const KEY_WORDS = /\b(seed phrase|recovery phrase|secret recovery|mnemonic|private key|secret key|keystore)\b/i;
 const TX_WORDS = /\b(transaction|tx|hash|txid|signature)\b/i;
+// Solana first, as CUPA's main chain. A bare "mainnet" means Ethereum, but "Solana mainnet" does not.
 const NETWORK_WORDS = [
-  ['ethereum', /\b(ethereum|eth mainnet|mainnet)\b/i],
+  ['solana-mainnet', /\b(solana|sol)\b/i],
+  ['ethereum', /\b(ethereum|eth mainnet)\b|(?<!solana\s)\bmainnet\b/i],
   ['base', /\bbase\b/i],
   ['bnb-smart-chain', /\b(bnb|bsc|binance)\b/i],
   ['arbitrum', /\barbitrum\b/i],
   ['polygon', /\b(polygon|matic)\b/i],
-  ['solana-mainnet', /\bsolana\b/i],
 ];
 
 // Returns a reason string when the text must not be accepted, otherwise null.

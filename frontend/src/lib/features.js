@@ -46,9 +46,9 @@ export const FEATURES = [
     name: "Approval Guardian",
     icon: "approval",
     href: "/guardian",
-    summary: "The token approvals and delegates your wallets have granted, read on-chain.",
+    summary: "The token delegates and approvals your wallets have granted, read on-chain.",
     how: [
-      "CUPA reads ERC-20 approvals and Solana token account delegates for your wallets.",
+      "CUPA reads Solana token account delegates and ERC-20 approvals for your wallets.",
       "Each one shows the token, who can spend it and how much, including unlimited approvals.",
       "To revoke one, CUPA prepares the transaction and you approve it in your own wallet.",
     ],
@@ -61,7 +61,7 @@ export const FEATURES = [
     href: "/safe-trade",
     summary: "Check a transaction before you sign it.",
     how: [
-      "Paste an EVM call, or a Solana transaction as the site passes it to your wallet.",
+      "Paste a Solana transaction as the site passes it to your wallet, or an EVM call.",
       "CUPA decodes it and checks the contracts and tokens involved.",
       "Where a provider can simulate on the network, add your address to see the expected asset changes.",
     ],

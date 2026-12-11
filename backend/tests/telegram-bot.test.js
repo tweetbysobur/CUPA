@@ -122,11 +122,36 @@ test('scan works without an account, under the landing page limits keyed by chat
   assert.deepEqual(limiter.hits, [['public_scan_ip', 'telegram:7'], ['public_scan_all', 'all']]);
   assert.deepEqual(calls[0], ['scan', 'base', ADDR]);
   // Bad input is answered before any limit is spent.
-  assert.match(textOf(await say(bot, 7, '/scan 0x123')), /Enter an EVM address/);
-  assert.match(textOf(await say(bot, 7, `/scan ${ADDR} solana`)), /covers ethereum, base/);
+  assert.match(textOf(await say(bot, 7, '/scan 0x123')), /Enter a Solana address, or an EVM address/);
+  assert.match(textOf(await say(bot, 7, `/scan ${ADDR} solana`)), /That is an EVM address/);
+  assert.match(textOf(await say(bot, 7, `/scan ${ADDR} optimism`)), /covers solana, ethereum/);
   assert.equal(limiter.hits.length, 2);
   const capped = createTelegramBot({ prisma: fakePrisma(), limiter: fakeLimiter(new Set(['public_scan_ip'])), services: fakeServices() });
   assert.match(textOf(await say(capped, 7, `/scan ${ADDR}`)), /limit for this for now\. Try again in 10 minutes/);
+});
+
+test('a Solana address scans on Solana by default and lists delegates and risky tokens', async () => {
+  const calls = [];
+  const services = fakeServices(calls);
+  services.publicScan.scan = async (networkId, address) => {
+    calls.push(['scan', networkId, address]);
+    return {
+      ecosystem: 'solana', address, network: { id: networkId, name: 'Solana Mainnet' }, accountList: null,
+      summary: { accounts: 3, delegated: 1, fullBalance: 1, riskyTokens: 1, tokenNotes: 2 },
+      delegates: [{ outcome: 'confirmed_finding', severity: 'medium', title: 'USDC token account A111…1111: Toke…5DA can transfer your whole balance without asking you again' }],
+      tokens: [{ outcome: 'confirmed_finding', severity: 'high', title: "Mint So11…1112: Toke…5DA is a permanent delegate and can move any holder's balance" }],
+    };
+  };
+  const bot = createTelegramBot({ prisma: fakePrisma(), limiter: fakeLimiter(), services });
+  const SOL = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM';
+  const t = textOf(await say(bot, 7, `/scan ${SOL}`));
+  assert.deepEqual(calls[0], ['scan', 'solana-mainnet', SOL]);
+  assert.match(t, /Quick scan of 9WzDXw…AWWM on Solana Mainnet/);
+  assert.match(t, /Token accounts: 3, with a delegate: 1, whole balance delegated: 1/);
+  assert.match(t, /Medium: USDC token account/);
+  assert.match(t, /High: Mint So11/);
+  assert.match(t, /2 held tokens have a lower-level note/);
+  assert.match(textOf(await say(bot, 7, `/scan ${SOL} base`)), /That is a Solana address/);
 });
 
 test('ask queues an investigation that reports to Telegram, answer and report read the latest', async () => {

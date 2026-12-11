@@ -7,7 +7,7 @@ export const metadata = { title: "Wallet Intelligence · CUPA" };
 export default function WalletsPage() {
   return (
     <>
-      <PageHeader title="Wallet Intelligence" description="Balances, transfers, DEX trades and security for EVM and Solana addresses you watch." />
+      <PageHeader title="Wallet Intelligence" description="Balances, transfers, DEX trades and security for Solana and EVM addresses you watch." />
       <Suspense>
         <WalletList />
       </Suspense>

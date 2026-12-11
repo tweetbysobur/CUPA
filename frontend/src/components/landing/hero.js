@@ -16,7 +16,7 @@ export function Hero() {
 
         <div className="lg:pb-2">
           <p className="lp-rise max-w-[460px] text-[16px] leading-relaxed text-[var(--landing-slate)] sm:text-[17px]" style={{ animationDelay: "180ms" }}>
-            CUPA scores your wallet&apos;s risk, flags risky token approvals and checks a transaction before you sign it. It never holds your keys or signs for you.
+            CUPA scores your wallet&apos;s risk, flags risky token delegates and approvals and checks a transaction before you sign it. It never holds your keys or signs for you.
           </p>
           <div className="lp-rise mt-6 flex flex-col gap-3 sm:flex-row sm:items-center" style={{ animationDelay: "260ms" }}>
             <Link

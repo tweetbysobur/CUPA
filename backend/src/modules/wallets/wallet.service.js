@@ -92,8 +92,9 @@ export function createWalletService({ prisma, retrieval, audit = noopAudit, now 
       return { networkId: network.id, address: normalised.display, ...result };
     },
 
+    // Solana is CUPA's main chain, so it leads every list ('solana' sorts after 'evm').
     async listNetworks() {
-      const rows = await prisma.network.findMany({ orderBy: [{ ecosystem: 'asc' }, { name: 'asc' }] });
+      const rows = await prisma.network.findMany({ orderBy: [{ ecosystem: 'desc' }, { name: 'asc' }] });
       return rows.map((n) => ({
         id: n.id,
         ecosystem: n.ecosystem,

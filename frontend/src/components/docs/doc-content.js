@@ -129,7 +129,7 @@ function FindingsAndChecks() {
         ))}
       </dl>
       <H2>What a wallet&apos;s checks cover</H2>
-      <p>Address reputation, token approvals and the tokens it holds, plus token delegates and mint authorities on Solana.</p>
+      <p>On Solana, token delegates and mint authorities. On EVM networks, address reputation and token approvals. On both, the tokens it holds.</p>
       <H2>When only some checks run</H2>
       <p>The wallet shows as partly checked. If a wallet holds many tokens, some may wait for a later run, and CUPA says how many.</p>
     </>
@@ -190,7 +190,7 @@ export const FEATURE_DETAILS = {
   "safe-trade-engine": (
     <>
       <H2>What to paste</H2>
-      <p>For an EVM network, paste the contract, data and value of the call. For Solana, paste the transaction as the site passes it to your wallet.</p>
+      <p>For Solana, paste the transaction as the site passes it to your wallet. For an EVM network, paste the contract, data and value of the call.</p>
       <p>When a simulation cannot run, CUPA says why.</p>
     </>
   ),

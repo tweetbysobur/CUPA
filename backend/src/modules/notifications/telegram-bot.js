@@ -11,6 +11,7 @@ const SEVERITY_LABEL = { critical: 'Critical', high: 'High', medium: 'Medium', l
 const CATEGORY_LABEL = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low', informational: 'No indicators' };
 const SEVERITY_ORDER = ['critical', 'high', 'medium', 'low', 'informational'];
 const NETWORK_ALIASES = {
+  sol: 'solana-mainnet', solana: 'solana-mainnet', 'solana-mainnet': 'solana-mainnet',
   eth: 'ethereum', ethereum: 'ethereum', base: 'base', arbitrum: 'arbitrum', arb: 'arbitrum',
   bnb: 'bnb-smart-chain', bsc: 'bnb-smart-chain', 'bnb-smart-chain': 'bnb-smart-chain', polygon: 'polygon', matic: 'polygon',
 };
@@ -33,7 +34,7 @@ export const BOT_COMMANDS = [
   ['ask', 'Ask the AI Investigator about your wallets'],
   ['answer', 'Your latest Investigator answer'],
   ['report', 'Your latest Investigator answer as a PDF'],
-  ['scan', 'Quick scan of any EVM address'],
+  ['scan', 'Quick scan of any Solana or EVM address'],
   ['help', 'What this bot can do'],
 ];
 
@@ -99,7 +100,7 @@ function helpText(linked) {
     return [
       'This chat is not linked to a CUPA account.',
       '',
-      '/scan <address> [network] checks any EVM address for risky approvals and risk reports. Networks: ethereum, base, arbitrum, bnb, polygon. Ethereum is the default.',
+      '/scan <address> [network] checks any Solana address for token delegates and risky tokens, or any EVM address for risky approvals and risk reports. Networks: solana, ethereum, base, arbitrum, bnb, polygon. A Solana address scans on Solana. A 0x address scans on Ethereum unless you name another network.',
       '',
       LINK_HOW,
     ].join('\n');
@@ -193,16 +194,35 @@ export function createTelegramBot({ prisma, limiter = null, services, log = null
 
   async function scanText(chatId, args) {
     const [rawAddress, rawNetwork] = args.split(/\s+/).filter(Boolean);
-    if (!rawAddress) return 'Add an address after /scan, for example: /scan 0x… base. Networks: ethereum, base, arbitrum, bnb, polygon.';
-    const networkId = rawNetwork ? NETWORK_ALIASES[rawNetwork.toLowerCase()] : 'ethereum';
-    if (!networkId || !SCAN_NETWORKS.includes(networkId)) return 'The quick scan covers ethereum, base, arbitrum, bnb and polygon.';
-    if (!/^0x[0-9a-fA-F]{40}$/.test(rawAddress)) return 'Enter an EVM address: 0x followed by 40 letters and numbers.';
+    if (!rawAddress) return 'Add an address after /scan, for example: /scan <Solana address>, or /scan 0x… base. Networks: solana, ethereum, base, arbitrum, bnb, polygon.';
+    const evmShape = /^0x[0-9a-fA-F]{40}$/.test(rawAddress);
+    const solShape = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(rawAddress);
+    if (!evmShape && !solShape) return 'Enter a Solana address, or an EVM address: 0x followed by 40 letters and numbers.';
+    const networkId = rawNetwork ? NETWORK_ALIASES[rawNetwork.toLowerCase()] : evmShape ? 'ethereum' : 'solana-mainnet';
+    if (!networkId || !SCAN_NETWORKS.includes(networkId)) return 'The quick scan covers solana, ethereum, base, arbitrum, bnb and polygon.';
+    if (networkId === 'solana-mainnet' && !solShape) return 'That is an EVM address. Name an EVM network, for example: /scan 0x… base.';
+    if (networkId !== 'solana-mainnet' && !evmShape) return 'That is a Solana address. Send it without a network, or add solana.';
     // Same limits as the landing page scan. The chat stands in for the visitor.
     await limiter?.hit('public_scan_ip', `telegram:${chatId}`);
     await limiter?.hit('public_scan_all', 'all');
     const r = await publicScan.scan(networkId, rawAddress);
-    const rep = r.reputation;
     const lines = [`Quick scan of ${short(r.address)} on ${r.network.name}`, ''];
+    if (r.ecosystem === 'solana') {
+      if (r.accountList) {
+        lines.push(`Token accounts could not be read, because ${REASON[r.accountList.unavailableReason] ?? 'the data provider could not be reached'}. That is not a sign of safety.`);
+      } else {
+        lines.push(`Token accounts: ${r.summary.accounts}, with a delegate: ${r.summary.delegated}, whole balance delegated: ${r.summary.fullBalance}`);
+        for (const d of r.delegates.filter((x) => x.outcome === 'confirmed_finding').slice(0, 5)) lines.push(`${SEVERITY_LABEL[d.severity] ?? ''}: ${d.title}`.trim());
+        if (!r.summary.delegated) lines.push('No token account has a delegate, so no other address can move these tokens for you.');
+        lines.push('');
+        if (r.tokens.length) for (const t of r.tokens.slice(0, 5)) lines.push(`${SEVERITY_LABEL[t.severity] ?? ''}: ${t.title}`.trim());
+        else lines.push('No held token lets another address move or pause your balance.');
+        if (r.summary.tokenNotes) lines.push(`${r.summary.tokenNotes} held ${r.summary.tokenNotes === 1 ? 'token has' : 'tokens have'} a lower-level note, such as a freeze authority. Add the address to your account to see them.`);
+      }
+      lines.push('', 'Read on-chain just now. Address reputation is not checked on Solana. Nothing is stored and no score is given.');
+      return lines.join('\n');
+    }
+    const rep = r.reputation;
     if (rep.status === 'unavailable') lines.push(`Address reputation could not be checked, because ${REASON[rep.unavailableReason] ?? 'the data provider could not be reached'}. That is not a sign of safety.`);
     else if (rep.outcome === 'potential_risk') lines.push(`${SEVERITY_LABEL[rep.severity] ?? ''}: ${rep.title}`.trim());
     else lines.push('GoPlus reports no risk flags for this address.');

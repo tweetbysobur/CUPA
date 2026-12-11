@@ -71,7 +71,7 @@ export function SafeTrade() {
   const session = useSession();
   const verified = session.user?.emailVerified === true;
   const [networks, setNetworks] = useState([]);
-  const [form, setForm] = useState({ networkId: "ethereum", to: "", value: "", data: "", transaction: "", wallet: "", from: "" });
+  const [form, setForm] = useState({ networkId: "solana-mainnet", to: "", value: "", data: "", transaction: "", wallet: "", from: "" });
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
