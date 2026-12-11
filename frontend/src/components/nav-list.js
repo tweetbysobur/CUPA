@@ -39,17 +39,24 @@ function useUnread() {
 }
 
 // Which groups are folded, kept on this device. Every group starts open.
+// `ready` turns on just after the saved choice is applied, so a page load shows it without a folding animation.
 function useFolded() {
   const [folded, setFolded] = useState({});
+  const [ready, setReady] = useState(false);
   useEffect(() => {
+    let frame;
     const t = setTimeout(() => {
       try {
         setFolded(JSON.parse(window.localStorage.getItem(GROUPS_KEY) ?? "{}") ?? {});
       } catch {
         setFolded({});
       }
+      frame = requestAnimationFrame(() => setReady(true));
     }, 0);
-    return () => clearTimeout(t);
+    return () => {
+      clearTimeout(t);
+      cancelAnimationFrame(frame);
+    };
   }, []);
   const toggle = (id) =>
     setFolded((f) => {
@@ -57,7 +64,7 @@ function useFolded() {
       window.localStorage.setItem(GROUPS_KEY, JSON.stringify(next));
       return next;
     });
-  return [folded, toggle];
+  return [folded, toggle, ready];
 }
 
 function UnreadBadge({ unread, collapsed }) {
@@ -133,7 +140,7 @@ function TreeRow({ item, pathname, onNavigate, first, last }) {
   );
 }
 
-function Group({ group, pathname, onNavigate, folded, onToggle }) {
+function Group({ group, pathname, onNavigate, folded, onToggle, animate }) {
   const reduce = useReducedMotion();
   const open = !folded;
   const holdsActive = group.items.some((i) => i.available && isActive(i.href, pathname));
@@ -161,7 +168,7 @@ function Group({ group, pathname, onNavigate, folded, onToggle }) {
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            transition={reduce ? { duration: 0 } : { duration: 0.22, ease: EASE }}
+            transition={reduce || !animate ? { duration: 0 } : { duration: 0.22, ease: EASE }}
             className="overflow-hidden"
           >
             <ul id={listId} className="ml-[30px] space-y-0.5 pb-1 pt-0.5">
@@ -179,7 +186,7 @@ function Group({ group, pathname, onNavigate, folded, onToggle }) {
 // The main places: Overview, then groups that fold open. Folded to icons, every place shows as its own icon.
 export function NavList({ onNavigate, collapsed = false }) {
   const pathname = usePathname();
-  const [folded, toggle] = useFolded();
+  const [folded, toggle, ready] = useFolded();
   if (collapsed) {
     return (
       <ul className="space-y-0.5">
@@ -210,7 +217,7 @@ export function NavList({ onNavigate, collapsed = false }) {
         </li>
       ))}
       {NAV_GROUPS.map((group) => (
-        <Group key={group.id} group={group} pathname={pathname} onNavigate={onNavigate} folded={!!folded[group.id]} onToggle={() => toggle(group.id)} />
+        <Group key={group.id} group={group} pathname={pathname} onNavigate={onNavigate} folded={!!folded[group.id]} onToggle={() => toggle(group.id)} animate={ready} />
       ))}
     </ul>
   );
