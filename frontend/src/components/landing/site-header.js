@@ -28,9 +28,9 @@ export function SiteHeader() {
           <img src="/brand/cupa-mark.svg" alt="" width={26} height={26} className="size-[26px]" />
           <span className="font-display text-[15px] font-semibold tracking-[0.08em] text-brand">CUPA</span>
         </Link>
-        <nav aria-label="Page" className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-8 text-[14px] text-fg-2 sm:flex">
+        <nav aria-label="Page" className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-8 text-[14px] text-[var(--landing-slate)] sm:flex">
           {LINKS.map((l) => (
-            <a key={l.href} href={l.href} className="rounded transition-colors hover:text-fg">
+            <a key={l.href} href={l.href} className="rounded transition-colors hover:text-brand">
               {l.label}
             </a>
           ))}
