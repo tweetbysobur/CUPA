@@ -1,0 +1,122 @@
+// What each part of CUPA does, for the landing page and the Features page. Plain data, no imports, so
+// tests can hold it against the app's navigation. Every line describes the app as it is today: the
+// page descriptions in src/app/(app) and PRD section 7. Nothing here is a roadmap item.
+export const FEATURES = [
+  {
+    slug: "wallet-intelligence",
+    name: "Wallet Intelligence",
+    icon: "wallet",
+    href: "/wallets",
+    summary: "Balances, transfers, DEX trades and a security view for every address you add.",
+    how: [
+      "Connect a wallet you control, or paste any public address to watch it.",
+      "CUPA reads balances, transfers and DEX trades for the address.",
+      "Each wallet gets a security view: its risk score, the checks that ran and the findings.",
+    ],
+    limit: "A watch-only address can be read and monitored. Revoking anything needs a wallet you connect and control.",
+  },
+  {
+    slug: "portfolio-intelligence",
+    name: "Portfolio Intelligence",
+    icon: "portfolio",
+    href: "/portfolio",
+    summary: "Your wallets together: what they hold, how it is spread and how concentrated it is.",
+    how: [
+      "Holdings from all your wallets are shown together.",
+      "Values come from the market data provider where it has a price.",
+      "Allocation and concentration show where most of your value sits.",
+    ],
+    limit: "Values are informational. They are never a security verdict.",
+  },
+  {
+    slug: "token-and-contract-intelligence",
+    name: "Token and Contract Intelligence",
+    icon: "contract",
+    href: "/tokens",
+    summary: "Look up a token or contract before you interact with it.",
+    how: [
+      "Enter a token or contract address and its network.",
+      "CUPA combines what GoPlus reports with what it reads from the chain, and says which is which.",
+      "Each result is a confirmed finding, a potential risk or an unavailable check.",
+    ],
+    limit: "A check that could not run is listed as unavailable. It never counts as safe.",
+  },
+  {
+    slug: "approval-guardian",
+    name: "Approval Guardian",
+    icon: "approval",
+    href: "/guardian",
+    summary: "The token approvals and delegates your wallets have granted, read on-chain.",
+    how: [
+      "CUPA reads ERC-20 approvals and Solana token account delegates for your wallets.",
+      "Each one shows the token, who can spend it and how much, including unlimited approvals.",
+      "To revoke one, CUPA prepares the transaction and you approve it in your own wallet.",
+    ],
+    limit: "CUPA prepares the revoke. Only your wallet can sign it.",
+  },
+  {
+    slug: "safe-trade-engine",
+    name: "Safe Trade Engine",
+    icon: "trade",
+    href: "/safe-trade",
+    summary: "Check a transaction before you sign it.",
+    how: [
+      "Paste an EVM call, or a Solana transaction as the site passes it to your wallet.",
+      "CUPA decodes it and checks the contracts and tokens involved.",
+      "Where a provider can simulate on the network, add your address to see the expected asset changes.",
+    ],
+    limit: "A report is not a guarantee. CUPA never signs or sends the transaction.",
+  },
+  {
+    slug: "wallet-guardian",
+    name: "Wallet Guardian",
+    icon: "guardian",
+    href: "/actions",
+    summary: "Protective actions you approved, and what CUPA verified on-chain afterwards.",
+    how: [
+      "Every protective action you approve is recorded with its network, target and status.",
+      "After you sign, CUPA reads the chain to check the result.",
+      "Your account activity keeps sign-ins, wallet changes, monitoring and protective actions.",
+    ],
+    limit: "Nothing happens to your wallet unless you sign it yourself.",
+  },
+  {
+    slug: "ai-security-investigator",
+    name: "AI Security Investigator",
+    icon: "investigator",
+    href: "/investigator",
+    summary: "Ask about your wallets in plain words and get answers from your CUPA record.",
+    how: [
+      "Ask a question, such as why a wallet's score is High.",
+      "The Investigator reads your wallets, checks and findings, and answers from them.",
+      "Download the investigation as a PDF report.",
+    ],
+    limit: "It explains the checks. It does not set the score, and it never signs for you.",
+  },
+  {
+    slug: "threat-centre",
+    name: "Threat Centre",
+    icon: "threat",
+    href: "/threats",
+    summary: "Findings and potential risks across all your wallets, in one place.",
+    how: [
+      "Findings from CUPA's checks on all your wallets are listed together.",
+      "Each shows its severity, its class and the evidence behind it.",
+      "Switch between open and resolved findings.",
+    ],
+    limit: "No findings means completed checks found none. It is not a promise of safety.",
+  },
+  {
+    slug: "notifications",
+    name: "Notifications",
+    icon: "bell",
+    href: "/notifications",
+    summary: "Alerts when a check opens, escalates or resolves a finding on one of your wallets.",
+    how: [
+      "CUPA keeps checking your wallets in the background.",
+      "When a finding opens, gets worse or is resolved, you get an alert in the app.",
+      "Email and Telegram alerts stay off until you turn them on, each with its own minimum severity.",
+    ],
+    limit: "Alerts cover what CUPA's checks can see on the networks it supports.",
+  },
+];

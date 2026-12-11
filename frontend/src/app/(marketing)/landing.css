@@ -1,0 +1,150 @@
+/* Landing page colours and motion. Nothing here is black: the deep ink is a dark periwinkle.
+   Contrast on white: ink #2b3190 10.9:1, slate #4f5584 7.0:1. */
+:root {
+  --landing-ink: #2b3190;
+  --landing-slate: #4f5584;
+  --landing-line: #d9dcf5;
+}
+
+/* White into the brand's soft periwinkle, ending in a slight sky blue behind the product frame. */
+.landing-wash {
+  background: linear-gradient(180deg, #ffffff 0%, #f2f3ff 52%, #eaf4fd 100%);
+}
+
+/* Each animated element's normal style is its final state. The animations only add the way in,
+   so with reduced motion (animation: none) everything is simply there. */
+.lp-rise {
+  animation: lp-rise 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.lp-frame {
+  --lp-rise: 28px;
+  animation: lp-rise 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.lp-in {
+  animation: lp-in 280ms ease-out both;
+}
+
+.lp-checking {
+  opacity: 0;
+  animation: lp-out 280ms ease-out both;
+}
+
+/* A thin brand line that passes once over the wallet while CUPA "reads" it. */
+.lp-scan {
+  pointer-events: none;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 64px;
+  opacity: 0;
+  background: linear-gradient(to bottom, rgb(81 88 220 / 0), rgb(81 88 220 / 0.1));
+  border-bottom: 2px solid rgb(81 88 220 / 0.55);
+  animation: lp-scan 1100ms ease-in-out both;
+}
+
+.lp-ring {
+  animation: lp-ring 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@property --lp-n {
+  syntax: "<integer>";
+  inherits: false;
+  initial-value: 64;
+}
+
+.lp-count {
+  --lp-n: 64;
+  counter-reset: lp-n var(--lp-n);
+  animation: lp-count 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.lp-count::after {
+  content: counter(lp-n);
+}
+
+@keyframes lp-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--lp-rise, 12px));
+  }
+}
+
+@keyframes lp-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes lp-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes lp-scan {
+  0% {
+    top: -64px;
+    opacity: 0;
+  }
+  12%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    top: 100%;
+    opacity: 0;
+  }
+}
+
+@keyframes lp-ring {
+  from {
+    stroke-dasharray: 0 100;
+  }
+}
+
+@keyframes lp-count {
+  from {
+    --lp-n: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-rise,
+  .lp-frame,
+  .lp-in,
+  .lp-checking,
+  .lp-scan,
+  .lp-ring,
+  .lp-count {
+    animation: none !important;
+  }
+}
+
+/* A soft periwinkle band for the features section. */
+.landing-band {
+  background: #f6f7ff;
+}
+
+/* The product picture's field, reused by the closing band and footer. */
+.landing-field {
+  background: linear-gradient(160deg, #4148c8 0%, #5158dc 38%, #6c74ea 68%, #8fc9f4 100%);
+}
+
+/* Cards rise in as they scroll into view, where the browser supports scroll-driven animation.
+   Elsewhere, and with reduced motion, they are simply there. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .lp-reveal {
+      animation: lp-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 60%;
+      --lp-rise: 18px;
+    }
+  }
+}
