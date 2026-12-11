@@ -112,7 +112,7 @@ export function AppShell({ children }) {
       </header>
 
       <main id="main" className="min-w-0 flex-1 px-4 py-6 sm:px-6 md:h-full md:overflow-y-auto md:rounded-2xl md:border md:border-border-soft md:bg-bg md:px-6 md:py-6 xl:px-7">
-        <div className="mx-auto flex w-full max-w-[1320px] flex-col md:min-h-full">{children}</div>
+        <div className="mx-auto flex w-full max-w-[1320px] flex-col md:min-h-full md:has-[[data-fill]]:h-full">{children}</div>
       </main>
     </div>
     </div>
