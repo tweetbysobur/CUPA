@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 import { NETWORK_MARKS } from "../src/components/landing/network-marks.js";
+import { DOC_GROUPS, DOC_PAGES } from "../src/lib/docs.js";
 import { FEATURES } from "../src/lib/features.js";
 import { NAVIGATION } from "../src/lib/navigation.js";
 import { SUPPORTED_NETWORKS } from "../src/lib/networks.js";
@@ -23,7 +24,7 @@ test("every listed network has a mark", () => {
 
 test("landing copy has no em dashes and claims no custody", () => {
   const dir = new URL("src/components/landing/", root);
-  const pages = ["src/app/(marketing)/features/page.js", "src/app/(marketing)/docs/page.js", "src/app/(marketing)/home/page.js", "src/lib/features.js"];
+  const pages = ["src/app/(marketing)/docs/page.js", "src/app/(marketing)/docs/[slug]/page.js", "src/components/docs/doc-content.js", "src/app/(marketing)/home/page.js", "src/lib/features.js", "src/lib/docs.js"];
   const copy = [...readdirSync(dir).filter((f) => f !== "network-marks.js").map((f) => readFileSync(new URL(f, dir), "utf8")), ...pages.map(read)].join("\n");
   assert.ok(!copy.includes("—"), "em dash in landing copy");
   assert.match(copy, /never holds your keys or signs for you/);
@@ -40,7 +41,30 @@ test("every feature card points at a built page of the app", () => {
   }
 });
 
-test("the Features and Docs pages are public", () => {
+test("Docs is public and the old Features page sends visitors to Docs", () => {
   const proxy = read("src/proxy.js");
-  for (const p of ["/features", "/docs"]) assert.ok(proxy.includes(`"${p}"`), p);
+  assert.ok(proxy.includes('"/docs"'), "/docs is public");
+  assert.ok(!proxy.includes('"/features"'), "no Features page left to serve");
+  assert.match(read("next.config.mjs"), /source: "\/features", destination: "\/docs"/);
+  const header = read("src/components/landing/site-header.js");
+  assert.ok(!header.includes("/features"), "no Features link at the top");
+});
+
+test("every Docs page has a body, and every feature has its own Docs page", () => {
+  const content = read("src/components/docs/doc-content.js");
+  const slugs = DOC_PAGES.map((p) => p.slug);
+  assert.equal(new Set(slugs).size, slugs.length, "slugs are unique");
+  for (const p of DOC_PAGES) {
+    if (p.feature) continue;
+    assert.ok(content.includes(`"${p.slug}":`) || content.includes(`  ${p.slug}:`), `${p.slug} has content`);
+  }
+  const featureGroup = DOC_GROUPS.find((g) => g.title === "Features");
+  assert.deepEqual(featureGroup.pages.map((p) => p.slug), FEATURES.map((f) => f.slug));
+  assert.match(read("src/components/landing/features-grid.js"), /docHref\(f\.slug\)/);
+});
+
+test("the landing page answers common questions", () => {
+  const home = read("src/app/(marketing)/home/page.js");
+  assert.match(home, /<Faq \/>/);
+  assert.match(read("src/components/landing/faq.js"), /id="faq"/);
 });

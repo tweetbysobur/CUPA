@@ -1,9 +1,9 @@
 import Link from "next/link";
 
-// Absolute links, so they work from the Features and Docs pages too.
+// Absolute links, so they work from the Docs pages too.
 const LINKS = [
   { label: "How it works", href: "/#how-it-works" },
-  { label: "Features", href: "/features" },
+  { label: "FAQ", href: "/#faq" },
   { label: "Docs", href: "/docs" },
 ];
 

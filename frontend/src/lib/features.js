@@ -1,4 +1,4 @@
-// What each part of CUPA does, for the landing page and the Features page. Plain data, no imports, so
+// What each part of CUPA does, for the landing cards and the Docs feature pages. Plain data, no imports, so
 // tests can hold it against the app's navigation. Every line describes the app as it is today: the
 // page descriptions in src/app/(app) and PRD section 7. Nothing here is a roadmap item.
 export const FEATURES = [
