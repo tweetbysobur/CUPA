@@ -446,6 +446,7 @@ export function Overview() {
             reading={reading.portfolio}
             brand
             className="sm:col-span-2"
+            foot={p || portfolio.error ? portfolio.error ?? basisText(p) : null}
             head={
               <div role="group" aria-label="Change period" className="glass pointer-events-auto relative flex gap-0.5 rounded-lg p-0.5">
                 {RANGES.map((r) => (
@@ -474,7 +475,7 @@ export function Overview() {
               </svg>
             }
           >
-            <p className="text-[40px] font-semibold leading-none tracking-tight">
+            <p className="text-[34px] font-semibold leading-none tracking-tight xl:text-[40px]">
               {t ? <Figure value={t.valuedUsd} format={USD} className="num" /> : portfolio.error ? "Unavailable" : "-"}
             </p>
             <p className="mt-3 flex flex-wrap items-center gap-2 text-[13px] text-on-brand" aria-live="polite">
@@ -495,7 +496,6 @@ export function Overview() {
                 `No change figure for ${currentRange.long} yet. It needs two daily snapshots.`
               )}
             </p>
-            {(p || portfolio.error) && <p className="mt-auto pt-3 text-xs text-on-brand/90">{portfolio.error ?? basisText(p)}</p>}
           </DeckCard>
 
           <DeckCard id="attention" title="Needs attention" icon="alert" onUnfold={unfold} reading={attention === null}>

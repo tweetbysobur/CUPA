@@ -49,7 +49,7 @@ export function Arrow() {
 const cardBase = "relative flex min-h-[176px] min-w-0 flex-col overflow-hidden rounded-2xl border p-4";
 
 // A card that unfolds. The whole card is the unfold button; the page link and any controls sit above it.
-export function DeckCard({ id, title, icon, href, pageLabel, onUnfold, reading, brand = false, className = "", head, backdrop, children }) {
+export function DeckCard({ id, title, icon, href, pageLabel, onUnfold, reading, brand = false, className = "", head, backdrop, foot, children }) {
   return (
     <motion.article
       layoutId={`deck-${id}`}
@@ -72,12 +72,13 @@ export function DeckCard({ id, title, icon, href, pageLabel, onUnfold, reading, 
             <UnfoldMark className={brand ? "text-on-brand/80" : "text-fg-3"} />
           </div>
         </div>
-        <div className="mt-3 flex min-h-0 flex-1 flex-col">{children}</div>
-        {href && (
-          <div className="mt-3">
-            <Link href={href} className={`pointer-events-auto relative inline-flex min-h-8 items-center gap-1.5 text-[13px] font-medium ${brand ? "text-on-brand hover:text-on-brand/85" : "text-brand-strong hover:text-brand"}`}>
+        <div className="mt-3 flex min-h-0 flex-1 flex-col overflow-hidden">{children}</div>
+        {(href || foot) && (
+          <div className="mt-3 flex items-end justify-between gap-3">
+            {foot && <div className={`min-w-0 text-xs leading-snug ${brand ? "text-on-brand/90" : "text-fg-3"}`}>{foot}</div>}
+            {href && <Link href={href} className={`pointer-events-auto relative inline-flex min-h-8 items-center gap-1.5 text-[13px] font-medium ${brand ? "text-on-brand hover:text-on-brand/85" : "text-brand-strong hover:text-brand"}`}>
               Open<span className="sr-only"> {pageLabel ?? title}</span> <Arrow />
-            </Link>
+            </Link>}
           </div>
         )}
       </div>
