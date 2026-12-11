@@ -12,7 +12,8 @@ import { SUPPORTED_NETWORKS } from "@/lib/networks";
 const SCAN_NETWORKS = SUPPORTED_NETWORKS;
 const EVM_RE = /^0x([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/;
 const SOL_RE = /^([1-9A-HJ-NP-Za-km-z]{32,44}|[1-9A-HJ-NP-Za-km-z]{64,88})$/;
-const ecosystemOf = (id) => SCAN_NETWORKS.find((n) => n.id === id)?.ecosystem;
+const networkOf = (id) => SCAN_NETWORKS.find((n) => n.id === id);
+const ecosystemOf = (id) => networkOf(id)?.ecosystem;
 const SHOWN = 8;
 const TONE = { critical: "bg-danger", high: "bg-danger", medium: "bg-warning", low: "bg-info", informational: "bg-unavailable" };
 const REASON = {
@@ -24,8 +25,45 @@ const REASON = {
 const short = (a) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 const why = (c) => REASON[c.unavailableReason] ?? "the data provider could not be reached";
 
-function Dot({ tone }) {
-  return <span aria-hidden="true" className={`mt-[7px] size-2 shrink-0 rounded-full ${tone}`} />;
+function Dot({ tone, className = "mt-[7px]" }) {
+  return <span aria-hidden="true" className={`${className} size-2 shrink-0 rounded-full ${tone}`} />;
+}
+
+// Raw integer units as a readable amount: 1500000000 with 9 decimals reads 1.5.
+function units(raw, decimals) {
+  if (raw === null || raw === undefined || decimals === null || decimals === undefined) return null;
+  let n;
+  try {
+    n = BigInt(raw);
+  } catch {
+    return null;
+  }
+  const base = 10n ** BigInt(decimals);
+  const whole = (n / base).toLocaleString("en-US");
+  const frac = (n % base).toString().padStart(Number(decimals), "0").slice(0, 6).replace(/0+$/, "");
+  return frac ? `${whole}.${frac}` : whole;
+}
+
+const explorerLink = (r, path) => {
+  const ex = networkOf(r.network.id)?.explorer;
+  return ex ? { name: ex.name, href: `${ex.url}/${path}` } : null;
+};
+
+// How serious a check is: 3 high, 2 to review, 1 a note, 0 nothing, null when it could not run.
+const LEVEL = { critical: 3, high: 3, medium: 2, low: 1, informational: 0 };
+const levelOf = (c) => (c.status === "unavailable" ? null : c.outcome === "potential_risk" || c.outcome === "confirmed_finding" ? LEVEL[c.severity] ?? 0 : 0);
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+// One line that sums up every check above the facts. The worst finding decides it.
+function verdictOf(levels) {
+  const high = levels.filter((l) => l === 3).length;
+  const review = levels.filter((l) => l === 2).length;
+  const notes = levels.filter((l) => l === 1).length;
+  if (high) return { tone: "bg-danger", text: plural(high, "high-risk flag", "high-risk flags") };
+  if (review) return { tone: "bg-warning", text: plural(review, "flag to review", "flags to review") };
+  if (levels.some((l) => l === null)) return { tone: "bg-unavailable", text: "Some checks could not run" };
+  if (notes) return { tone: "bg-info", text: `No serious flags, ${plural(notes, "note", "notes")}` };
+  return { tone: "bg-success", text: "No risk flags found" };
 }
 
 function Reputation({ check }) {
@@ -59,36 +97,73 @@ function Summary({ cells, blank }) {
   );
 }
 
-// What the scan found the input to be, said once at the top of the result.
-function Heading({ r }) {
+// The top of every result: what was scanned and where, the verdict, and the full address or hash.
+function Heading({ r, verdict, link }) {
   const what = {
     transaction: "Transaction",
-    token: "Token",
-    contract: r.contract?.isToken ? "Token contract" : "Contract",
+    token: "token",
+    contract: r.contract?.isToken ? "token contract" : "Contract",
     wallet: r.kindChecked === false ? "Address" : "Wallet",
   }[r.kind ?? "wallet"];
-  const symbol = r.report?.symbol ? `${r.report.symbol} ` : "";
+  const symbol = r.report?.symbol;
+  const label = r.kind === "token" || (r.kind === "contract" && r.contract?.isToken) ? (symbol ? `${symbol} ${what}` : what[0].toUpperCase() + what.slice(1)) : what;
   return (
-    <div className="text-[13px] text-[var(--landing-slate)]">
-      <p>
-        <span className="font-medium text-[var(--landing-ink)]">{what}</span> {symbol}
-        <span className="num">{short(r.hash ?? r.address)}</span> on {r.network.name}
+    <header className="space-y-2">
+      <p className="text-[13px] text-[var(--landing-slate)]">
+        <span className="font-medium text-[var(--landing-ink)]">{label}</span> on {r.network.name}
       </p>
-      {r.kindChecked === false && <p className="mt-0.5">CUPA could not tell whether this is a wallet or a {r.ecosystem === "solana" ? "token" : "contract"}, so it was checked as a wallet.</p>}
-    </div>
+      {verdict && (
+        <p className="flex items-center gap-2.5 font-display text-[20px] font-semibold leading-tight tracking-[-0.01em] text-[var(--landing-ink)]">
+          <Dot tone={verdict.tone} className="" />
+          {verdict.text}
+        </p>
+      )}
+      <p className="num break-all text-[13px] leading-relaxed text-[var(--landing-slate)]">{r.hash ?? r.address}</p>
+      {link && (
+        <a href={link.href} target="_blank" rel="noopener noreferrer" className="inline-block text-[13px] font-medium text-brand-strong underline-offset-4 hover:underline">
+          View on {link.name}
+        </a>
+      )}
+      {r.kindChecked === false && <p className="text-[13px] text-[var(--landing-slate)]">CUPA could not tell whether this is a wallet or a {r.ecosystem === "solana" ? "token" : "contract"}, so it was checked as a wallet.</p>}
+    </header>
   );
 }
 
+// Facts read like a document: label on the left, the value in full on the right.
 function Facts({ rows }) {
   return (
-    <dl className="divide-y divide-[var(--landing-line)] rounded-xl border border-[var(--landing-line)]">
+    <dl className="divide-y divide-[var(--landing-line)] border-y border-[var(--landing-line)]">
       {rows.filter(Boolean).map(([label, value]) => (
-        <div key={label} className="flex items-baseline justify-between gap-4 px-3 py-2.5">
+        <div key={label} className="grid grid-cols-[104px_1fr] gap-3 py-2.5 sm:grid-cols-[136px_1fr]">
           <dt className="text-[13px] text-[var(--landing-slate)]">{label}</dt>
-          <dd className="num min-w-0 truncate text-right text-[14px] text-[var(--landing-ink)]">{value}</dd>
+          <dd className="num min-w-0 break-all text-[14px] text-[var(--landing-ink)]">{value}</dd>
         </div>
       ))}
     </dl>
+  );
+}
+
+const Addresses = ({ list }) => (list.length ? list.map((a) => <span key={a} className="block">{a}</span>) : "–");
+const Status = ({ ok, text }) => (
+  <span className="inline-flex items-center gap-2 font-sans">
+    <Dot tone={ok ? "bg-success" : "bg-danger"} className="" />
+    {text}
+  </span>
+);
+
+function Checks({ children }) {
+  return <div className="space-y-3">{children}</div>;
+}
+
+function Footnote({ children }) {
+  return <p className="text-[13px] leading-relaxed text-[var(--landing-slate)]">{children}</p>;
+}
+
+function Shell({ children }) {
+  return (
+    <div className="lp-in mt-5 space-y-5 border-t border-[var(--landing-line)] pt-5" aria-live="polite">
+      {children}
+    </div>
   );
 }
 
@@ -99,70 +174,125 @@ function TokenReport({ check }) {
 }
 
 function TransactionResult({ r }) {
-  const wrap = (body) => (
-    <div className="lp-in mt-5 space-y-5 border-t border-[var(--landing-line)] pt-5" aria-live="polite">
-      <Heading r={r} />
-      {body}
-    </div>
-  );
-  if (r.lookup.status === "unavailable") return wrap(<Line tone="bg-unavailable" text={`The transaction could not be read, because ${why({ unavailableReason: r.lookup.reason })}. Try again in a minute.`} />);
-  if (r.lookup.status === "not_found") return wrap(<Line tone="bg-unavailable" text={`${r.network.name} has no transaction with this ${r.ecosystem === "solana" ? "signature" : "hash"}. If it is on another network, pick that network and scan again.`} />);
+  const solana = r.ecosystem === "solana";
+  const link = explorerLink(r, `tx/${r.hash}`);
+  if (r.lookup.status !== "available") {
+    const unavailable = r.lookup.status === "unavailable";
+    return (
+      <Shell>
+        <Heading r={r} verdict={{ tone: "bg-unavailable", text: unavailable ? "Could not read this transaction" : "Transaction not found" }} />
+        <Footnote>
+          {unavailable
+            ? `The transaction could not be read, because ${why({ unavailableReason: r.lookup.reason })}. Try again in a minute.`
+            : `${r.network.name} has no transaction with this ${solana ? "signature" : "hash"}. If it is on another network, pick that network and scan again.`}
+        </Footnote>
+      </Shell>
+    );
+  }
+  const currency = networkOf(r.network.id)?.currency ?? "";
   const failed = r.executionStatus === "reverted" || r.executionStatus === "failed";
-  const rows = r.ecosystem === "solana"
-    ? [["Status", failed ? "Failed" : "Succeeded"], ["Signed by", r.signers.map(short).join(", ") || "–"], ["Programs", r.programs.map(short).join(", ") || "–"], ["Fee", r.feeLamports === null ? "–" : `${r.feeLamports / 1e9} SOL`], r.blockTime && ["Time", `${r.blockTime.slice(0, 16).replace("T", " ")} UTC`]]
-    : [["Status", r.executionStatus === "pending" ? "Pending" : failed ? "Reverted" : "Succeeded"], ["From", short(r.from)], ["To", r.to ? short(r.to) : "New contract"], r.decoded?.function?.name && ["Call", r.decoded.function.name], ["Block", r.blockNumber ?? "–"]];
-  return wrap(
-    <>
+  const pending = r.executionStatus === "pending";
+  const status = pending ? <span className="font-sans">Pending, no receipt yet</span> : <Status ok={!failed} text={failed ? (solana ? "Failed" : "Reverted") : "Succeeded"} />;
+  const amount = !solana && r.valueWei && r.valueWei !== "0" ? units(r.valueWei, 18) : null;
+  const rows = solana
+    ? [
+        ["Status", status],
+        ["Fee", r.feeLamports === null ? "–" : `${units(String(r.feeLamports), 9)} SOL`],
+        ["Signed by", <Addresses key="s" list={r.signers} />],
+        ["Programs", <Addresses key="p" list={r.programs} />],
+        ["Instructions", r.instructionCount],
+        ["Slot", r.slot === null ? "–" : Number(r.slot).toLocaleString("en-US")],
+        r.blockTime && ["Time", `${r.blockTime.slice(0, 16).replace("T", " ")} UTC`],
+      ]
+    : [
+        ["Status", status],
+        ["From", r.from],
+        ["To", r.to ?? <span className="font-sans">New contract</span>],
+        r.decoded?.function?.name && ["Call", r.decoded.function.name],
+        ["Block", r.blockNumber === null || r.blockNumber === undefined ? "–" : Number(r.blockNumber).toLocaleString("en-US")],
+      ];
+  return (
+    <Shell>
+      <Heading r={r} verdict={verdictOf(r.findings.map((f) => LEVEL[f.severity] ?? 0))} link={link} />
+      {amount && (
+        <div>
+          <p className="text-[13px] text-[var(--landing-slate)]">Value sent</p>
+          <p className="num mt-0.5 text-[28px] font-semibold leading-tight text-[var(--landing-ink)]">
+            {amount} <span className="text-[18px] font-medium text-[var(--landing-slate)]">{currency}</span>
+          </p>
+        </div>
+      )}
       <Facts rows={rows} />
-      {r.findings.length ? (
-        <ul className="space-y-3">
-          {r.findings.map((f) => (
-            <li key={f.title} className="rounded-xl border border-[var(--landing-line)] p-3">
-              <Line tone={TONE[f.severity]} text={f.title} note={f.note} />
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <Line tone="bg-success" text={r.ecosystem === "solana" ? "Read on-chain. Check the programs above are ones you meant to use." : "This transaction granted no unlimited approval or collection-wide operator."} />
-      )}
-      {r.facts.length > 1 && (
-        <ul className="space-y-1 text-[13px] text-[var(--landing-slate)]">
-          {r.facts.slice(1, 6).map((f) => <li key={f}>{f}</li>)}
-        </ul>
-      )}
-      <p className="text-[13px] leading-relaxed text-[var(--landing-slate)]">Read on-chain just now. No score is given and nothing is saved.</p>
-    </>,
+      <Checks>
+        {r.findings.length ? (
+          r.findings.map((f) => <Line key={f.title} tone={TONE[f.severity]} text={f.title} note={f.note} />)
+        ) : solana ? (
+          <Line tone="bg-success" text="Nothing in this transaction matched a known risk. Check the programs above are ones you meant to use." />
+        ) : (
+          <Line tone="bg-success" text="This transaction granted no unlimited approval or collection-wide operator." />
+        )}
+      </Checks>
+      <Footnote>Read on-chain just now. No score is given and nothing is saved.</Footnote>
+    </Shell>
   );
 }
 
 function TokenResult({ r }) {
   const a = r.authority;
+  const m = r.mint;
+  const supply = units(m.supply, m.decimals);
   return (
-    <div className="lp-in mt-5 space-y-5 border-t border-[var(--landing-line)] pt-5" aria-live="polite">
-      <Heading r={r} />
-      <Facts rows={[["Program", r.mint.program === "token-2022" ? "Token-2022" : "SPL Token"], ["Mint authority", r.mint.mintAuthority ? short(r.mint.mintAuthority) : "None, supply is fixed"], ["Freeze authority", r.mint.freezeAuthority ? short(r.mint.freezeAuthority) : "None"]]} />
-      {a.status === "unavailable" ? (
-        <Line tone="bg-unavailable" text={`The mint's authorities could not be read, because ${why(a)}.`} />
-      ) : a.outcome === "confirmed_finding" ? (
-        <Line tone={TONE[a.severity]} text={a.title} />
-      ) : (
-        <Line tone="bg-success" text="No authority can freeze holders, move their balance or pause transfers." />
-      )}
-      <TokenReport check={r.report} />
-      <p className="text-[13px] leading-relaxed text-[var(--landing-slate)]">Authorities read on-chain just now. The token report is GoPlus&apos;s and CUPA has not confirmed it. No score is given and nothing is saved.</p>
-    </div>
+    <Shell>
+      <Heading r={r} verdict={verdictOf([levelOf(a), levelOf(r.report)])} link={explorerLink(r, `token/${r.address}`)} />
+      <Facts
+        rows={[
+          r.report.name && ["Name", <span key="n" className="font-sans">{r.report.name}</span>],
+          ["Supply", supply ? `${supply}${r.report.symbol ? ` ${r.report.symbol}` : ""}` : "–"],
+          ["Decimals", m.decimals ?? "–"],
+          ["Program", <span key="p" className="font-sans">{m.program === "token-2022" ? "Token-2022" : "SPL Token"}</span>],
+          ["Mint authority", m.mintAuthority ?? <span className="font-sans">None, supply is fixed</span>],
+          ["Freeze authority", m.freezeAuthority ?? <span className="font-sans">None</span>],
+          m.permanentDelegate && ["Permanent delegate", m.permanentDelegate],
+        ]}
+      />
+      <Checks>
+        {a.status === "unavailable" ? (
+          <Line tone="bg-unavailable" text={`The mint's authorities could not be read, because ${why(a)}.`} />
+        ) : a.outcome === "confirmed_finding" ? (
+          <Line tone={TONE[a.severity]} text={a.title} />
+        ) : (
+          <Line tone="bg-success" text="No authority can freeze holders, move their balance or pause transfers." />
+        )}
+        <TokenReport check={r.report} />
+      </Checks>
+      <Footnote>Authorities read on-chain just now. The token report is GoPlus&apos;s and CUPA has not confirmed it. No score is given and nothing is saved.</Footnote>
+    </Shell>
   );
 }
 
 function ContractResult({ r }) {
+  const c = r.contract;
+  const supply = c.isToken ? units(c.totalSupply, c.decimals) : null;
+  const levels = [levelOf(r.reputation), ...(c.isToken ? [levelOf(r.report)] : [])];
   return (
-    <div className="lp-in mt-5 space-y-5 border-t border-[var(--landing-line)] pt-5" aria-live="polite">
-      <Heading r={r} />
-      {r.contract.proxy && <Line tone="bg-info" text="This contract is a proxy, so whoever controls it can change the code behind it." />}
-      <TokenReport check={r.report} />
-      <Reputation check={r.reputation} />
-      <p className="text-[13px] leading-relaxed text-[var(--landing-slate)]">Code read on-chain just now. The token report and reputation are GoPlus&apos;s and CUPA has not confirmed them. No score is given and nothing is saved.</p>
-    </div>
+    <Shell>
+      <Heading r={r} verdict={verdictOf(levels)} link={explorerLink(r, `address/${r.address}`)} />
+      <Facts
+        rows={[
+          r.report.name && c.isToken && ["Name", <span key="n" className="font-sans">{r.report.name}</span>],
+          c.isToken && ["Total supply", supply ? `${supply}${r.report.symbol ? ` ${r.report.symbol}` : ""}` : "–"],
+          c.isToken && ["Decimals", c.decimals],
+          ["Proxy", c.proxy ? (c.proxy.implementation ?? <span className="font-sans">Yes</span>) : <span className="font-sans">No</span>],
+          c.codeBytes ? ["Code size", `${Number(c.codeBytes).toLocaleString("en-US")} bytes`] : null,
+        ]}
+      />
+      <Checks>
+        {c.proxy && <Line tone="bg-info" text="This contract is a proxy, so whoever controls it can change the code behind it." note={c.proxy.implementation ? "The address above is the code it runs today." : null} />}
+        {c.isToken && <TokenReport check={r.report} />}
+        <Reputation check={r.reputation} />
+      </Checks>
+      <Footnote>Code read on-chain just now. {c.isToken ? "The token report and reputation are" : "Reputation is"} GoPlus&apos;s and CUPA has not confirmed {c.isToken ? "them" : "it"}. No score is given and nothing is saved.</Footnote>
+    </Shell>
   );
 }
 
@@ -171,7 +301,7 @@ function SolanaResult({ r }) {
   const rest = r.delegates.length - SHOWN;
   return (
     <div className="lp-in mt-5 space-y-5 border-t border-[var(--landing-line)] pt-5" aria-live="polite">
-      <Heading r={r} />
+      <Heading r={r} link={explorerLink(r, `account/${r.address}`)} verdict={verdictOf(r.accountList ? [null] : [...r.delegates.map(levelOf), ...r.tokens.map(levelOf)])} />
       <Summary blank={!!r.accountList} cells={[["Token accounts", s.accounts], ["Delegated", s.delegated], ["Risky tokens", s.riskyTokens]]} />
 
       {r.accountList ? (
@@ -224,7 +354,7 @@ function Result({ r }) {
   const rest = r.approvals.length - SHOWN;
   return (
     <div className="lp-in mt-5 space-y-5 border-t border-[var(--landing-line)] pt-5" aria-live="polite">
-      <Heading r={r} />
+      <Heading r={r} link={explorerLink(r, `address/${r.address}`)} verdict={verdictOf([levelOf(r.reputation), ...(r.approvalList ? [null] : r.approvals.map(levelOf))])} />
       <Summary blank={!!r.approvalList} cells={[["Approvals", r.summary.approvals], ["Flagged", r.summary.flagged], ["Unlimited", r.summary.unlimited]]} />
 
       <Reputation check={r.reputation} />
