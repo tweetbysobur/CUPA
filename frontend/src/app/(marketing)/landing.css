@@ -125,3 +125,26 @@
     animation: none !important;
   }
 }
+
+/* A soft periwinkle band for the features section. */
+.landing-band {
+  background: #f6f7ff;
+}
+
+/* The product picture's field, reused by the closing band and footer. */
+.landing-field {
+  background: linear-gradient(160deg, #4148c8 0%, #5158dc 38%, #6c74ea 68%, #8fc9f4 100%);
+}
+
+/* Cards rise in as they scroll into view, where the browser supports scroll-driven animation.
+   Elsewhere, and with reduced motion, they are simply there. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .lp-reveal {
+      animation: lp-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 60%;
+      --lp-rise: 18px;
+    }
+  }
+}
