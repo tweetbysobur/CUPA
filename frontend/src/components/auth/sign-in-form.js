@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { AuthCard, linkClass } from "@/components/auth/auth-card";
 import { GoogleButton, OrDivider } from "@/components/auth/google-button";
+import { WalletButtons } from "@/components/auth/wallet-buttons";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
 import { Field, FormMessage } from "@/components/ui/field";
@@ -72,11 +73,13 @@ export function SignInForm() {
       }
     >
       <GoogleButton />
+      <OrDivider />
+      <WalletButtons />
       {methods && !passwordOn && (
-        <div className="space-y-3 pt-2">
+        <div className="space-y-3 pt-4">
           <FormMessage>{formError}</FormMessage>
           <p className="text-center text-sm leading-6 text-fg-2">
-            Sign in with Google for now. Password sign-in returns when email verification is available. If you made an account with a password, continue with Google using the same email to open it.
+            A wallet opens its own account, separate from Google. To use both, sign in and link the other in Settings. Made an account with a password? Continue with Google using the same email.
           </p>
         </div>
       )}

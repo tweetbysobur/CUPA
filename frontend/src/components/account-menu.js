@@ -16,7 +16,7 @@ export function AccountCard({ user, collapsed = false, onSignOut, pending = fals
       <div className="flex justify-center">
         <span title={`${user.name ?? ""} ${user.email ?? ""}`.trim()} className="inline-flex size-8 items-center justify-center rounded-full bg-brand-soft text-xs font-medium text-brand-strong">
           {initialOf(user)}
-          <span className="sr-only">Signed in as {user.email}. Expand the sidebar to sign out.</span>
+          <span className="sr-only">Signed in as {user.email ?? user.name}. Expand the sidebar to sign out.</span>
         </span>
       </div>
     );

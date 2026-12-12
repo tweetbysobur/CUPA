@@ -282,7 +282,7 @@ function ApprovalItem({ a, connected, walletAddress, connector, onDone }) {
 
 export function ApprovalGuardian() {
   const session = useSession();
-  const verified = session.user?.emailVerified === true;
+  const verified = session.user?.verified === true;
   const [wallets, setWallets] = useState(null);
   const [walletId, setWalletId] = useState(null);
   const [state, setState] = useState({ loading: false, data: null, error: null });

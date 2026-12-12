@@ -19,7 +19,7 @@ const EASE = [0.22, 1, 0.36, 1];
 // Unread notification count for verified users. Refreshes on an interval and when the notification page changes it.
 function useUnread() {
   const session = useSession();
-  const verified = session.user?.emailVerified === true;
+  const verified = session.user?.verified === true;
   const [count, setCount] = useState(0);
   useEffect(() => {
     if (!verified) return;

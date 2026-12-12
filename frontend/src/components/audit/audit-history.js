@@ -18,7 +18,7 @@ const LABEL = "flex flex-col gap-1.5 text-xs font-medium text-fg-3";
 
 export function AuditHistory() {
   const session = useSession();
-  const verified = session.user?.emailVerified === true;
+  const verified = session.user?.verified === true;
   const [types, setTypes] = useState(null);
   const [filters, setFilters] = useState({ category: "", action: "", outcome: "", from: "", to: "" });
   const [state, setState] = useState({ items: [], nextCursor: null, loading: true, error: null, retentionDays: 365 });

@@ -66,6 +66,7 @@ const GRANT_FILES = [
   'prisma/sql/grants_job.sql',
   'prisma/sql/grants_wallet.sql',
   'prisma/sql/grants_auth.sql',
+  'prisma/sql/grants_wallet_sign_in.sql',
   'prisma/sql/grants_monitoring.sql',
   'prisma/sql/grants_security.sql',
   'prisma/sql/grants_notifications.sql',

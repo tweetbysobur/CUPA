@@ -59,3 +59,30 @@ export function reset(body) {
   onlyKeys(body, ['token', 'password']);
   return { token: token(body.token), password: password(body.password) };
 }
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function walletEcosystem(value) {
+  if (value !== 'solana' && value !== 'evm') throw new ValidationError('ecosystem must be solana or evm.', [{ field: 'ecosystem', code: 'INVALID_ECOSYSTEM' }]);
+  return value;
+}
+
+// The address is checked and normalised by the service, which knows the ecosystem's format.
+export function walletChallenge(body) {
+  onlyKeys(body, ['ecosystem', 'address']);
+  if (typeof body.address !== 'string' || body.address.length < 1 || body.address.length > 64) {
+    throw new ValidationError('Enter the wallet address.', [{ field: 'address', code: 'INVALID_ADDRESS' }]);
+  }
+  return { ecosystem: walletEcosystem(body.ecosystem), address: body.address.trim() };
+}
+
+export function walletSignature(body) {
+  onlyKeys(body, ['challengeId', 'signature']);
+  if (typeof body.challengeId !== 'string' || !UUID_RE.test(body.challengeId)) {
+    throw new ValidationError('The sign-in request is invalid. Start again.', [{ field: 'challengeId', code: 'INVALID_ID' }]);
+  }
+  if (typeof body.signature !== 'string' || body.signature.length < 1 || body.signature.length > 200) {
+    throw new ValidationError('The signature is missing or too long.', [{ field: 'signature', code: 'INVALID_SIGNATURE' }]);
+  }
+  return { challengeId: body.challengeId.toLowerCase(), signature: body.signature };
+}

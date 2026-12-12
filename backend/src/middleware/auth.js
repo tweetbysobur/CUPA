@@ -4,6 +4,7 @@
 // session cookie. Client-supplied user ids and headers are never trusted.
 import { cookieNames, parseCookies } from '../modules/auth/cookies.js';
 import { safeEqual } from '../modules/auth/crypto.js';
+import { isVerifiedAccount } from '../modules/auth/wallet-auth.js';
 import { AppError, AuthenticationRequiredError, ForbiddenError } from '../utils/errors.js';
 
 export function resolveIdentity({ sessions, config } = {}) {
@@ -18,7 +19,7 @@ export function resolveIdentity({ sessions, config } = {}) {
       const s = await sessions.resolve(token);
       if (s) {
         req.sessionToken = token;
-        req.auth = { userId: s.user.id, sessionId: s.sessionId, emailVerified: Boolean(s.user.emailVerifiedAt), csrfToken: s.csrfToken };
+        req.auth = { userId: s.user.id, sessionId: s.sessionId, verified: isVerifiedAccount(s.user), csrfToken: s.csrfToken };
       }
       return next();
     } catch (err) {
@@ -34,11 +35,12 @@ export function requireAuthenticatedUser() {
   };
 }
 
-// D-17: a registered and verified account is required for wallets.
+// D-17: a registered and verified account is required for wallets. Verified means a verified
+// email, or an account that signs in with a wallet (the signature proved its owner).
 export function requireVerifiedUser() {
   return (req, res, next) => {
     if (!req.auth?.userId) return next(new AuthenticationRequiredError());
-    if (!req.auth.emailVerified) {
+    if (!req.auth.verified) {
       const err = new ForbiddenError('Verify your email address first.');
       err.code = 'EMAIL_NOT_VERIFIED';
       return next(err);

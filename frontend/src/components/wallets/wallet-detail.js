@@ -18,7 +18,7 @@ import { WalletHeader } from "./wallet-header";
 export function WalletDetail() {
   const { walletId } = useParams();
   const session = useSession();
-  const verified = session.user?.emailVerified === true;
+  const verified = session.user?.verified === true;
   const [wallet, setWallet] = useState(null);
   const [error, setError] = useState(null);
   const [blocked, setBlocked] = useState(false);

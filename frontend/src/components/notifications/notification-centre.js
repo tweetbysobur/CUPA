@@ -283,7 +283,7 @@ function Inbox({ session }) {
 export function NotificationCentre() {
   const session = useSession();
   if (!session.user) return null;
-  if (session.user.emailVerified !== true) return <VerifyEmailNotice />;
+  if (session.user.verified !== true) return <VerifyEmailNotice />;
   return (
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
       <Inbox session={session} />

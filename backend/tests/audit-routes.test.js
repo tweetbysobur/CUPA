@@ -11,7 +11,7 @@ import { createAudit } from '../src/modules/audit/audit.js';
 const ME = '3f1f8c3e-8a7b-4c55-9a51-6d1f5d2b9c01';
 const OTHER = '3f1f8c3e-8a7b-4c55-9a51-6d1f5d2b9c02';
 
-function build({ auth = { userId: ME, emailVerified: true }, rows = [], limiter = null } = {}) {
+function build({ auth = { userId: ME, verified: true }, rows = [], limiter = null } = {}) {
   const calls = [];
   const prisma = { auditLog: { findMany: async (args) => { calls.push(args); return rows; } } };
   const app = express();
@@ -38,7 +38,7 @@ test('lists only the caller, never reads a user id from the request', async () =
 
 test('refuses unauthenticated and unverified users', async () => {
   assert.equal((await request(build({ auth: null }).app).get('/a')).status, 401);
-  const unverified = await request(build({ auth: { userId: ME, emailVerified: false } }).app).get('/a');
+  const unverified = await request(build({ auth: { userId: ME, verified: false } }).app).get('/a');
   assert.ok([401, 403].includes(unverified.status));
 });
 

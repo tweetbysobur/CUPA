@@ -27,7 +27,7 @@ function byWallet(items) {
 
 export function ThreatCentre() {
   const session = useSession();
-  const verified = session.user?.emailVerified === true;
+  const verified = session.user?.verified === true;
   const [status, setStatus] = useState("open");
   const [state, setState] = useState({ loading: true, data: null, error: null });
 

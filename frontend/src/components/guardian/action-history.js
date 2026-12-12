@@ -43,7 +43,7 @@ function Detail({ id }) {
 // Protective action history across the user's wallets (lifecycle step 10).
 export function ActionHistory() {
   const session = useSession();
-  const verified = session.user?.emailVerified === true;
+  const verified = session.user?.verified === true;
   const [state, setState] = useState({ loading: true, items: null, error: null });
   const [open, setOpen] = useState(null);
 

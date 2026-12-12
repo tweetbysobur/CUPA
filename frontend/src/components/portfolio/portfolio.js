@@ -20,7 +20,7 @@ const td = "py-2 pr-4 align-top";
 
 export function Portfolio() {
   const session = useSession();
-  const verified = session.user?.emailVerified === true;
+  const verified = session.user?.verified === true;
   const [walletId, setWalletId] = useState("");
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);

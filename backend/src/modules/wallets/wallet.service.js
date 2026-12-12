@@ -9,6 +9,7 @@ import { AuthenticationRequiredError, ConflictError, DecisionPendingError, NotFo
 import { AddressError, detectEcosystem, normaliseAddress } from './address.js';
 import { toWalletDto } from './wallet.dto.js';
 import { encodeHistoryCursor } from './wallet.validation.js';
+import { ACTIVE_WALLETS, isVerifiedAccount } from '../auth/wallet-auth.js';
 
 // The order every network list follows: Solana first, then the EVM chains as the app shows them.
 const NETWORK_ORDER = ['solana-mainnet', 'ethereum', 'base', 'arbitrum', 'bnb-smart-chain', 'polygon'];
@@ -61,8 +62,8 @@ export function createWalletService({ prisma, retrieval, audit = noopAudit, now 
   }
 
   async function activeUser(userId) {
-    const user = await prisma.user.findUnique({ where: { id: userId } });
-    if (!user || user.status !== 'active' || !user.emailVerifiedAt) throw new AuthenticationRequiredError();
+    const user = await prisma.user.findUnique({ where: { id: userId }, include: { walletIdentities: ACTIVE_WALLETS } });
+    if (!user || user.status !== 'active' || !isVerifiedAccount(user)) throw new AuthenticationRequiredError();
   }
 
   const newWalletNetwork = (network) => ({

@@ -238,7 +238,7 @@ const headerButton = "inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5
 
 export function Investigator() {
   const session = useSession();
-  const verified = session.user?.emailVerified === true;
+  const verified = session.user?.verified === true;
   const [question, setQuestion] = useState("");
   const [thread, setThread] = useState([]);
   const [history, setHistory] = useState([]);

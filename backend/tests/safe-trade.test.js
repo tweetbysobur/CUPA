@@ -131,7 +131,7 @@ test('the route accepts from, rejects unknown fields, and passes from to the ser
   const seen = [];
   const app = express();
   app.use(express.json());
-  app.use((req, _res, next) => { req.auth = { userId: 'u', emailVerified: true }; next(); });
+  app.use((req, _res, next) => { req.auth = { userId: 'u', verified: true }; next(); });
   app.use('/s', createSafeTradeRouter({ safeTradeService: { check: async (_a, b) => { seen.push(b); return { ok: true }; } } }));
   app.use(errorHandler);
   const good = await request(app).post('/s/check').send({ networkId: 'ethereum', to: TOKEN, from: FROM });

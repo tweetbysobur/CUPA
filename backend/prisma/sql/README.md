@@ -9,6 +9,7 @@ These scripts are run by an operator, not by the application. They are not Prism
 | 3 | `grants_job.sql` | `cupa_migrate` (table owner) | After the job queue migration |
 | 4 | `grants_wallet.sql` | `cupa_migrate` (table owner) | After the wallet_intelligence migration |
 | 5 | `grants_auth.sql` | `cupa_migrate` (table owner) | After the authentication migration, and after `grants_wallet.sql`, which resets `app_user` |
+| 5b | `grants_wallet_sign_in.sql` | `cupa_migrate` (table owner) | After the wallet_sign_in migration and `grants_auth.sql`. Gives `cupa_api` the sign-in wallet and challenge tables |
 | 6 | `grants_monitoring.sql` | `cupa_migrate` (table owner) | After the continuous_monitoring migration, and after `grants_wallet.sql`, which resets `wallet_network` |
 | 7 | `grants_security.sql` | `cupa_migrate` (table owner) | After the security_assessment migration |
 | 8 | `grants_notifications.sql` | `cupa_migrate` (table owner) | After the notifications migration |

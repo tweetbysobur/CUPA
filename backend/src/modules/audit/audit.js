@@ -39,14 +39,16 @@ export const CATEGORIES = Object.freeze({
 const a = (category, label, keys = {}) => ({ category, label, keys });
 // Every event type CUPA can record. A type not listed here cannot be written.
 export const ACTIONS = Object.freeze({
-  'auth.registered': a('authentication', 'Account created', { method: ['password', 'google'] }),
-  'auth.sign_in': a('authentication', 'Signed in', { method: ['password', 'google'] }),
-  'auth.sign_in_failed': a('authentication', 'Sign-in failed', { method: ['password', 'google'], reason: 'code' }),
+  'auth.registered': a('authentication', 'Account created', { method: ['password', 'google', 'wallet_solana', 'wallet_evm'] }),
+  'auth.sign_in': a('authentication', 'Signed in', { method: ['password', 'google', 'wallet_solana', 'wallet_evm'] }),
+  'auth.sign_in_failed': a('authentication', 'Sign-in failed', { method: ['password', 'google', 'wallet_solana', 'wallet_evm'], reason: 'code' }),
   'auth.email_verified': a('authentication', 'Email verified'),
   'auth.password_reset_requested': a('authentication', 'Password reset requested'),
   'auth.password_reset': a('authentication', 'Password reset'),
   'auth.google_linked': a('authentication', 'Google sign-in linked'),
   'auth.google_unlinked': a('authentication', 'Google sign-in unlinked'),
+  'auth.wallet_linked': a('authentication', 'Sign-in wallet linked', { ecosystem: ['evm', 'solana'] }),
+  'auth.wallet_unlinked': a('authentication', 'Sign-in wallet unlinked', { ecosystem: ['evm', 'solana'] }),
   'session.signed_out': a('session', 'Signed out'),
   'wallet.added': a('wallet', 'Wallet added (watch-only)', { ecosystem: ['evm', 'solana'], networks: 'networks' }),
   'wallet.label_changed': a('wallet', 'Wallet label changed'),

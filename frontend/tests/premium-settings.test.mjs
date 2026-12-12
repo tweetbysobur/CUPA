@@ -27,7 +27,7 @@ test("Notifications keeps every channel control and the Telegram link flow", () 
 
 test("Settings keeps profile, sign-in methods and activity", () => {
   const s = read("components/settings/account-settings.js");
-  for (const x of ["Sign-in methods", "Link Google", "Unlink", "/forgot-password", "/settings/activity", "Set a password before unlinking Google"]) assert.ok(s.includes(x), x);
+  for (const x of ["Sign-in methods", "Link Google", "Unlink", "/forgot-password", "/settings/activity", "Link a wallet before unlinking Google"]) assert.ok(s.includes(x), x);
 });
 
 test("no em dashes in the new pages", () => {

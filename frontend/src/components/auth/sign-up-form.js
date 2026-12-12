@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { AuthCard, linkClass } from "@/components/auth/auth-card";
 import { GoogleButton, OrDivider } from "@/components/auth/google-button";
+import { WalletButtons } from "@/components/auth/wallet-buttons";
 import { Button } from "@/components/ui/button";
 import { Field, FormMessage } from "@/components/ui/field";
 import { apiRequest, errorMessage } from "@/lib/api";
@@ -87,8 +88,10 @@ export function SignUpForm() {
       }
     >
       <GoogleButton>Sign up with Google</GoogleButton>
+      <OrDivider />
+      <WalletButtons verb="Sign up" />
       {methods && !passwordOn && (
-        <div className="pt-2">
+        <div className="pt-4">
           <TermsLine />
         </div>
       )}

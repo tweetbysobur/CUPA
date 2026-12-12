@@ -111,19 +111,21 @@ enum CoverageStatus {
 
 // Identity fields from D-9 (email and password, Google).
 model User {
-  id              String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  status          UserStatus      @default(active)
-  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime        @default(now()) @map("updated_at") @db.Timestamptz(6)
-  deletedAt       DateTime?       @map("deleted_at") @db.Timestamptz(6)
-  email           String          @unique(map: "app_user_email_key")
-  name            String
-  emailVerifiedAt DateTime?       @map("email_verified_at") @db.Timestamptz(6)
-  wallets         Wallet[]
-  password        UserPassword?
-  oauthIdentities OAuthIdentity[]
-  sessions        UserSession[]
-  authTokens      AuthToken[]
+  id                     String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  status                 UserStatus              @default(active)
+  createdAt              DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime                @default(now()) @map("updated_at") @db.Timestamptz(6)
+  deletedAt              DateTime?               @map("deleted_at") @db.Timestamptz(6)
+  email                  String?                 @unique(map: "app_user_email_key")
+  name                   String
+  emailVerifiedAt        DateTime?               @map("email_verified_at") @db.Timestamptz(6)
+  wallets                Wallet[]
+  password               UserPassword?
+  oauthIdentities        OAuthIdentity[]
+  walletIdentities       WalletIdentity[]
+  walletSignInChallenges WalletSignInChallenge[]
+  sessions               UserSession[]
+  authTokens             AuthToken[]
 
   @@map("app_user")
 }
@@ -156,6 +158,34 @@ model OAuthIdentity {
   user       User      @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
   @@map("oauth_identity")
+}
+
+model WalletIdentity {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  ecosystem  String
+  address    String
+  linkedAt   DateTime  @default(now()) @map("linked_at") @db.Timestamptz(6)
+  unlinkedAt DateTime? @map("unlinked_at") @db.Timestamptz(6)
+  user       User      @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@map("wallet_identity")
+}
+
+model WalletSignInChallenge {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  intent    String
+  ecosystem String
+  address   String
+  userId    String?   @map("user_id") @db.Uuid
+  message   String
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  user      User?     @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([expiresAt], map: "wallet_sign_in_challenge_open_idx")
+  @@map("wallet_sign_in_challenge")
 }
 
 model UserSession {

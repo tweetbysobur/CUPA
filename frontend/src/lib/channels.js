@@ -5,6 +5,7 @@ export const CHANNEL_LABEL = { email: "Email", telegram: "Telegram" };
 export function channelBlocker(c) {
   if (!c.available) return `${CHANNEL_LABEL[c.channel]} is not set up on this CUPA instance.`;
   if (c.channel === "telegram" && !c.linked) return "Link your Telegram chat first.";
+  if (c.channel === "email" && !c.linked) return "This account has no verified email. Alerts can go to Telegram instead.";
   return null;
 }
 

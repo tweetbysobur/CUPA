@@ -94,6 +94,7 @@ DATABASE_URL="postgresql://cupa_migrate:...@localhost:5432/cupa" npx prisma migr
 psql "postgresql://cupa_migrate:...@localhost:5432/cupa" -f prisma/sql/grants_job.sql
 psql "postgresql://cupa_migrate:...@localhost:5432/cupa" -f prisma/sql/grants_wallet.sql
 psql "postgresql://cupa_migrate:...@localhost:5432/cupa" -f prisma/sql/grants_auth.sql
+psql "postgresql://cupa_migrate:...@localhost:5432/cupa" -f prisma/sql/grants_wallet_sign_in.sql
 psql "postgresql://cupa_migrate:...@localhost:5432/cupa" -f prisma/sql/grants_monitoring.sql
 psql "postgresql://cupa_migrate:...@localhost:5432/cupa" -f prisma/sql/grants_security.sql
 psql "postgresql://cupa_migrate:...@localhost:5432/cupa" -f prisma/sql/grants_notifications.sql
@@ -139,9 +140,15 @@ Authentication, under `/api/v1/auth`:
 | GET | `/google` | Starts Google sign-in (303 to Google) |
 | GET | `/google/callback` | Google returns here. Redirects to the app. |
 | POST | `/google/link` | Starts linking Google to the signed-in account |
-| DELETE | `/google/link` | Unlinks Google. Needs a password on the account. |
+| DELETE | `/google/link` | Unlinks Google. Needs a password or a sign-in wallet on the account. |
+| POST | `/wallet/challenge` | Ecosystem (`solana` or `evm`) and address. 201 with a message for the wallet to sign, valid 10 minutes, single use. |
+| POST | `/wallet/sign-in` | Challenge id and signature. Opens the wallet's account, or creates one with no email. 200 with the user, `created` and a CSRF token, and sets the session cookie. |
+| POST | `/wallet/link/challenge`, `/wallet/link` | The same proof, signed in: adds the wallet to this account as a sign-in method. 409 `WALLET_IN_USE` when it signs in to another account, `ECOSYSTEM_LINKED` when this account already has one for that ecosystem. |
+| DELETE | `/wallet/link/:ecosystem` | Unlinks the sign-in wallet. 409 `LAST_SIGN_IN_METHOD` when nothing else could sign in. |
 
-Wallets, under `/api/v1/wallets`, need a session and a verified email.
+One wallet opens one account. Google and wallet accounts stay separate unless their owner links them in Settings. A sign-in wallet is separate from the wallets saved for monitoring.
+
+Wallets, under `/api/v1/wallets`, need a session and a verified account: a verified email, or a sign-in wallet.
 
 Monitoring, under `/api/v1/wallets/:walletId`:
 
