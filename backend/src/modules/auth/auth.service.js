@@ -7,6 +7,7 @@ import { randomToken, sha256Hex } from './crypto.js';
 import { EmailUnavailableError, templates } from './email.js';
 import { GoogleAuthError } from './google.js';
 import { hashPassword, verifyPassword } from './passwords.js';
+import { ACTIVE_WALLETS, createWalletAuth, displayAddress, isVerifiedAccount } from './wallet-auth.js';
 
 const VERIFICATION_TTL_MS = 24 * 3600 * 1000;
 const RESET_TTL_MS = 30 * 60 * 1000;
@@ -18,14 +19,18 @@ export class InvalidTokenError extends ValidationError {
   }
 }
 
-export function toUserDto(user, { hasPassword, google }) {
+// email is null for an account opened with a wallet. verified is what unlocks CUPA's features:
+// a verified email or a signed-in wallet.
+export function toUserDto(user, { hasPassword, google, wallets = [] }) {
   return {
     id: user.id,
     name: user.name,
-    email: user.email,
+    email: user.email ?? null,
     emailVerified: Boolean(user.emailVerifiedAt),
+    verified: isVerifiedAccount({ emailVerifiedAt: user.emailVerifiedAt, walletIdentities: wallets }),
     hasPassword,
     google: google ? { linked: true, email: google.email } : { linked: false, email: null },
+    wallets: wallets.map((w) => ({ ecosystem: w.ecosystem, address: displayAddress(w.ecosystem, w.address), linkedAt: w.linkedAt.toISOString() })),
     createdAt: user.createdAt.toISOString(),
   };
 }
@@ -66,12 +71,15 @@ export function createAuthService({ prisma, config, sessions, email, google, log
   }
 
   async function userDto(userId) {
-    const user = await prisma.user.findUnique({ where: { id: userId }, include: { password: { select: { userId: true } }, oauthIdentities: { where: { unlinkedAt: null } } } });
-    return toUserDto(user, { hasPassword: Boolean(user.password), google: user.oauthIdentities.find((i) => i.provider === 'google') });
+    const user = await prisma.user.findUnique({ where: { id: userId }, include: { password: { select: { userId: true } }, oauthIdentities: { where: { unlinkedAt: null } }, walletIdentities: ACTIVE_WALLETS } });
+    return toUserDto(user, { hasPassword: Boolean(user.password), google: user.oauthIdentities.find((i) => i.provider === 'google'), wallets: user.walletIdentities });
   }
+
+  const wallet = createWalletAuth({ prisma, config, sessions, logger, audit, now, userDto });
 
   return {
     userDto,
+    wallet,
     emailConfigured: Boolean(email.configured),
 
     async register({ name, email: address, password }) {
@@ -243,8 +251,8 @@ export function createAuthService({ prisma, config, sessions, email, google, log
 
     // Unlinking is refused when it would leave the account with no way to sign in.
     async unlinkGoogle(userId) {
-      const user = await prisma.user.findUnique({ where: { id: userId }, include: { password: { select: { userId: true } } } });
-      if (!user.password) throw new ConflictError('Set a password before unlinking Google, or you will not be able to sign in.', 'PASSWORD_REQUIRED');
+      const user = await prisma.user.findUnique({ where: { id: userId }, include: { password: { select: { userId: true } }, walletIdentities: ACTIVE_WALLETS } });
+      if (!user.password && user.walletIdentities.length === 0) throw new ConflictError('Link a wallet before unlinking Google, or you will not be able to sign in.', 'PASSWORD_REQUIRED');
       const done = await prisma.oAuthIdentity.updateMany({ where: { userId, provider: 'google', unlinkedAt: null }, data: { unlinkedAt: now() } });
       if (done.count === 0) throw new ConflictError('Google is not linked to this account.', 'NOT_LINKED');
       log({ event: 'google_unlinked', userId }, 'Google unlinked');

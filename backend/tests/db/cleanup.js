@@ -7,6 +7,7 @@ export const DEPENDENT_TABLES = [
   'notification_delivery', 'telegram_link_code', 'telegram_link',
   'notification', 'notification_preference',
   'risk_assessment_check', 'risk_assessment', 'security_finding', 'security_check_evidence', 'security_check', 'evidence',
+  'wallet_sign_in_challenge', 'wallet_identity',
 ];
 
 export async function clearDependents(owner) {

@@ -81,7 +81,7 @@ Pooled API URL for Prisma 6 with a transaction-mode pooler: add `pgbouncer=true&
 
 - Run `prisma migrate deploy` as `cupa_migrate` over a direct connection.
 - Run it from a controlled step, never in the Vercel build and never from a developer machine against production.
-- Run `prisma/sql/roles.sql`, then `grants_job.sql`, `grants_wallet.sql`, `grants_auth.sql`, `grants_monitoring.sql`, `grants_security.sql`, `grants_notifications.sql`, `grants_protective_actions.sql`, `grants_investigations.sql`, `grants_external_notifications.sql`, `grants_contract_analysis.sql`, `grants_balance_snapshots.sql` and `grants_retention.sql` in that order (README in `backend/prisma/sql`).
+- Run `prisma/sql/roles.sql`, then `grants_job.sql`, `grants_wallet.sql`, `grants_auth.sql`, `grants_wallet_sign_in.sql`, `grants_monitoring.sql`, `grants_security.sql`, `grants_notifications.sql`, `grants_protective_actions.sql`, `grants_investigations.sql`, `grants_external_notifications.sql`, `grants_contract_analysis.sql`, `grants_balance_snapshots.sql` and `grants_retention.sql` in that order (README in `backend/prisma/sql`).
 - The protective_actions migration needs `cupa_migrate` to be a member of `cupa_event_writer`. `roles.sql` now grants it. On an existing environment, run `GRANT cupa_event_writer TO cupa_migrate;` as the administrator before migrating.
 
 ## 6. Production deployment workflow
@@ -232,7 +232,7 @@ Production has `job_queue`, `wallet_intelligence` and `authentication` (and the 
    Expected: 14 migrations applied, in the order they sort:
    20261208000001 continuous_monitoring, 000002 security_assessment, 000003 notifications, 000004 protective_actions, 000005 solana_security, 000006 solana_protective_actions, 20261209000000 investigator, 000001 external_notifications, 000002 contract_analysis, 000003 balance_snapshots, 000004 balance_snapshot_partial, 000005 audit_log, 000006 monitoring_event_retention, 000007 scoring_v2_configuration.
 4. Apply the grants files as `cupa_migrate`, in this order, each with `psql "$URL" -v ON_ERROR_STOP=1 -f <file>`:
-   `grants_job`, `grants_wallet`, `grants_auth`, `grants_monitoring`, `grants_security`, `grants_notifications`, `grants_protective_actions`, `grants_investigations`, `grants_external_notifications`, `grants_contract_analysis`, `grants_balance_snapshots`, `grants_audit_log`, `grants_monitoring_retention`, `grants_scoring`, `grants_retention`.
+   `grants_job`, `grants_wallet`, `grants_auth`, `grants_wallet_sign_in`, `grants_monitoring`, `grants_security`, `grants_notifications`, `grants_protective_actions`, `grants_investigations`, `grants_external_notifications`, `grants_contract_analysis`, `grants_balance_snapshots`, `grants_audit_log`, `grants_monitoring_retention`, `grants_scoring`, `grants_retention`.
    `backend/scripts/provision-roles.js` runs the same list, but also rotates passwords. Prefer the manual commands here so the running deployment keeps its passwords.
 5. Verify: `SELECT count(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL;` returns 17. Then merge to `main` and deploy.
 6. Do not activate scoring v2 in production. The migration seeds `v1-provisional` as the active version (`scoring_activation` seq 1). Activation needs the T27 approval (D23_SCORING_AUDIT.md section K).

@@ -47,7 +47,7 @@ function withIdentity(walletService) {
   const { logger } = memoryLogger();
   const app = express();
   app.use(requestId(), express.json());
-  app.use((req, res, next) => { req.auth = { userId: ID, emailVerified: true }; next(); });
+  app.use((req, res, next) => { req.auth = { userId: ID, verified: true }; next(); });
   app.use('/w', createWalletRouter({ walletService }));
   app.use(errorHandler(logger, { isProduction: true }));
   return app;
@@ -140,7 +140,7 @@ test('security routes take no query, validate input and pass the right capabilit
   const { logger } = memoryLogger();
   const app = express();
   app.use(requestId(), express.json());
-  app.use((req, res, next) => { req.auth = { userId: ID, emailVerified: true }; next(); });
+  app.use((req, res, next) => { req.auth = { userId: ID, verified: true }; next(); });
   app.use('/w', createWalletRouter({ walletService: service }));
   app.use('/t', createTokenRouter({ walletService: service }));
   app.use(errorHandler(logger, { isProduction: true }));
@@ -165,7 +165,7 @@ test('token security service checks the network and the address format before an
   const prisma = { network: { findUnique: async ({ where }) => (where.id === 'ethereum' ? { id: 'ethereum', ecosystem: 'evm', chainId: 1n } : null) } };
   const calls = [];
   const svc = createWalletService({ prisma, retrieval: { retrieve: async (targets, cap) => { calls.push([targets, cap]); return { capability: cap, overall: 'complete', networks: [] }; } } });
-  const auth = { userId: ID, emailVerified: true };
+  const auth = { userId: ID, verified: true };
   await assert.rejects(svc.tokenSecurity(auth, 'nowhere', '0xdac17f958d2ee523a2206206994597c13d831ec7'), (e) => e.status === 404);
   await assert.rejects(svc.tokenSecurity(auth, 'ethereum', '9VVqfXgHahk6vv2JaoT6DJHodZhCLzQvMue4h8dzWNk7'), (e) => e.status === 400);
   assert.equal(calls.length, 0);

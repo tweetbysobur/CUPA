@@ -102,7 +102,7 @@ function appWith(monitoringService) {
   const { logger } = memoryLogger();
   const app = express();
   app.use(requestId(), express.json());
-  app.use((req, res, next) => { req.auth = { userId: ID, emailVerified: true }; next(); });
+  app.use((req, res, next) => { req.auth = { userId: ID, verified: true }; next(); });
   app.use('/w', createWalletRouter({ walletService: {}, monitoringService }));
   app.use(errorHandler(logger, { isProduction: true }));
   return app;

@@ -111,9 +111,9 @@ test('without an email provider, password sign-up is refused before any account 
   const b = await post(request(noMail), '/api/v1/auth/forgot-password', { email: 'nobody@example.com' }).expect(202);
   assert.equal(b.body.data.emailDelivery, 'unavailable');
   const m = await request(noMail).get('/api/v1/auth/methods').expect(200);
-  assert.deepEqual(m.body.data, { password: false, google: false });
+  assert.deepEqual(m.body.data, { password: false, google: false, wallet: true });
   const withMail = await request(app).get('/api/v1/auth/methods').expect(200);
-  assert.deepEqual(withMail.body.data, { password: true, google: true });
+  assert.deepEqual(withMail.body.data, { password: true, google: true, wallet: true });
 });
 
 test('sign-in: wrong password and unknown email get the same answer; unverified accounts are refused', { skip }, async () => {

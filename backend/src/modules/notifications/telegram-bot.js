@@ -6,6 +6,7 @@
 import { AppError, TooManyRequestsError } from '../../utils/errors.js';
 import { SCAN_NETWORKS } from '../public-scan/public-scan.service.js';
 import { investigationDto } from '../investigator/investigator.service.js';
+import { ACTIVE_WALLETS, isVerifiedAccount } from '../auth/wallet-auth.js';
 
 const SEVERITY_LABEL = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low', informational: 'Informational' };
 const CATEGORY_LABEL = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low', informational: 'No indicators' };
@@ -129,9 +130,9 @@ export function createTelegramBot({ prisma, limiter = null, services, log = null
   async function accountFor(chatId) {
     const link = await prisma.telegramLink.findUnique({ where: { chatId: BigInt(chatId) } });
     if (!link) return null;
-    const user = await prisma.user.findUnique({ where: { id: link.userId }, select: { id: true, status: true, deletedAt: true, emailVerifiedAt: true } });
+    const user = await prisma.user.findUnique({ where: { id: link.userId }, select: { id: true, status: true, deletedAt: true, emailVerifiedAt: true, walletIdentities: ACTIVE_WALLETS } });
     if (!user || user.status !== 'active' || user.deletedAt) return null;
-    return { userId: user.id, sessionId: null, emailVerified: Boolean(user.emailVerifiedAt) };
+    return { userId: user.id, sessionId: null, verified: isVerifiedAccount(user) };
   }
 
   async function walletsText(auth) {
@@ -291,7 +292,7 @@ export function createTelegramBot({ prisma, limiter = null, services, log = null
         if (cmd.name === 'scan') return [{ text: await scanText(chatId, cmd.args) }];
         if (!BOT_COMMANDS.some(([c]) => c === cmd.name)) return [{ text: 'I do not know that command. Send /help to see what I can do.' }];
         if (!linked) return [{ text: `This chat is not linked to a CUPA account. ${LINK_HOW}` }];
-        if (!auth.emailVerified) return [{ text: 'Verify your email in CUPA first, then try again.' }];
+        if (!auth.verified) return [{ text: 'Verify your email in CUPA first, then try again.' }];
         switch (cmd.name) {
           case 'wallets': return chunkText(await walletsText(auth)).map((t) => ({ text: t }));
           case 'findings': return [{ text: await findingsText(auth) }];

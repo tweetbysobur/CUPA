@@ -2,6 +2,7 @@
 // HttpOnly cookie; the database holds only its SHA-256. CSRF tokens are an HMAC
 // of the session token, so they change whenever the session rotates.
 import { hmacHex, randomToken, sha256Hex } from './crypto.js';
+import { ACTIVE_WALLETS } from './wallet-auth.js';
 
 const LAST_SEEN_INTERVAL_MS = 15 * 60 * 1000;
 
@@ -27,7 +28,7 @@ export function createSessionStore({ prisma, config, now = () => new Date() }) {
     async resolve(token) {
       if (!token || token.length !== 43) return null;
       const at = now();
-      const session = await prisma.userSession.findUnique({ where: { tokenHash: sha256Hex(token) }, include: { user: true } });
+      const session = await prisma.userSession.findUnique({ where: { tokenHash: sha256Hex(token) }, include: { user: { include: { walletIdentities: ACTIVE_WALLETS } } } });
       if (!session || session.revokedAt || session.expiresAt <= at || session.user.status !== 'active') return null;
       if (at - session.lastSeenAt > LAST_SEEN_INTERVAL_MS) {
         await prisma.userSession.update({ where: { id: session.id }, data: { lastSeenAt: at } }).catch(() => {});

@@ -44,7 +44,7 @@ export function createAuthRouter({ config, auth, sessions, google, limiter, logg
 
   // Which sign-in methods work right now. Public, no account data. Password needs email delivery for verification.
   router.get('/methods', (req, res) => {
-    sendSuccess(res, { password: Boolean(auth.emailConfigured), google: Boolean(google?.configured) });
+    sendSuccess(res, { password: Boolean(auth.emailConfigured), google: Boolean(google?.configured), wallet: true });
   });
 
   router.get('/me', requireAuthenticatedUser(), async (req, res) => {
@@ -78,6 +78,40 @@ export function createAuthRouter({ config, auth, sessions, google, limiter, logg
     await auth.resetPassword(body.token, body.password);
     clearSession(res);
     sendSuccess(res, { reset: true });
+  });
+
+  // ---- Wallet ----
+  // Sign-in and sign-up with a Solana or EVM wallet. The wallet signs a plain-text message; nothing
+  // is sent on-chain. The response sets the session cookie, as Google's callback does.
+  router.post('/wallet/challenge', async (req, res) => {
+    const body = v.walletChallenge(req.body);
+    await limiter.hit('wallet_auth_ip', clientIp(req));
+    sendSuccess(res, await auth.wallet.challenge({ intent: 'sign_in', ...body }), 201);
+  });
+
+  router.post('/wallet/sign-in', async (req, res) => {
+    const body = v.walletSignature(req.body);
+    await limiter.hit('wallet_auth_ip', clientIp(req));
+    const { session, user, created } = await auth.wallet.signIn(body, { replacing: req.sessionToken });
+    setSession(res, session);
+    sendSuccess(res, { user, created, csrfToken: session.csrfToken });
+  });
+
+  // Linking is bound to the signed-in account and CSRF-protected.
+  router.post('/wallet/link/challenge', requireAuthenticatedUser(), async (req, res) => {
+    const body = v.walletChallenge(req.body);
+    await limiter.hit('wallet_auth_ip', clientIp(req));
+    sendSuccess(res, await auth.wallet.challenge({ intent: 'link', ...body }, req.auth), 201);
+  });
+
+  router.post('/wallet/link', requireAuthenticatedUser(), async (req, res) => {
+    const body = v.walletSignature(req.body);
+    await limiter.hit('wallet_auth_ip', clientIp(req));
+    sendSuccess(res, { user: await auth.wallet.link(req.auth.userId, body) });
+  });
+
+  router.delete('/wallet/link/:ecosystem', requireAuthenticatedUser(), async (req, res) => {
+    sendSuccess(res, { user: await auth.wallet.unlink(req.auth.userId, v.walletEcosystem(req.params.ecosystem)) });
   });
 
   // ---- Google ----
