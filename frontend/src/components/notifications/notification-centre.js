@@ -4,34 +4,74 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
 import { FormMessage } from "@/components/ui/field";
-import { Panel } from "@/components/ui/panel";
+import { Segmented } from "@/components/ui/segmented";
 import { Status } from "@/components/ui/status";
+import { Switch } from "@/components/ui/switch";
 import { VerifyEmailNotice } from "@/components/wallets/verify-email-notice";
 import { apiGet, apiRequest } from "@/lib/api";
 import { channelBlocker, channelSummary, CHANNEL_LABEL } from "@/lib/channels";
+import { formatTime, groupByDay, SEVERITY_TONE } from "@/lib/notifications";
 import { SEVERITY_LABEL } from "@/lib/security";
-import { formatDateTime, walletFailure } from "@/lib/wallets";
+import { walletFailure } from "@/lib/wallets";
 
 const SEVERITIES = ["low", "medium", "high", "critical"];
+const CARD = "min-w-0 rounded-2xl border border-border bg-surface";
+const SELECT = "h-8 rounded-md border border-border bg-surface-2 px-2 text-[13px] text-fg disabled:cursor-not-allowed disabled:opacity-50";
 
-function Preferences({ session }) {
+function SeveritySelect({ label, value, onChange, disabled }) {
+  return (
+    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled} className={SELECT}>
+      {SEVERITIES.map((s) => (
+        <option key={s} value={s}>
+          {SEVERITY_LABEL[s]} and above
+        </option>
+      ))}
+    </select>
+  );
+}
+
+// One delivery channel: name and state on the left, the switch on the right, the threshold under it.
+function ChannelRow({ name, summary, checked, onToggle, disabled, severity, onSeverity, children, testId }) {
+  return (
+    <div className="px-5 py-4" data-testid={testId}>
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-fg">{name}</p>
+          <p className="mt-0.5 text-[13px] leading-relaxed text-fg-3">{summary}</p>
+        </div>
+        <Switch checked={checked} onChange={onToggle} disabled={disabled} label={`${name} alerts`} />
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <SeveritySelect label={`${name} minimum severity`} value={severity} onChange={onSeverity} disabled={disabled || !checked} />
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function Delivery({ session }) {
   const [prefs, setPrefs] = useState(null);
   const [error, setError] = useState(null);
-  useEffect(() => {
-    let off = false;
-    apiGet("/v1/notifications/preferences").then((r) => !off && (r.kind === "ok" ? setPrefs(r.data) : setError(walletFailure(r, session, "Preferences could not be loaded."))));
-    return () => {
-      off = true;
-    };
+  const [linkUrl, setLinkUrl] = useState(null);
+
+  const refresh = useCallback(async () => {
+    const r = await apiGet("/v1/notifications/preferences");
+    if (r.kind === "ok") setPrefs(r.data);
+    else setError(walletFailure(r, session, "Preferences could not be loaded."));
   }, [session]);
+
+  useEffect(() => {
+    const t = setTimeout(refresh, 0);
+    return () => clearTimeout(t);
+  }, [refresh]);
+
   async function save(change) {
+    setError(null);
     const r = await apiRequest("PATCH", "/v1/notifications/preferences", { body: change, csrfToken: session.csrfToken });
     if (r.kind === "ok") setPrefs(r.data);
     else setError(walletFailure(r, session, "Preferences could not be saved."));
   }
-  const [linkUrl, setLinkUrl] = useState(null);
   async function startLink() {
     const r = await apiRequest("POST", "/v1/notifications/telegram/link", { body: {}, csrfToken: session.csrfToken });
     if (r.kind === "ok") setLinkUrl(r.data.url);
@@ -41,129 +81,213 @@ function Preferences({ session }) {
     const r = await apiRequest("DELETE", "/v1/notifications/telegram", { csrfToken: session.csrfToken });
     if (r.kind !== "ok") return setError(walletFailure(r, session, "Telegram could not be unlinked."));
     setLinkUrl(null);
-    const p = await apiGet("/v1/notifications/preferences");
-    if (p.kind === "ok") setPrefs(p.data);
+    refresh();
   }
-  async function refresh() {
-    const p = await apiGet("/v1/notifications/preferences");
-    if (p.kind === "ok") setPrefs(p.data);
-  }
+
   return (
-    <Panel id="notification-prefs" title="Preferences" description="In-app, email and Telegram. Email and Telegram are off until you turn them on.">
-      {error && <FormMessage>{error}</FormMessage>}
-      {prefs && (
-        <div className="flex flex-wrap items-center gap-4 text-sm">
-          <label className="flex items-center gap-2 text-fg">
-            <input type="checkbox" checked={prefs.enabled} onChange={(e) => save({ enabled: e.target.checked })} className="size-4 accent-accent" />
-            In-app alerts
-          </label>
-          <label className="flex items-center gap-2 text-fg-2">
-            Alert from
-            <select value={prefs.minSeverity} onChange={(e) => save({ minSeverity: e.target.value })} disabled={!prefs.enabled} className="rounded-md border border-border bg-surface-2 px-2 py-1 text-fg">
-              {SEVERITIES.map((s) => (
-                <option key={s} value={s}>{SEVERITY_LABEL[s]} and above</option>
-              ))}
-            </select>
-          </label>
+    <section aria-labelledby="delivery-heading" className={`${CARD} xl:sticky xl:top-0`}>
+      <div className="px-5 pb-4 pt-5">
+        <h2 id="delivery-heading" className="font-display text-[17px] font-semibold tracking-tight text-fg">Delivery</h2>
+        <p className="mt-1 text-[13px] leading-relaxed text-fg-3">Where CUPA sends alerts. Email and Telegram stay off until you turn them on.</p>
+      </div>
+      {error && (
+        <div className="px-5 pb-3">
+          <FormMessage>{error}</FormMessage>
         </div>
       )}
-      {prefs?.externalChannels?.map((c) => {
-        const blocker = channelBlocker(c);
-        return (
-          <div key={c.channel} className="mt-4 flex flex-wrap items-center gap-4 border-t border-border pt-4 text-sm" data-testid={`channel-${c.channel}`}>
-            <label className="flex items-center gap-2 text-fg">
-              <input type="checkbox" checked={c.enabled} disabled={Boolean(blocker)} onChange={(e) => save({ channel: c.channel, enabled: e.target.checked })} className="size-4 accent-accent" />
-              {CHANNEL_LABEL[c.channel]} alerts
-            </label>
-            <select aria-label={`${CHANNEL_LABEL[c.channel]} minimum severity`} value={c.minSeverity} onChange={(e) => save({ channel: c.channel, minSeverity: e.target.value })} disabled={Boolean(blocker)} className="rounded-md border border-border bg-surface-2 px-2 py-1 text-fg">
-              {SEVERITIES.map((s) => (
-                <option key={s} value={s}>{SEVERITY_LABEL[s]} and above</option>
-              ))}
-            </select>
-            <span className="text-fg-3">{channelSummary(c)}</span>
-            {c.channel === "telegram" && c.available && !c.linked && (
-              <>
-                <Button onClick={startLink}>Link Telegram</Button>
-                {linkUrl && (
+      {!prefs && !error && <p role="status" className="border-t border-border-soft px-5 py-4 text-sm text-fg-2">Loading preferences</p>}
+      {prefs && (
+        <div className="divide-y divide-border-soft border-t border-border-soft">
+          <ChannelRow
+            name="In-app"
+            testId="channel-in_app"
+            summary={prefs.enabled ? "Shows here and as the count in the menu." : "Off. New alerts are not added to this inbox."}
+            checked={prefs.enabled}
+            onToggle={(v) => save({ enabled: v })}
+            severity={prefs.minSeverity}
+            onSeverity={(v) => save({ minSeverity: v })}
+          />
+          {prefs.externalChannels?.map((c) => {
+            const blocker = channelBlocker(c);
+            const telegram = c.channel === "telegram";
+            return (
+              <ChannelRow
+                key={c.channel}
+                name={CHANNEL_LABEL[c.channel]}
+                testId={`channel-${c.channel}`}
+                summary={channelSummary(c)}
+                checked={c.enabled}
+                onToggle={(v) => save({ channel: c.channel, enabled: v })}
+                disabled={Boolean(blocker)}
+                severity={c.minSeverity}
+                onSeverity={(v) => save({ channel: c.channel, minSeverity: v })}
+              >
+                {telegram && c.available && !c.linked && !linkUrl && <Button onClick={startLink} className="min-h-8">Link Telegram</Button>}
+                {telegram && c.available && !c.linked && linkUrl && (
                   <>
-                    <a href={linkUrl} target="_blank" rel="noreferrer" className="text-accent underline">Open Telegram and press Start</a>
-                    <Button onClick={refresh}>I pressed Start</Button>
+                    <a href={linkUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-8 items-center rounded-md bg-accent px-3 text-[13px] font-medium text-on-brand hover:bg-brand-strong">
+                      Open Telegram and press Start
+                    </a>
+                    <Button onClick={refresh} className="min-h-8">I pressed Start</Button>
                   </>
                 )}
-              </>
+                {telegram && c.linked && (
+                  <Button variant="ghost" onClick={unlink} className="min-h-8">Unlink</Button>
+                )}
+              </ChannelRow>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function AlertRow({ n, onRead }) {
+  const tone = SEVERITY_TONE[n.severity] ?? "unavailable";
+  return (
+    <li className="relative flex gap-4 px-5 py-4">
+      {!n.read && <span aria-hidden="true" className="absolute inset-y-4 left-0 w-0.5 rounded-full bg-brand" />}
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-3 text-xs text-fg-3">
+          <Status tone={tone}>{SEVERITY_LABEL[n.severity] ?? n.severity}</Status>
+          {!n.read && <span className="font-medium text-brand-strong">New</span>}
+        </div>
+        <p className={`mt-1.5 text-[15px] leading-snug ${n.read ? "text-fg-2" : "font-medium text-fg"}`}>{n.title}</p>
+        {n.body && <p className="mt-1 text-sm leading-relaxed text-fg-2">{n.body}</p>}
+        {(n.link || !n.read) && (
+          <div className="mt-2.5 flex flex-wrap gap-4 text-[13px]">
+            {n.link && (
+              <Link href={n.link} className="font-medium text-brand-strong hover:underline">
+                Open wallet
+              </Link>
             )}
-            {c.channel === "telegram" && c.linked && <Button onClick={unlink}>Unlink</Button>}
+            {!n.read && (
+              <button type="button" onClick={() => onRead(n.id)} className="text-fg-2 hover:text-fg">
+                Mark read
+              </button>
+            )}
           </div>
-        );
-      })}
-    </Panel>
+        )}
+      </div>
+      <time dateTime={n.createdAt} className="num shrink-0 pt-px text-xs text-fg-3">{formatTime(n.createdAt)}</time>
+    </li>
+  );
+}
+
+function Inbox({ session }) {
+  const [view, setView] = useState("all");
+  const [state, setState] = useState({ items: [], nextCursor: null, loading: true, error: null });
+  const [unread, setUnread] = useState(null);
+
+  const loadCount = useCallback(async () => {
+    const r = await apiGet("/v1/notifications/unread-count");
+    if (r.kind === "ok") setUnread(r.data.unread);
+  }, []);
+
+  const load = useCallback(
+    async (cursor = null) => {
+      const q = `limit=20${view === "unread" ? "&unread=true" : ""}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+      const r = await apiGet(`/v1/notifications?${q}`);
+      if (r.kind === "ok") setState((s) => ({ items: cursor ? [...s.items, ...r.data.items] : r.data.items, nextCursor: r.data.nextCursor, loading: false, error: null }));
+      else setState((s) => ({ ...s, loading: false, error: walletFailure(r, session, "Notifications could not be loaded.") }));
+    },
+    [session, view],
+  );
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      load();
+      loadCount();
+    }, 0);
+    return () => clearTimeout(t);
+  }, [load, loadCount]);
+
+  function changed() {
+    loadCount();
+    window.dispatchEvent(new Event("cupa:notifications"));
+  }
+  async function markRead(id) {
+    const r = await apiRequest("POST", `/v1/notifications/${id}/read`, { body: {}, csrfToken: session.csrfToken });
+    if (r.kind !== "ok") return;
+    setState((s) => ({ ...s, items: s.items.map((n) => (n.id === id ? { ...n, read: true } : n)) }));
+    changed();
+  }
+  async function markAll() {
+    const r = await apiRequest("POST", "/v1/notifications/read-all", { body: {}, csrfToken: session.csrfToken });
+    if (r.kind !== "ok") return;
+    setState((s) => ({ ...s, items: s.items.map((n) => ({ ...n, read: true })) }));
+    changed();
+  }
+  function switchView(v) {
+    setState({ items: [], nextCursor: null, loading: true, error: null });
+    setView(v);
+  }
+
+  const groups = groupByDay(state.items);
+  return (
+    <section aria-labelledby="inbox-heading" className={CARD}>
+      <div className="flex flex-wrap items-end justify-between gap-4 px-5 pb-4 pt-5">
+        <div>
+          <h2 id="inbox-heading" className="font-display text-[17px] font-semibold tracking-tight text-fg">Inbox</h2>
+          <p className="mt-1 text-[13px] text-fg-3">
+            {unread === null ? "Alerts when a check opens, escalates or resolves a finding." : unread === 0 ? "Nothing unread." : <><span className="num text-fg">{unread}</span> unread</>}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          {unread > 0 && (
+            <Button variant="ghost" onClick={markAll} className="min-h-8 text-[13px]">
+              Mark all read
+            </Button>
+          )}
+          <Segmented label="Show" value={view} onChange={switchView} options={[{ value: "all", label: "All" }, { value: "unread", label: "Unread" }]} />
+        </div>
+      </div>
+      <div className="border-t border-border-soft">
+        {state.error && (
+          <div className="px-5 py-4">
+            <FormMessage>{state.error}</FormMessage>
+          </div>
+        )}
+        {state.loading && <p role="status" className="px-5 py-4 text-sm text-fg-2">Loading notifications</p>}
+        {!state.loading && !state.error && state.items.length === 0 && (
+          <div className="px-5 py-14 text-center">
+            <p className="font-display text-[17px] font-semibold text-fg">{view === "unread" ? "You're all caught up" : "No alerts yet"}</p>
+            <p className="mx-auto mt-1.5 max-w-sm text-sm leading-relaxed text-fg-2">
+              {view === "unread" ? "Every alert has been read." : "Alerts appear here when a security check opens, escalates or resolves a finding on one of your wallets."}
+            </p>
+          </div>
+        )}
+        {groups.map((g) => (
+          <div key={g.key}>
+            <h3 className="bg-surface-2 px-5 py-1.5 text-xs font-medium text-fg-3">{g.label}</h3>
+            <ul className="divide-y divide-border-soft">
+              {g.items.map((n) => (
+                <AlertRow key={n.id} n={n} onRead={markRead} />
+              ))}
+            </ul>
+          </div>
+        ))}
+        {state.nextCursor && (
+          <div className="border-t border-border-soft px-5 py-3">
+            <Button variant="ghost" onClick={() => load(state.nextCursor)} className="min-h-8 text-[13px]">
+              Load more
+            </Button>
+          </div>
+        )}
+      </div>
+    </section>
   );
 }
 
 export function NotificationCentre() {
   const session = useSession();
-  const verified = session.user?.emailVerified === true;
-  const [state, setState] = useState({ items: [], nextCursor: null, loading: true, error: null });
-
-  const load = useCallback(async (cursor = null) => {
-    const r = await apiGet(`/v1/notifications?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
-    if (r.kind === "ok") setState((s) => ({ items: cursor ? [...s.items, ...r.data.items] : r.data.items, nextCursor: r.data.nextCursor, loading: false, error: null }));
-    else setState((s) => ({ ...s, loading: false, error: walletFailure(r, session, "Notifications could not be loaded.") }));
-  }, [session]);
-
-  useEffect(() => {
-    if (!verified) return;
-    const t = setTimeout(() => load(), 0);
-    return () => clearTimeout(t);
-  }, [load, verified]);
-
-  async function markRead(id) {
-    const r = await apiRequest("POST", `/v1/notifications/${id}/read`, { body: {}, csrfToken: session.csrfToken });
-    if (r.kind === "ok") {
-      setState((s) => ({ ...s, items: s.items.map((n) => (n.id === id ? { ...n, read: true } : n)) }));
-      window.dispatchEvent(new Event("cupa:notifications"));
-    }
-  }
-  async function markAll() {
-    const r = await apiRequest("POST", "/v1/notifications/read-all", { body: {}, csrfToken: session.csrfToken });
-    if (r.kind === "ok") {
-      setState((s) => ({ ...s, items: s.items.map((n) => ({ ...n, read: true })) }));
-      window.dispatchEvent(new Event("cupa:notifications"));
-    }
-  }
-
   if (!session.user) return null;
-  if (!verified) return <VerifyEmailNotice />;
-  const unread = state.items.some((n) => !n.read);
-
+  if (session.user.emailVerified !== true) return <VerifyEmailNotice />;
   return (
-    <div className="space-y-4">
-      <Panel id="notifications" title="Alerts" action={unread ? <Button variant="ghost" onClick={markAll} className="shrink-0 text-xs">Mark all read</Button> : null}>
-        {state.error && <FormMessage>{state.error}</FormMessage>}
-        {state.loading && <p className="text-sm text-fg-2" role="status">Loading notifications</p>}
-        {!state.loading && state.items.length === 0 && !state.error && (
-          <EmptyState title="No notifications yet.">Alerts appear when a security check opens, escalates or resolves a finding on one of your wallets.</EmptyState>
-        )}
-        <ul className="divide-y divide-border">
-          {state.items.map((n) => (
-            <li key={n.id} className="py-3 first:pt-0 last:pb-0">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <Status tone={n.read ? "unavailable" : n.severity === "critical" || n.severity === "high" ? "danger" : "warning"}>
-                  <span className={n.read ? "text-fg-2" : "text-fg"}>{n.title}</span>
-                </Status>
-                <span className="text-fg-2">{formatDateTime(n.createdAt)}</span>
-              </div>
-              <p className="mt-1 text-sm text-fg-2">{n.body}</p>
-              <div className="mt-1 flex gap-3 text-xs">
-                {n.link && <Link href={n.link} className="text-fg-2 hover:text-fg">Open wallet</Link>}
-                {!n.read && <button type="button" onClick={() => markRead(n.id)} className="text-fg-2 hover:text-fg">Mark read</button>}
-              </div>
-            </li>
-          ))}
-        </ul>
-        {state.nextCursor && <Button variant="ghost" onClick={() => load(state.nextCursor)} className="mt-2 text-xs">Load more</Button>}
-      </Panel>
-      <Preferences session={session} />
+    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <Inbox session={session} />
+      <Delivery session={session} />
     </div>
   );
 }
