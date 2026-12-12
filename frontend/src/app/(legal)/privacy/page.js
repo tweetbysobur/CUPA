@@ -28,6 +28,7 @@ const sections = [
           items={[
             "Account details: your name and email address. If you sign up with a password, we store a one-way hash of it. We never store or see the password itself.",
             "Google sign-in: if you sign in with Google or link Google to your account, we receive your Google account identifier, your email address, whether Google has verified it, and your name. We do not receive access to your Gmail, Drive, contacts or any other Google data.",
+            "Wallet sign-in: if you sign in with a Solana or EVM wallet, we store that wallet's public address and when it was linked. To prove the wallet is yours, you sign a short message that names CUPA. It sends no transaction, and we do not store the signature. An account opened this way has no email address.",
             "Wallets: the public wallet addresses you add, the networks you choose, an optional label, and whether an address is watch-only or connected.",
             "Session and security data: a session record with its creation, expiry and last-used times, one-time links for email verification and password reset, and counters that limit repeated sign-in attempts. The counters are keyed by a hash of your IP address or email address, not the address itself.",
             "Technical logs: our servers and hosting providers record request metadata such as time, route, status and IP address, to run and protect the service. We remove passwords, tokens, cookies and secrets from our own logs.",
@@ -42,7 +43,7 @@ const sections = [
     body: (
       <>
         <p>CUPA never asks for, receives or stores your seed phrase, recovery phrase or private keys. If anyone asks you for them in CUPA&rsquo;s name, do not share them.</p>
-        <p>CUPA does not sign, submit or execute transactions for you. Any transaction is approved and signed in your own wallet.</p>
+        <p>CUPA does not sign, submit or execute transactions for you. Any transaction is approved and signed in your own wallet. Signing in with a wallet signs a message, not a transaction.</p>
       </>
     ),
   },
@@ -136,6 +137,7 @@ const sections = [
           items={[
             "Sessions expire after 7 days unless a shorter period is set, and end when you sign out or reset your password.",
             "Email verification links expire after 24 hours, and password reset links after 30 minutes. Each works once.",
+            "Wallet sign-in messages expire after 10 minutes and work once.",
           ]}
         />
         <p>We are still defining fixed retention periods for the remaining data and will state them here when they are set. You can ask us to delete your data at any time (see Your choices).</p>

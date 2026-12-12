@@ -362,7 +362,7 @@ PRD assumption A-6 says Solana actions are limited by what the adapter and progr
 
 Both wallet integrations run in the browser. They hold no CUPA credential. The wallet always shows the action to the user, and the user approves or rejects. Every protected action follows the 10-step lifecycle in SECURITY_MODEL.md 9.2. The only approved prepared action is EVM approval revocation (SECURITY_MODEL.md 9.1).
 
-Wallets are not used for sign-in (D-9 resolved: email and password, and Google). Wallet integrations request the public address only.
+Wallets can sign in to CUPA (D-9, amended 12 December 2026): the wallet signs a plain-text message issued by the API, and nothing is sent on-chain. Apart from that message, wallet integrations request the public address only.
 
 ### 5.11 In-app notifications
 
@@ -764,7 +764,7 @@ This register lists what this document depends on. It does not replace the PRD d
 | D-6 | Internal vs external checks | Open | PRD 18 | Which checks use GoPlus, Slither or internal rules | Security adapters, Slither hosting |
 | D-7 | Email provider | Open. Google-only sign-in accepted for release (8 December 2026). | PRD 18 | Provider choice | Email adapter not built before resolution |
 | D-8 | Telegram | Resolved (8 December 2026): not in this release. | PRD 18 | Inclusion | Telegram adapter not built before resolution |
-| D-9 | Authentication | Resolved | PRD 18 | Email and password, and Google OpenID Connect | Google OAuth integration (section 5.14) |
+| D-9 | Authentication | Resolved, amended 12 December 2026 | PRD 18 | Google OpenID Connect and wallet sign-in (Solana or EVM). Email and password built, off until an email provider exists | Google OAuth integration (section 5.14), Wallet Standard and EVM wallets |
 | D-10 | Retention | Open | PRD 18 | Retention and deletion | Raw response and evidence storage |
 | D-11 | Simulation provider | Open | PRD 18 | Provider | Simulation adapter |
 | D-12 | Release blockers | Open | PRD 18 | Which integrations block release | Integration priority |

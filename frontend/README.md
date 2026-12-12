@@ -19,9 +19,17 @@ Run the API from `../backend` on port 3000. `BACKEND_DEV_URL` forwards `/api` to
 
 ## Accounts
 
-- Screens: `/sign-in`, `/sign-up`, `/verify-email`, `/forgot-password`, `/reset-password`, and `/settings` (profile and sign-in methods, including Google link and unlink).
-- `src/proxy.js` sends a visitor without a session cookie to `/sign-in?next=...`. `RequireSession` checks `/api/v1/auth/me` and does the same when the session is gone. The proxy only checks that the cookie exists; the backend decides.
-- The session lives in an HttpOnly cookie set by the backend. The frontend never sees it. The CSRF token from `/me` and `/login` is held in memory and sent as `X-CSRF-Token`. Nothing auth-related goes in localStorage or sessionStorage.
-- Email links put the token in the URL fragment. The page reads it once, then removes it from the address bar.
+- Screens: `/sign-in` and `/sign-up` (Google, then a Solana wallet, then an EVM wallet), and `/settings` (profile and sign-in methods: link or unlink Google and wallets). `/verify-email`, `/forgot-password` and `/reset-password` belong to email and password sign-in, which is switched off while `GET /api/v1/auth/methods` reports `password: false`.
+- Wallet sign-in (`src/lib/wallet-sign-in.js`): the wallet signs one plain-text message from the API. Solana uses the Wallet Standard (Phantom, Solflare, Backpack). EVM uses the browser wallet, or WalletConnect (Reown AppKit) when none is present. Nothing is sent on-chain. Overview shows a shortcut to link a wallet until one is linked.
+- `src/proxy.js` only decides the home page: without a session cookie `/` shows the landing page, with one it shows Overview. App pages are not redirected. `RequireSession` checks `/api/v1/auth/me` and shows a sign-in prompt (`components/errors/sign-in-prompt.js`) in place of the page when there is no session. Unknown addresses show the CUPA Page not found page. The backend decides every access.
+- The session lives in an HttpOnly cookie set by the backend. The frontend never sees it. The CSRF token from `/me` and sign-in is held in memory and sent as `X-CSRF-Token`. Nothing auth-related goes in localStorage or sessionStorage.
 - Google sign-in is a plain link to `/api/v1/auth/google`. The frontend holds no Google credential.
-- No auth environment variables are needed in the frontend.
+- The only public frontend variable is `NEXT_PUBLIC_PROJECT_ID`, the Reown project ID for WalletConnect. It is not a secret.
+
+## Tests
+
+```bash
+npm test          # node --test tests/*.test.mjs
+npx eslint src tests
+npm run build
+```

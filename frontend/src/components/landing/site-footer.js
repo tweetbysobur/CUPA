@@ -37,7 +37,7 @@ export function SiteFooter() {
       <div className="relative mx-auto max-w-[1200px]">
         <div className="max-w-[640px]">
           <h2 className="font-display text-[32px] font-semibold leading-[1.1] tracking-[-0.03em] text-white sm:text-[48px]">Check your first wallet</h2>
-          <p className="mt-4 text-[16px] leading-relaxed text-white/85 sm:text-[17px]">Sign up with your email or Google, then add a wallet.</p>
+          <p className="mt-4 text-[16px] leading-relaxed text-white/85 sm:text-[17px]">Sign up with Google or a wallet, then add a wallet to watch.</p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <Link href="/sign-up" className="inline-flex h-11 items-center justify-center rounded-md bg-white px-5 text-[15px] font-medium text-brand-strong transition-colors hover:bg-brand-soft">
               Get started
