@@ -242,13 +242,18 @@ export const FEATURE_DETAILS = {
     <>
       <H2>Choosing what reaches you</H2>
       <p>In Notifications, turn on Telegram and set the lowest severity it should send: press Link Telegram, open the CUPA bot and press Start, then turn Telegram alerts on. Email alerts are coming soon and are not sent yet.</p>
+      <H2>Live wallet activity</H2>
+      <p>Turn on monitoring for a wallet and CUPA looks about every 5 minutes. Each time the wallet receives, sends or swaps, or grants or removes an approval, you get an alert in Notifications and, when it is on, in Telegram.</p>
+      <p>Each new transfer or swap gets a quick check: the token received or bought is checked with GoPlus for scam flags such as a honeypot, and on EVM networks the other address is checked for reports such as phishing. A high result marks the alert as risky. These are reports from GoPlus, which CUPA has not confirmed itself. When a check cannot run, the alert says so.</p>
+      <p>The Wallet activity switch in Notifications turns off routine activity alerts. Risky transactions still alert you.</p>
       <H2>Using the Telegram bot</H2>
       <p>Once your chat is linked, the CUPA bot reads your account the same way the app does. Send it a command:</p>
       <ul className="list-disc space-y-2 pl-5 marker:text-brand">
         <li>/wallets shows your saved wallets with the score on each network.</li>
         <li>/portfolio shows your total value and largest holdings, read live.</li>
         <li>/approvals and a wallet number lists its approvals or token delegates. Revoking is done in Approval Guardian, signed in your own wallet.</li>
-        <li>/check and a wallet number runs its security checks now. /add and an address starts watching it.</li>
+        <li>/check and a wallet number runs its security checks now. /add and an address starts watching it, with live monitoring on.</li>
+        <li>/monitor and a wallet number turns live activity alerts on for it. Add off to stop them.</li>
         <li>/findings lists open findings, worst first.</li>
         <li>/alerts shows your latest alerts. /alerts_on and /alerts_off start and stop alerts in that chat.</li>
         <li>/ask and a question asks the AI Investigator. The answer arrives in the chat, /answer shows it again and /report sends it as a PDF.</li>

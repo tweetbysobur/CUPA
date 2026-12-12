@@ -39,6 +39,7 @@ export const BOT_COMMANDS = [
   ['approvals', 'Approvals and delegates on a wallet'],
   ['check', 'Run the security checks on a wallet now'],
   ['add', 'Watch a new address'],
+  ['monitor', 'Live alerts when a wallet sends, receives or swaps'],
   ['alerts', 'Your latest alerts'],
   ['alerts_on', 'Send your alerts to this chat'],
   ['alerts_off', 'Stop sending alerts to this chat'],
@@ -155,7 +156,7 @@ export function parseCommand(text) {
  * @param {object} [p.log]
  */
 export function createTelegramBot({ prisma, limiter = null, services, log = null, appUrl = null }) {
-  const { wallets, security, publicScan, investigator, notifications, portfolio = null, protection = null } = services;
+  const { wallets, security, publicScan, investigator, notifications, portfolio = null, protection = null, monitoring = null } = services;
   const inApp = (path, words) => (appUrl ? `${appUrl}${path}` : words);
 
   // The CUPA account linked to this chat, as the services' auth object. Null when not linked or
@@ -213,11 +214,12 @@ export function createTelegramBot({ prisma, limiter = null, services, log = null
     if (!items.length) lines.push(b('No alerts yet.'));
     else {
       lines.push(b('Your latest alerts'));
-      for (const n of items) lines.push('', `${b(SEVERITY_LABEL[n.severity] ?? n.severity)}, ${when(n.createdAt)}`, n.title);
+      for (const n of items) lines.push('', `${b(n.kind === 'activity' && n.severity === 'informational' ? 'Activity' : SEVERITY_LABEL[n.severity] ?? n.severity)}, ${when(n.createdAt)}`, n.title);
     }
     lines.push('', tg?.enabled
-      ? `Telegram alerts are ${b('on')}, for ${tg.minSeverity} severity and above. Send /alerts_off to stop them.`
+      ? `Telegram alerts are ${b('on')}, for ${tg.minSeverity} severity and above, plus wallet activity. Send /alerts_off to stop them.`
       : `Telegram alerts are ${b('off')}. Send /alerts_on to get them here.`);
+    if (prefs.activity === false) lines.push('Wallet activity alerts are off in Notifications, so only risky transactions alert you.');
     return lines.join('\n');
   }
 
@@ -225,7 +227,7 @@ export function createTelegramBot({ prisma, limiter = null, services, log = null
     const prefs = await notifications.setPreferences(auth, { channel: 'telegram', enabled });
     const tg = telegramPref(prefs);
     return enabled
-      ? `Telegram alerts are ${b('on')}. CUPA will send alerts of ${tg?.minSeverity ?? 'medium'} severity and above to this chat. You can change the level in Notifications.`
+      ? `Telegram alerts are ${b('on')}. CUPA will send alerts of ${tg?.minSeverity ?? 'medium'} severity and above to this chat, and each send, receive and swap of a monitored wallet.\n\n${b('Next:')} /monitor 1 to turn on live monitoring for a wallet.`
       : `Telegram alerts are ${b('off')}. CUPA will not send alerts to this chat. Send /alerts_on to turn them back on.`;
   }
 
@@ -340,11 +342,36 @@ export function createTelegramBot({ prisma, limiter = null, services, log = null
     const w = await wallets.registerWatchOnly(auth, body);
     let started = false;
     try { started = Boolean((await security.requestAssessment(auth, w.id)).queued); } catch { /* the add already succeeded */ }
+    // Added from Telegram to get its alerts here, so live monitoring starts with it.
+    let live = false;
+    try { if (monitoring) { await monitoring.setEnabled(auth, w.id, { enabled: true }); live = true; } } catch { /* the add already succeeded */ }
     return [
       `${b('Now watching')} ${nameOf(w)} on ${networks.map(networkLabel).join(', ')}.`,
       started ? 'The first security checks are running.' : 'Send /check to run the first security checks.',
+      live ? 'Live monitoring is on: each send, receive and swap is alerted, about every 5 minutes.' : 'Send /monitor to turn on live alerts for it.',
       '',
       `${b('Next:')} /wallets in about a minute for its score.${evm && !nets.length ? ' To watch it on more networks, send /add again with base, arbitrum, bnb or polygon, or choose them in CUPA.' : ''}`,
+    ].join('\n');
+  }
+
+  async function monitorText(auth, args) {
+    if (!monitoring) return 'Live monitoring cannot be changed from here right now. Turn it on from the wallet page in CUPA.';
+    const words = args.split(/\s+/).filter(Boolean);
+    const last = words.at(-1)?.toLowerCase();
+    const enabled = last !== 'off';
+    if (last === 'on' || last === 'off') words.pop();
+    const pick = await pickWallet(auth, words.join(' '), 'monitor');
+    if (!pick.wallet) return pick.text;
+    const r = await monitoring.setEnabled(auth, pick.wallet.id, { enabled });
+    const names = (r.networks ?? []).map((n) => n.name ?? networkLabel(n.networkId));
+    if (!names.length) return `${b(nameOf(pick.wallet))} has no networks to monitor. Choose them on its wallet page in CUPA.`;
+    if (!enabled) return `${b('Live monitoring is off')} for ${nameOf(pick.wallet)}. Security checks still run when you send /check.`;
+    const tg = telegramPref(await notifications.preferences(auth));
+    return [
+      `${b('Live monitoring is on')} for ${nameOf(pick.wallet)} on ${names.join(', ')}.`,
+      'CUPA looks about every 5 minutes and alerts each send, receive and swap. A risky one, such as a scam token or a flagged address, is marked high.',
+      '',
+      tg?.enabled ? `${b('Next:')} nothing. Alerts come to this chat and to Notifications in CUPA.` : `${b('Next:')} /alerts_on to get these alerts in this chat.`,
     ].join('\n');
   }
 
@@ -523,6 +550,7 @@ export function createTelegramBot({ prisma, limiter = null, services, log = null
           case 'approvals': return chunkText(await approvalsText(auth, cmd.args)).map((t) => ({ text: t }));
           case 'check': return [{ text: await checkText(auth, cmd.args) }];
           case 'add': return [{ text: await addText(auth, cmd.args) }];
+          case 'monitor': return [{ text: await monitorText(auth, cmd.args) }];
           case 'alerts': return [{ text: await alertsText(auth) }];
           case 'alerts_on': return [{ text: await setAlerts(auth, true) }];
           case 'alerts_off': return [{ text: await setAlerts(auth, false) }];

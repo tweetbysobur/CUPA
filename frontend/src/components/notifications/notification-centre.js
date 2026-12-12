@@ -11,7 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { VerifyEmailNotice } from "@/components/wallets/verify-email-notice";
 import { apiGet, apiRequest } from "@/lib/api";
 import { channelBlocker, channelSummary, CHANNEL_LABEL } from "@/lib/channels";
-import { formatTime, groupByDay, SEVERITY_TONE } from "@/lib/notifications";
+import { alertLabel, bodyLines, formatTime, groupByDay } from "@/lib/notifications";
 import { SEVERITY_LABEL } from "@/lib/security";
 import { walletFailure } from "@/lib/wallets";
 
@@ -107,6 +107,17 @@ function Delivery({ session }) {
             severity={prefs.minSeverity}
             onSeverity={(v) => save({ minSeverity: v })}
           />
+          <div className="flex items-start justify-between gap-4 px-5 py-4" data-testid="activity-switch">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-fg">Wallet activity</p>
+              <p className="mt-0.5 text-[13px] leading-relaxed text-fg-3">
+                {prefs.activity
+                  ? "An alert each time a monitored wallet receives, sends, swaps or approves. Risky ones are marked high."
+                  : "Off. Only risky transactions alert you."}
+              </p>
+            </div>
+            <Switch checked={prefs.activity !== false} onChange={(v) => save({ activity: v })} disabled={!prefs.enabled} label="Wallet activity alerts" />
+          </div>
           {prefs.externalChannels?.map((c) => {
             const blocker = channelBlocker(c);
             const telegram = c.channel === "telegram";
@@ -144,17 +155,29 @@ function Delivery({ session }) {
 }
 
 function AlertRow({ n, onRead }) {
-  const tone = SEVERITY_TONE[n.severity] ?? "unavailable";
+  const label = alertLabel(n, SEVERITY_LABEL);
   return (
     <li className="relative flex gap-4 px-5 py-4">
       {!n.read && <span aria-hidden="true" className="absolute inset-y-4 left-0 w-0.5 rounded-full bg-brand" />}
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-3 text-xs text-fg-3">
-          <Status tone={tone}>{SEVERITY_LABEL[n.severity] ?? n.severity}</Status>
+          <Status tone={label.tone}>{label.text}</Status>
           {!n.read && <span className="font-medium text-brand-strong">New</span>}
         </div>
         <p className={`mt-1.5 text-[15px] leading-snug ${n.read ? "text-fg-2" : "font-medium text-fg"}`}>{n.title}</p>
-        {n.body && <p className="mt-1 text-sm leading-relaxed text-fg-2">{n.body}</p>}
+        {n.body && (
+          <div className="mt-1 space-y-0.5 text-sm leading-relaxed text-fg-2">
+            {bodyLines(n.body).map((l, i) =>
+              l.href ? (
+                <p key={i}>
+                  <a href={l.href} target="_blank" rel="noreferrer" className="font-medium text-brand-strong hover:underline">{l.text}</a>
+                </p>
+              ) : (
+                <p key={i} className="break-words">{l.text}</p>
+              ),
+            )}
+          </div>
+        )}
         {(n.link || !n.read) && (
           <div className="mt-2.5 flex flex-wrap gap-4 text-[13px]">
             {n.link && (

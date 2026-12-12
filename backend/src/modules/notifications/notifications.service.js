@@ -1,6 +1,7 @@
 // In-app notifications API (Phase 10). Users read only their own notifications
 // and may only mark them read. Preferences: in-app on or off, and a minimum
-// severity. Other alert thresholds wait for D-23.
+// severity, plus the wallet activity switch (routine send, receive and swap alerts).
+// Other alert thresholds wait for D-23.
 import { noopAudit } from '../audit/audit.js';
 import { AuthenticationRequiredError, NotFoundError, ServiceUnavailableError, ValidationError } from '../../utils/errors.js';
 import { DEFAULT_MIN_SEVERITY } from './notifier.js';
@@ -41,12 +42,14 @@ export function parseListQuery(q) {
 
 export function parsePreferences(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ValidationError('A JSON object is required.');
-  const extra = Object.keys(body).filter((k) => !['channel', 'enabled', 'minSeverity'].includes(k));
+  const extra = Object.keys(body).filter((k) => !['channel', 'enabled', 'minSeverity', 'activity'].includes(k));
   if (body.channel !== undefined && !CHANNELS.includes(body.channel)) throw new ValidationError('channel must be in_app, email or telegram.', [{ field: 'channel', code: 'INVALID' }]);
   if (extra.length) throw new ValidationError('Unknown field.', extra.map((field) => ({ field, code: 'UNEXPECTED_FIELD' })));
   if (body.enabled !== undefined && typeof body.enabled !== 'boolean') throw new ValidationError('enabled must be a boolean.', [{ field: 'enabled', code: 'INVALID' }]);
   if (body.minSeverity !== undefined && !SEVERITIES.includes(body.minSeverity)) throw new ValidationError('minSeverity is not a severity.', [{ field: 'minSeverity', code: 'INVALID' }]);
-  if (body.enabled === undefined && body.minSeverity === undefined) throw new ValidationError('Nothing to change.');
+  if (body.activity !== undefined && typeof body.activity !== 'boolean') throw new ValidationError('activity must be a boolean.', [{ field: 'activity', code: 'INVALID' }]);
+  if (body.activity !== undefined && (body.channel ?? 'in_app') !== 'in_app') throw new ValidationError('activity is set on the in-app channel only.', [{ field: 'activity', code: 'INVALID' }]);
+  if (body.enabled === undefined && body.minSeverity === undefined && body.activity === undefined) throw new ValidationError('Nothing to change.');
   return body;
 }
 
@@ -72,7 +75,7 @@ export function createNotificationsService({ prisma, now = () => new Date(), con
 
   async function preferences(userId) {
     const p = await prisma.notificationPreference.findUnique({ where: { userId_channel: { userId, channel: 'in_app' } } });
-    return { channel: 'in_app', enabled: p?.enabled ?? true, minSeverity: p?.settings?.minSeverity ?? DEFAULT_MIN_SEVERITY, externalChannels: await external(userId) };
+    return { channel: 'in_app', enabled: p?.enabled ?? true, minSeverity: p?.settings?.minSeverity ?? DEFAULT_MIN_SEVERITY, activity: p?.settings?.activity !== false, externalChannels: await external(userId) };
   }
 
   return {
@@ -124,12 +127,13 @@ export function createNotificationsService({ prisma, now = () => new Date(), con
       const stored = channel === 'in_app' ? current.enabled : (await prisma.notificationPreference.findUnique({ where: { userId_channel: { userId, channel } } }))?.enabled ?? false;
       const enabled = body.enabled ?? stored;
       const minSeverity = body.minSeverity ?? cur.minSeverity;
+      const settings = channel === 'in_app' ? { minSeverity, activity: body.activity ?? current.activity } : { minSeverity };
       await prisma.notificationPreference.upsert({
         where: { userId_channel: { userId, channel } },
-        create: { userId, channel, enabled, settings: { minSeverity } },
-        update: { enabled, settings: { minSeverity }, updatedAt: now() },
+        create: { userId, channel, enabled, settings },
+        update: { enabled, settings, updatedAt: now() },
       });
-      await audit.record({ action: 'notification.preferences_changed', subjectUserId: userId, detail: { channel, enabled, minSeverity } });
+      await audit.record({ action: 'notification.preferences_changed', subjectUserId: userId, detail: { channel, enabled, ...settings } });
       return preferences(userId);
     },
   };

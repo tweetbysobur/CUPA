@@ -11,6 +11,7 @@ import { createWalletDataRetrieval } from '../wallets/providers/retrieval.js';
 import { createSecurityService } from '../security/security.service.js';
 import { apiQueue } from '../security/security.routes.js';
 import { createPublicScanService } from '../public-scan/public-scan.service.js';
+import { createMonitoringService } from '../monitoring/monitoring.service.js';
 import { createInvestigatorService } from '../investigator/investigator.service.js';
 import { createNotificationsService, parseListQuery, parsePreferences } from './notifications.service.js';
 import { createPortfolioService } from '../portfolio/portfolio.service.js';
@@ -63,6 +64,7 @@ function botFor(deps) {
       investigator: deps.investigatorService ?? createInvestigatorService({ prisma, queue: deps.queue ?? apiQueue(prisma) }),
       notifications: deps.notificationsService ?? createNotificationsService({ prisma, config: deps.config, audit }),
       portfolio: deps.portfolioService ?? createPortfolioService({ prisma, retrieval: retrieval() }),
+      monitoring: deps.monitoringService ?? createMonitoringService({ prisma, audit }),
       protection: deps.protectionService ?? createProtectionService({ prisma, retrieval: retrieval(), queue: deps.queue ?? apiQueue(prisma), audit, appUrl: appUrl ?? 'http://localhost:3000' }),
     },
   });

@@ -617,6 +617,7 @@ enum NotificationKind {
   finding_opened
   finding_escalated
   finding_resolved
+  activity
 
   @@map("notification_kind")
 }

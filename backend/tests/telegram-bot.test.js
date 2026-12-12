@@ -322,3 +322,25 @@ test('a linked chat can run the product: portfolio, approvals, check and add', a
   // Not linked: none of these reach the account.
   for (const cmd of ['/portfolio', '/approvals 1', '/check', `/add ${ADDR}`]) assert.match(textOf(await say(bot, 7, cmd)), /not linked/, cmd);
 });
+
+test('/monitor turns live monitoring on or off, and /add starts it', async () => {
+  const calls = [];
+  const services = fakeServices(calls);
+  services.monitoring = { setEnabled: async (auth, walletId, body) => { calls.push(['monitor', walletId, body.enabled]); return { walletId, networks: [{ networkId: 'ethereum', name: 'Ethereum' }] }; } };
+  services.security.requestAssessment = async () => ({ queued: 1, networks: 1 });
+  services.wallets.registerWatchOnly = async (auth, body) => ({ id: 'w2', label: null, address: body.address });
+  const bot = createTelegramBot({ prisma: fakePrisma(), services });
+
+  const on = textOf(await say(bot, LINKED_CHAT, '/monitor 1'));
+  assert.match(on, /^Live monitoring is on for Main \(0x5aae…eaed\) on Ethereum\./);
+  assert.match(on, /each send, receive and swap/);
+  assert.deepEqual(calls.at(-1), ['monitor', 'w1', true]);
+
+  assert.match(textOf(await say(bot, LINKED_CHAT, '/monitor 1 off')), /^Live monitoring is off/);
+  assert.deepEqual(calls.at(-1), ['monitor', 'w1', false]);
+
+  const added = textOf(await say(bot, LINKED_CHAT, `/add ${ADDR}`));
+  assert.match(added, /Live monitoring is on/);
+  assert.deepEqual(calls.at(-1), ['monitor', 'w2', true]);
+  assert.match(textOf(await say(bot, 7, '/monitor 1')), /not linked/);
+});
