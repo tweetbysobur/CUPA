@@ -2,11 +2,16 @@
 
 Boards D, E and F, 0:42.6 to 1:13.0. Only features that exist in the code are shown. Every value is example data and is marked as such.
 
-## Before production
+## What the render used (12 Dec 2026)
 
-Replace every frame marked "Recreated from code" with a real capture of the same page. Two ways:
-1. Add one Solana wallet in watch-only mode and one connected wallet to a demo account, then capture the real pages.
-2. Use the app frames in the CUPA Figma file "Redesign, Dec 2026", if they match the live code.
+No Figma link was available, so the render uses the app screens built from the code, with example data. Differences from the panels below:
+- D2 shows the Wallet Intelligence screen. The connected versus watch-only panel was not available as a screen.
+- E1 uses the landing page product shot. The Security panel with "Checks that could not run" was not available.
+- E2 uses the Notifications screen with one scan line, in place of the Monitoring panel.
+- F2 and F3 use the Wallet Guardian screen, with the confirmation text from the code set as captions. The review card was not available as a screen.
+- F4 shows CUPA's status steps as type. No wallet sheet is drawn, so no wallet UI is invented.
+
+Swap in the Figma app frames or real captures when available.
 
 ## Board D. Sign in, wallets, dashboard
 

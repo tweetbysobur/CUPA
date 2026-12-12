@@ -4,10 +4,10 @@ Mix for phone speakers first. Music low, under everything. Sound effects are few
 
 ## Music
 
-- Your own track, or one in its style. Not a stock trailer track.
-- One track, edited into four sections to match the boards below.
-- Level: about 12 dB under any voiceover, and never louder than the sound effects that carry meaning.
-- No vocals.
+- Used: your blexy track, taken from the PayAI demo second cut, starting 16.0 s into it.
+- Fade in 1.2 s, fade out from 81.5 s over 2.5 s. Level set low: mean about -27 dB, peak about -16 dB on the 720p copy.
+- No voiceover. The Voice column below is not used.
+- The sound effects in this file were not added to the render. Music only.
 
 ## Sound palette
 

@@ -28,3 +28,21 @@ Status for this storyboard as of 12 Dec 2026. Run the same list again on the ren
 2. Recreated frames replaced with real captures.
 3. A fresh capture of the live landing page if anything shipped since 12 Dec 2026.
 4. Storyboard and treatment approved by you.
+
+## Render check, 12 Dec 2026
+
+Checked on frames from the 720p file at 1, 3, 5, 5.9, 8.3, 8.7, 10.8, 12, 42.4, 42.8, 64.3, 66.9, 69, 72, 73.8 and 83.9 s, plus contact sheets of every scene.
+
+| # | Result on the render |
+|---|---|
+| 1 | Pass. The C is revealed from the official mark by a sweep. The lockup swaps to cupa-lockup.png unchanged. |
+| 2 | Pass with a note. Head is the official mark's, cut by colour, not redrawn. Body, legs and tail are drawn in its colours. Please judge the body on screen. |
+| 3 | Pass. The raccoon lands head aligned with the mark, then crossfades to the mark's own raccoon. |
+| 5, 6 | Pass. Landing scroll uses the 12 Dec captures in section order. |
+| 7 | Open. App screens come from the code with example data, not Figma or a real account. See 09 for the five panels that differ. |
+| 10 | Pass with a note. F4 shows CUPA's own status steps. No wallet sheet is drawn. |
+| 13 | Pass. Geist, Inter and Geist Mono used in the render. |
+| 16 | Pass. End card shows usecupa.vercel.app. |
+| Sound | Pass with a note. Music only, low. Not checked on a phone speaker by me. |
+
+Two things seen in the app screens, not changed by the film: the sign-in showcase says "Transaction checked / No known risks found", and Safe Trade copy says "Nothing is simulated". Worth checking against the product before launch.

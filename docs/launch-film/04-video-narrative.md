@@ -18,6 +18,8 @@ The landing walk takes 30 seconds of the 84 because the brief asks for every sec
 
 ## Optional voiceover
 
+Not used. The film has no voiceover (decision 4, 12 Dec 2026). Kept for reference only.
+
 Only if you want a voice. Natural, unhurried, human. Each line sits over the board shown.
 
 - Board C, over the hero: "Know what your wallet is exposed to."

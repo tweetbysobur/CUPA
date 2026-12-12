@@ -29,10 +29,14 @@ Folders:
 - `references/brand/`: PNG renders of the official SVGs, for reference only. The SVGs in `frontend/public/brand/` stay the source.
 - `tools/`: `storyboard.py` holds the panel data. `build_frames.py` rebuilds the frames and 05 from it (`cd tools && python3 build_frames.py`, needs Pillow).
 
-## Decisions for you
+## Decisions (answered 12 Dec 2026)
 
-1. **Raccoon body.** No full-body raccoon exists, only the head and tail in the mark. Option A: draw a body matching the mark's head and keep the opening as briefed. Option B: no new asset; the light trails race in and draw the C, and the raccoon appears only as the mark itself. A keeps your concept, B is faster and has no risk of an off-model raccoon.
-2. **App screens.** Boards D to F use frames rebuilt from the code. For the real film: add a demo account with one connected and one watch-only Solana wallet and capture the real pages, or use the app frames in the Figma file "Redesign, Dec 2026".
-3. **Music.** Which of your tracks to use, or one to match in style.
-4. **Voiceover.** None, or the four short lines in 04.
-5. **End card address.** usecupa.vercel.app, unless you launch on another domain.
+1. **Raccoon body.** Drawn to match the logo. The head is cut from the official mark, unchanged. Body, legs and tail are drawn in the mark's colours. The last frame of the leap is the official mark.
+2. **App screens.** No Figma link was available to the render, so boards D to F use the app screens built from the code (example data, marked as example). Swap in Figma frames later if they differ.
+3. **Music.** The blexy track from the PayAI demo second cut, from 16.0 s, low, with fades. Tempo was not measured.
+4. **Voiceover.** None.
+5. **End card address.** usecupa.vercel.app.
+
+## Render
+
+See 14-render-notes.md. The videos are not in the repo. They are in the channel folder cupa-launch-film/video/.
