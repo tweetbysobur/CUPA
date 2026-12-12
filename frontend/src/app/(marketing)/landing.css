@@ -148,3 +148,78 @@
     }
   }
 }
+
+/* Footer wordmark: the page ends on CUPA, set across the footer sheet and cut by its bottom edge.
+   Its resting style is the final state. The script arms it (letters below the edge) only when motion is
+   allowed and it is still below the fold, then sets it "in" as it scrolls into view. */
+.ft-mark {
+  container-type: inline-size;
+  overflow: hidden;
+}
+
+.ft-word {
+  display: flex;
+  justify-content: space-between;
+  font-size: 38cqi;
+  line-height: 0.8;
+  letter-spacing: -0.045em;
+  margin-bottom: -0.2em;
+}
+
+.ft-letter {
+  display: inline-block;
+  background: linear-gradient(180deg, #5158dc 0%, #6c74ea 42%, #b7bcf6 78%, #eceeff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  will-change: transform;
+}
+
+.ft-mark[data-state="armed"] .ft-letter {
+  transform: translateY(110%);
+}
+
+.ft-mark[data-state="in"] .ft-letter {
+  transform: none;
+  transition: transform 900ms cubic-bezier(0.16, 1, 0.3, 1) calc(var(--i) * 70ms);
+}
+
+/* The brand scan line reads across the wordmark once, after the letters land. */
+.ft-scan {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, rgb(81 88 220 / 0) 70%, rgb(81 88 220 / 0.1));
+  border-right: 2px solid rgb(81 88 220 / 0.6);
+}
+
+.ft-mark[data-state="in"] .ft-scan {
+  animation: ft-scan 1100ms cubic-bezier(0.65, 0, 0.35, 1) 560ms both;
+}
+
+@keyframes ft-scan {
+  0% {
+    opacity: 0;
+    transform: translateX(-100%);
+  }
+  12%,
+  86% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ft-mark .ft-letter {
+    transform: none !important;
+    transition: none !important;
+  }
+  .ft-scan {
+    display: none;
+  }
+}

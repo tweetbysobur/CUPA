@@ -88,3 +88,24 @@ test("the quick scan offers the networks the API scans, Solana first", () => {
   assert.deepEqual(SUPPORTED_NETWORKS.map((n) => n.id), listed);
   assert.equal(listed[0], "solana-mainnet");
 });
+
+test("the footer ends on the CUPA wordmark, which is visible at rest and only animates when motion is allowed", () => {
+  const footer = read("src/components/landing/site-footer.js");
+  const mark = read("src/components/landing/footer-wordmark.js");
+  const css = read("src/app/(marketing)/landing.css");
+  assert.ok(footer.lastIndexOf("<FooterWordmark />") > footer.indexOf("© 2026 CUPA"), "the wordmark comes last");
+  assert.match(mark, /aria-hidden="true"/);
+  assert.match(mark, /prefers-reduced-motion: reduce/);
+  // Letters only hide once the script arms them, so the resting style is the final state.
+  assert.match(css, /\.ft-mark\[data-state="armed"\] \.ft-letter \{\s*transform: translateY/);
+  assert.doesNotMatch(css.slice(css.indexOf(".ft-letter {"), css.indexOf(".ft-mark[data-state")), /transform:/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.ft-mark \.ft-letter/);
+});
+
+test("the footer's links all go to pages and sections that exist", () => {
+  const footer = read("src/components/landing/site-footer.js");
+  const slugs = new Set(DOC_PAGES.map((p) => p.slug));
+  for (const [, slug] of footer.matchAll(/href: "\/docs\/([a-z-]+)"/g)) assert.ok(slugs.has(slug), slug);
+  const home = readdirSync(new URL("src/components/landing/", root)).map((f) => read(`src/components/landing/${f}`)).join("\n");
+  for (const [, id] of footer.matchAll(/href: "\/#([a-z-]+)"/g)) assert.match(home, new RegExp(`id="${id}"`), id);
+});
