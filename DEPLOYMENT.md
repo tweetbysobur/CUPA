@@ -239,7 +239,7 @@ Production has `job_queue`, `wallet_intelligence` and `authentication` (and the 
 
 ### What was verified locally
 
-- All 17 migrations apply in order to an empty PostgreSQL 16 database as `cupa_migrate`. A second `prisma migrate deploy` reports no pending migrations.
+- All 18 migrations apply in order to an empty PostgreSQL 16 database as `cupa_migrate`. A second `prisma migrate deploy` reports no pending migrations.
 - Every grants file ran twice without an error, so each is safe to re-run.
 - Migration 20261208000006 drops and recreates constraints on two tables that were empty at that point. It does not touch rows.
 - No migration deletes or rewrites existing rows. The only destructive statements are the constraint drops above and the guard triggers that refuse deletes and truncates on `audit_log`, `monitoring_event` (under 90 days) and `scoring_activation`.

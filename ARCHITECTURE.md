@@ -75,7 +75,7 @@ How the backend modules map to the PRD modules and functional requirements.
 
 | Backend module | PRD module | Requirements |
 |---|---|---|
-| Authentication | Cross-cutting | Section 10. Email and password, and Google (D-9 resolved). Verified account required for user-owned records (D-17 resolved). |
+| Authentication | Cross-cutting | Section 10. Google, and wallet sign-in with a Solana or EVM wallet (D-9, amended 12 December 2026). Email and password is built and off until an email provider exists. Verified account required for user-owned records (D-17). |
 | Wallet | 7.1 Wallet Intelligence | FR-001, FR-002, FR-003, FR-004 |
 | Portfolio | 7.2 Portfolio Intelligence | FR-005, FR-019 |
 | Intelligence | 7.3 Token and Contract Intelligence | FR-006 |
@@ -136,7 +136,7 @@ Rules:
 
 | Module | Responsibility |
 |---|---|
-| Authentication | Server-side sessions, email and password sign-in with required email verification, password reset, Google sign-in and linking, CSRF protection, rate limits and authorisation (D-9, D-17 resolved; SECURITY_MODEL.md 5.1). |
+| Authentication | Server-side sessions, Google sign-in and linking, wallet sign-in and linking (a signed, single-use, 10 minute message for a Solana or EVM wallet), CSRF protection, rate limits and authorisation (D-9, D-17; SECURITY_MODEL.md 5.1). Email and password with verification and reset is built and switched off in production. |
 | Wallet | Connected wallets and watch-only addresses, their networks and metadata. Records whether each address is connected or watch-only. |
 | Portfolio | Balances, holdings and valuation. Marks missing, stale or unreliable prices. Valuation is informational, never a security verdict. |
 | Intelligence | Token, contract and market data retrieval through adapters. |

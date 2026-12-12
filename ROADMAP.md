@@ -1,6 +1,6 @@
 # CUPA Roadmap and Completion Status
 
-The one authoritative roadmap. It replaces phase lists scattered across the PRD, the README and implementation notes. Status as of 8 December 2026, branch `phase5-11-implementation` (not released). Production `main` is at `c96bf44`.
+The one authoritative roadmap. It replaces phase lists scattered across the PRD, the README and implementation notes. The phase table below was written on 8 December 2026. Later changes are recorded in the dated sections at the end; the newest is section 8 (12 December 2026).
 
 Status values:
 
@@ -15,7 +15,7 @@ Code existing is never enough for Verified.
 
 | # | Phase | Status | What exists | What is missing |
 |---|---|---|---|---|
-| 1 | User Access | Partial | Email and password (Argon2id), Google OpenID Connect, server sessions, CSRF, rate limits, verified email required for wallet features. In production since run #3. | No email provider (D-7), so a password account cannot verify its email in production. Only Google accounts are usable there. |
+| 1 | User Access | Verified for Google and wallet sign-in | Google OpenID Connect, wallet sign-in with a Solana or EVM wallet (12 December), server sessions, CSRF, rate limits. Email and password (Argon2id) built and switched off in production. | No email provider (D-7), so email and password stays off. Wallet sign-in not yet tried by a real user with a real wallet. |
 | 2 | Wallet Intelligence, Portfolio Intelligence, Token and Contract Intelligence | Verified locally with real providers (EVM and Solana) | Watch-only wallets on 5 EVM networks and Solana. Balances, valuation, token transfers, DEX trades (CoinGecko), native transfers (Alchemy), pagination. Solana token accounts and mint authorities read on-chain (S1). Portfolio Intelligence (9 December): combined and per-wallet valued holdings, breakdowns by network and wallet, concentration insights. Token and Contract Intelligence (9 December): lookup of any token or contract with GoPlus evidence plus an on-chain read (proxy, EIP-7702, Solana mint authorities), every row naming its source. | Balance history and changes (needs stored snapshots). Market price of a token that is not held. |
 | 3 | Provider Integrations | Verified | CoinGecko, Alchemy (EVM and Solana RPC), GoPlus. Every failure is an unavailable result with a reason. | Simulation provider (D-11). Slither (D-6). Retry values per provider (V-7). |
 | 4 | Continuous Monitoring | Verified | Polling worker, checkpoints, append-only events, honest statuses. Solana token account delegates monitored (S2). Off by default. | Push or webhook monitoring (D-18, D-22). Production worker hosting not confirmed. |
@@ -24,7 +24,7 @@ Code existing is never enough for Verified.
 | 7 | AI Security Investigator | In scope, built, not live-verified with a real model | See section 5, capability 6. | Model access needs your configuration. |
 | 8 | Autonomous Response Engine (Approval Guardian, Wallet Guardian, Safe Trade) | Partial, not live-verified for sent transactions | User-approved protective actions only, never autonomous. EVM `approve(spender, 0)`: built, browser-tested with a test key signing the ownership message, verifier tested with recorded receipts, not sent on-chain. Solana SPL Revoke (S3): built, verification and UI tested, live transaction not sent. Safe Trade: EVM calldata and Solana legacy and v0 transactions decoded (S4), with on-chain lookup table resolution. | Simulation. Solana Revoke sent from a real wallet. Any automatic response (out of scope by the security model). |
 | 9 | Threat Centre | Verified | Open and resolved findings across wallets, worst first, with target type (fixed 8 December). | None for this release. |
-| 10 | Notifications | Partial | In-app notifications on finding open, escalate and resolve, with preferences. | Email (D-7) and Telegram (D-8). |
+| 10 | Notifications | Partial | In-app notifications on finding open, escalate and resolve, with preferences. Telegram live since 11 December. | Email (D-7). No finding alert sent to Telegram yet, because no finding has opened. |
 | 11 | Production Readiness | Partial | Migrations and grants scripted, role separation, runbook in DEPLOYMENT.md, rollback section. | See section 5. |
 
 Solana work by phase:
@@ -98,15 +98,15 @@ Status keys: Done (verified locally with evidence), Partial, Gap (not built), Bl
 | 10 | Autonomous Response Engine | Partial | User-approved protective actions with lifecycle | Live lifecycle evidence |
 | 11 | EVM and Solana protective actions | Partial | approve(0) and SPL Revoke | Live broadcast and confirmation evidence |
 | 12 | Transaction simulation | Partial, verified live | Alchemy adapter. Solana: `simulateTransaction` (success, error, logs, compute units). EVM: asset change simulation with a plain `eth_call` fallback (success or revert message, no asset changes). Safe Trade shows the result apart from the evidence. Verified against real Alchemy on 5 EVM networks and Solana. | EVM asset changes: the configured key got an Alchemy internal error from `alchemy_simulateAssetChanges` on every network. Confirm the plan or choose another provider (EXTERNAL_DEPENDENCIES.md). |
-| 13 | WalletConnect | Built locally, not deployed | Reown AppKit as the WalletConnect option for EVM wallets next to the injected wallet. Same ownership proof. Browser-tested with a disposable key over the Reown relay. Solana stays on the Wallet Standard. | Set NEXT_PUBLIC_PROJECT_ID in the host. Add the domain to the Reown dashboard allow-list. Test with a real mobile wallet. |
+| 13 | WalletConnect | Live, not tested with a real wallet | Reown AppKit as the WalletConnect option for EVM wallets next to the injected wallet, for ownership proof and for EVM wallet sign-in. The wallet list opens in production (checked 12 December). Solana stays on the Wallet Standard. | Add the production domain to the Reown dashboard allow-list. Test with a real mobile wallet. |
 | 14 | Slither contract analysis | Built. Production image built and run locally | Sourcify source fetch, Slither runner and parser, job, API, token page panel. Results are Potential risks | Deploy the new image. Production reports slither_not_installed until then. Compilers download at run time, so the worker needs outbound HTTPS |
 | 15 | Solana address reputation | Blocked | Nothing | No reliable provider chosen. Research in EXTERNAL_DEPENDENCIES.md |
 | 16 | Continuous Monitoring | Partial | Polling worker, off by default | Production worker unconfirmed |
 | 17 | Threat Centre | Done | Open and resolved findings | None |
 | 18 | In-app Notifications | Done | Events and preferences | None |
 | 19 | Email Notifications | Built, unverified live | Resend and Postmark adapters, opt-in channel, delivery log with retries, settings UI | Provider, API key and sender from you. No real email sent |
-| 20 | Telegram Notifications | Built, unverified live | Bot API sender, single-use link code, webhook with secret, delivery log, settings UI | Bot token, username and webhook secret from you. Webhook registration with Telegram is a deploy step. No real message sent |
-| 21 | User Access and Authentication | Partial | Password, Google, sessions | Email verification needs an email provider |
+| 20 | Telegram Notifications | Live | Bot API sender, single-use link code, webhook with secret, delivery log, settings UI, bot commands (/wallets, /findings, /alerts, /alerts_on, /alerts_off, /ask, /answer, /report, /scan, /help). Owner chat linked 11 December | BotFather command menu kept in step with `BOT_COMMANDS` by the owner |
+| 21 | User Access and Authentication | Partial | Google, Solana and EVM wallet sign-in, linking in Settings, sessions. Password built, off | Email verification needs an email provider and a verified sending domain |
 | 22 | Provider Integrations | Partial | CoinGecko, Alchemy, GoPlus | Retry values (V-7) |
 | 23 | Risk scoring and configuration | Partial | Versioned scoring tables | Review of thresholds |
 | 24 | Retention and pruning | Built for operational data. D-10 set for balance snapshots (90 days), monitoring events (90 days), audit (365 days), other periods not set | `scripts/retention.js` as `cupa_retention`, dry run by default, one `RETENTION_*_DAYS` per class, grants for 7 operational tables only. DB tests with the real role. | D-10 periods (your decision). Audit history is kept 365 days and monitoring events 90 days, both trigger enforced. Findings, evidence and protective action records stay untouched until D-10 defines them. |
@@ -155,3 +155,27 @@ Still open, all external: Preview database and real-wallet checks, email and Tel
 - Scoring: since 11 December 2026 v1-provisional runs the v2 behaviour (owner decision). No separate v2.
 
 Still open: signed-in click-through on production, Investigator variables on the worker, Telegram bot and webhook, Reown project ID in Vercel production and a real-wallet test, Slither image deploy, EVM simulation provider decision.
+
+## 8. Status update (12 December 2026)
+
+Released to production on 11 and 12 December, each merged to `main` on the owner's word and checked live:
+
+- Solana first: Solana leads every network list, scan and form. Then the EVM networks.
+- Free public scan on the home page (`GET /api/v1/scan/:networkId/:address`): Solana delegates and risky tokens read on-chain, EVM risk flags and approvals from GoPlus with one retry. 10 an hour per visitor, 300 an hour in total. Nothing saved.
+- Telegram bot commands, including /scan for any chat.
+- Page not found and error pages. Unknown addresses return 404 for everyone.
+- A sign-in prompt on app pages for signed-out visitors, in place of a redirect.
+- Sign-in: Google and wallet sign-in (Solana or EVM). Email and password hidden, code kept. Migration `20261212000000_wallet_sign_in` applied to production after a restore point (`pre-wallet-sign-in-2026-12-12`). Production runs 18 of 18 migrations.
+- Clear results on Wallet Security, Safe Trade and Token lookup: a verdict, what it means, counts and next steps.
+- Redesigned Notifications, Settings and Account activity.
+
+Audit on 12 December: the home page, both scans (Solana and Ethereum), sign-in and sign-up, the EVM wallet picker, Google sign-in redirect, the signed-out prompt and Page not found all work in production. The worker is running with 0 overdue and 0 failed jobs, and every job of the last three days succeeded. No server errors in production logs. One bug found and fixed on branch `audit-dec12`: the wallet buttons stayed disabled after the wallet window was closed or a prompt was declined.
+
+Still open:
+
+- Investigator: configured, no production run yet.
+- WalletConnect: production domain on the Reown allow-list and a real mobile wallet test.
+- Solana wallets on phones work only inside the wallet app's own browser.
+- Slither image deploy, EVM asset-change simulation provider, email provider.
+- Retention of expired wallet sign-in challenges (needs a grant).
+- The `network.support_status` column still reads `planned` for all six networks. Nothing in the app shows it.

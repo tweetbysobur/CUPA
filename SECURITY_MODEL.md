@@ -158,7 +158,7 @@ The user's wallet app sits outside CUPA. It is the only place a signature is cre
 - CUPA hands the wallet an unsigned, prepared action.
 - Wallet connections request the public address only (PRD 9.4).
 - CUPA never requests signing permissions beyond the specific action the owner reviews.
-- CUPA does not use wallet signatures for sign-in (D-9). If wallet sign-in is ever added, its messages must be non-transactional, with a nonce, issued time and domain, and must never be reusable as a transaction.
+- Wallet sign-in (D-9, amended 12 December 2026) uses a non-transactional message with the host, wallet address, a nonce, issued time and expiry. It can never be reused as a transaction. See 5.1.
 
 ---
 
@@ -166,7 +166,15 @@ The user's wallet app sits outside CUPA. It is the only place a signature is cre
 
 ### 5.1 Authentication
 
-Authentication establishes the identity of the person using CUPA. D-9 is resolved: email and password, and Google sign-in.
+Authentication establishes the identity of the person using CUPA. D-9, amended 12 December 2026: Google sign-in and wallet sign-in. Email and password is built and switched off in production until an email provider exists.
+
+Wallet sign-in:
+
+- The API issues a plain-text message for one wallet: the host, the wallet address, a random nonce, the issued time and an expiry 10 minutes later, and a line saying it sends no transaction, grants no approval and costs no fee. The challenge works once.
+- Solana signatures are checked as ed25519 over the message. EVM signatures are recovered with EIP-191 and must match the address. No signature is stored.
+- One wallet opens one account, and an account has at most one sign-in wallet per ecosystem (database unique indexes). A wallet already used for sign-in is never added to another account.
+- Google and wallet accounts are never merged by themselves. A second method is linked only from Settings while signed in, with the same signed message. The last sign-in method cannot be unlinked.
+- Sign-in wallets are separate from the wallets a user monitors. A wallet account has no email, so it cannot use email alerts.
 
 Email and password:
 

@@ -8,16 +8,20 @@ Live app: https://usecupa.vercel.app
 
 ## What it does
 
-- Wallet intelligence. Add wallets watch-only. See balances, transfers and trades on Ethereum, Base, BNB Smart Chain, Arbitrum, Polygon and Solana.
+- Wallet intelligence. Add wallets watch-only. See balances, transfers and trades on Solana, Ethereum, Base, Arbitrum One, BNB Smart Chain and Polygon PoS. Solana comes first everywhere in the app.
+- Free scan. Paste any Solana or EVM address on the home page, no account needed. Solana shows token delegates and risky tokens read on-chain. EVM shows GoPlus risk flags and approvals. Limited to 10 scans an hour per visitor and 300 an hour in total. Nothing is saved.
 - Portfolio intelligence. Combined and per-wallet holdings, concentration, and daily balance history.
 - Token and contract intelligence. Security data, on-chain reads and market data for EVM and Solana tokens.
 - Threat detection. Address reputation, token approvals, held-token risk, Solana delegates and mint authorities. Every finding shows its evidence, source and time.
 - Threat Centre. Open and resolved findings across all your wallets, worst first.
 - Continuous monitoring. A background worker polls your wallets and records new activity.
-- Notifications. In-app today. Telegram is built and waits for a bot.
+- Notifications. In the app and on Telegram. Email alerts wait for an email provider.
+- Telegram bot. Link a chat in Settings, then use /wallets, /findings, /alerts, /alerts_on, /alerts_off, /ask, /answer, /report, /scan and /help.
 - AI Security Investigator. Ask a question in plain language. A language model plans the checks, calls read-only tools and writes an evidence report. It never replaces the deterministic checks.
 - Approval Guardian. Prepare an approve(0) revoke for an EVM token approval or an SPL Revoke on Solana. You sign it.
 - Safe Trade. Decode a transaction before you sign. See address and token checks and a simulation result next to the evidence.
+- Clear results. Wallet Security, Safe Trade and Token lookup open with a plain verdict, what it means, the counts and the next step.
+- Accounts. Sign up and sign in with Google, a Solana wallet or an EVM wallet. A wallet signs one message, never a transaction. One identity opens one account, and a wallet can be linked to a Google account later in Settings. Email and password sign-in is switched off.
 
 ## Principles
 
@@ -34,7 +38,7 @@ Live app: https://usecupa.vercel.app
 - Worker: the same backend codebase, started from `backend/src/worker.js`. It runs scheduled and queued jobs.
 - Database: PostgreSQL with Prisma. Separate database roles for the API, the worker, migrations and retention.
 - Hosting: Vercel for the app, API and worker. Neon for PostgreSQL.
-- Wallets: injected EVM wallets, Reown AppKit for WalletConnect, and the Wallet Standard for Solana.
+- Wallets: the Wallet Standard for Solana (Phantom, Solflare, Backpack), injected EVM wallets, and Reown AppKit for WalletConnect. The same wallets sign in to CUPA by signing a message.
 
 Details: `ARCHITECTURE.md`.
 
@@ -85,16 +89,21 @@ Database tests need a separate local database. See `backend/README.md`.
 
 ## Status
 
-Released to production on 10 December 2026. Production runs 17 database migrations. The full capability list and open items are in `ROADMAP.md`.
+Released to production on 10 December 2026 and updated on 11 and 12 December. Production runs 18 database migrations. The full capability list and open items are in `ROADMAP.md`.
+
+Live since the release:
+- Solana first across the app, the free scan, and the Telegram bot commands.
+- Google and wallet sign-in. Email and password sign-in is hidden, and its code is kept.
+- Page not found and error pages, and a sign-in prompt on app pages for signed-out visitors.
+- Clear check results, and redesigned Notifications, Settings and Account activity pages.
 
 Open items:
 - The Investigator is configured on the worker and waits for its first production run.
-- Telegram needs a bot token and the webhook step.
-- WalletConnect needs a test with a real mobile wallet.
+- WalletConnect needs the production domain on the Reown allow-list and a test with a real mobile wallet.
+- On a phone, a Solana wallet works inside the wallet app's own browser. Watch-only works everywhere.
 - The Slither contract analysis image needs deployment.
-- Risk scoring v2 is built and stays off until the calibration owner approves it.
 - EVM asset-change simulation needs a provider decision.
-- Email is off at launch by design.
+- Email alerts and email sign-in need an email provider and a verified sending domain.
 
 ## Security
 
