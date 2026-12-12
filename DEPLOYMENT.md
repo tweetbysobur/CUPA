@@ -58,8 +58,8 @@ Set per Vercel environment. Values never go in the repository.
 | `REQUEST_BODY_LIMIT`, `DATABASE_READY_TIMEOUT_MS`, `SHUTDOWN_TIMEOUT_MS` | optional | | | | Tuning |
 | `WORKER_ID`, `WORKER_POLL_INTERVAL_MS`, `WORKER_LOCK_DURATION_MS` | | optional | | | Worker tuning. Leave `WORKER_ID` unset: the default is unique per instance |
 | `MIGRATION_DATABASE_URL` | never | never | migration job only | migration job only | `cupa_migrate`, direct connection. Not stored on runtime services |
-| `APP_URL` | required | | Preview URL | `https://usecupa.vercel.app` | Frontend origin for email links, Google redirects and the CSRF origin check. The API refuses to start in production without it |
-| `SESSION_SECRET` | required | never | own value | own value | At least 32 random characters, sensitive. Different per environment. The API refuses to start in production without it |
+| `APP_URL` | required | | unset: the API uses the branch link (`VERCEL_BRANCH_URL`) | `https://usecupa.vercel.app` | Frontend origin for email links, Google redirects and the CSRF origin check. The API refuses to start in production without it |
+| `SESSION_SECRET` | required | never | own value, set by the PREVIEW run (section 9) | own value | At least 32 random characters, sensitive. Different per environment. The API refuses to start in production without it |
 | `SESSION_TTL_HOURS` | optional | | | | Default 168 |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | optional, all three or none | never | preview client or none | production client | Secret is sensitive. Production redirect URI: `https://usecupa.vercel.app/api/v1/auth/google/callback`, registered in Google Cloud Console as an authorized redirect URI. Set for Production; Preview has none, because Google needs exact redirect URIs. Values are trimmed at startup |
 | `COINGECKO_API_KEY` | required for CoinGecko data | never | none | owner's Pro key | Mark it Sensitive. Configure it for the api service only, never the frontend, and never with a `NEXT_PUBLIC_` prefix. Without it the API starts, but every balance, transfer and trade check is unavailable. The owner reports it is set for Production. Not verified from the repository |
@@ -73,7 +73,7 @@ Role separation. Vercel environment variables are set per project and environmen
 
 Frontend variables: never put a database URL, session secret, OAuth secret or provider secret in a `NEXT_PUBLIC_` variable. The frontend needs no auth variables: it calls `/api` on the same origin.
 
-Preview: preview variables point only at the preview database (a Neon branch with no production data). Production credentials are set for the Production environment only.
+Preview: preview variables point only at the preview database (database `cupa_preview` in its own Neon project `cupa-preview`, no production data). Production credentials are set for the Production environment only. Open a preview on its branch link (`cupa-git-<branch>-omnichatdev.vercel.app`), because sign-in checks the origin against that link.
 
 Pooled API URL for Prisma 6 with a transaction-mode pooler: add `pgbouncer=true&connection_limit=1`. Raise `connection_limit` only after measuring.
 
@@ -181,11 +181,22 @@ The `cupa_migrate` password is never stored. Each run sets a new one. Re-running
 
 Secrets: `NEON_PROD_ADMIN_URL` (Neon `main` branch, owner role, direct) and `VERCEL_TOKEN`.
 
-The Neon integration keeps its own `DATABASE_URL` (owner role). On Vercel the API never reads it: `src/index.js` reads only `API_DATABASE_URL` and fails to start without it. Local development still uses `DATABASE_URL`.
+The Neon integration keeps its own `DATABASE_URL` (owner role). On Vercel the API never reads it: `src/index.js` reads only `API_DATABASE_URL`. Without it every API route answers 503 `SERVICE_NOT_CONFIGURED`. Local development still uses `DATABASE_URL`.
 
 Tested locally (PostgreSQL 16): steps 1 to 5 passed. Production run #3 (6 December 2026, 23:57 UTC) passed every step and applied the `wallet_intelligence` and `authentication` migrations. A redeploy followed (section 6, step 4).
 
-Preview deployments: Neon creates a branch per preview with owner credentials. Runtime roles for preview are not provisioned yet.
+### Preview database
+
+All preview deployments share one database: `cupa_preview` in the Neon project `cupa-preview`. It is a separate project from production, so it shares no data and no roles with it. Neon refuses a schema-only branch of the production project, because that project has a legacy web access role. The database starts empty and the workflow builds it from the migrations.
+
+1. Neon: the CUPA Neon organization is managed by Vercel, so create the project in Vercel: Storage, Create Database, Neon, name `cupa-preview`, region Washington, D.C. (`us-east-1`). Do not connect it to the `cupa` project, because that would add the integration's own variables to Vercel. Then create a database `cupa_preview` in it, owned by the project owner role.
+2. GitHub, Settings, Secrets and variables, Actions: add `NEON_PREVIEW_ADMIN_URL`, the owner connection string of `cupa_preview` in `cupa-preview`, direct (not pooled).
+3. Actions, "Provision production database roles", Run workflow, choose `PREVIEW`. It runs the same steps as production, then writes `API_DATABASE_URL` and a new `SESSION_SECRET` to Vercel Preview. It never writes `WORKER_DATABASE_URL`, because daemons run in production only.
+4. Redeploy the preview, or push to the branch.
+
+Guards: the script refuses PREVIEW unless the database is `cupa_preview`, and refuses PRODUCTION if it is. PREVIEW never uses upsert. It updates only a Vercel variable whose target is Preview alone, and stops if the variable is shared with Production.
+
+Preview has no provider keys and no Google sign-in, so those checks show as unavailable there. Re-run the PREVIEW workflow after a release that adds migrations.
 
 ## Production database recovery and release runbook
 

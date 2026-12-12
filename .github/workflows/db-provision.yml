@@ -1,26 +1,28 @@
 name: Provision production database roles
 
-# Manual only. Creates the CUPA roles on the Neon production branch, migrates as
-# cupa_migrate and writes the runtime connection strings to Vercel Production.
+# Manual only. Creates the CUPA roles, migrates as cupa_migrate and writes the runtime
+# connection strings to Vercel. PRODUCTION uses the Neon main branch and Vercel Production.
+# PREVIEW uses the cupa_preview database in the separate cupa-preview Neon project and Vercel Preview.
 # Re-running rotates the passwords and updates Vercel.
 on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: Run against the production database?
+        description: Which database? PRODUCTION or PREVIEW
         required: true
         type: choice
         default: 'no'
         options:
           - 'no'
           - PRODUCTION
+          - PREVIEW
 
 permissions:
   contents: read
 
 jobs:
   provision:
-    if: ${{ inputs.confirm == 'PRODUCTION' }}
+    if: ${{ inputs.confirm == 'PRODUCTION' || inputs.confirm == 'PREVIEW' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: production
@@ -35,9 +37,20 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
-      - name: Provision roles, migrate and update Vercel
+      - name: Provision production roles, migrate and update Vercel Production
+        if: ${{ inputs.confirm == 'PRODUCTION' }}
         env:
+          PROVISION_TARGET: production
           PROVISION_ADMIN_URL: ${{ secrets.NEON_PROD_ADMIN_URL }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_PROJECT_ID: prj_PgC95EEFOba7NH9WHSevUbbMqmeQ
+          VERCEL_TEAM_ID: team_ZTwWQfjs4riJvuDBJ3VOTi61
+        run: node scripts/provision-roles.js
+      - name: Provision preview roles, migrate and update Vercel Preview
+        if: ${{ inputs.confirm == 'PREVIEW' }}
+        env:
+          PROVISION_TARGET: preview
+          PROVISION_ADMIN_URL: ${{ secrets.NEON_PREVIEW_ADMIN_URL }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_PROJECT_ID: prj_PgC95EEFOba7NH9WHSevUbbMqmeQ
           VERCEL_TEAM_ID: team_ZTwWQfjs4riJvuDBJ3VOTi61

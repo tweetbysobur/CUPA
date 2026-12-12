@@ -78,3 +78,17 @@ test('configuration errors never include the session secret', () => {
     assert.ok(!err.message.includes('secretvalue'));
   }
 });
+
+test('a Vercel preview without APP_URL uses its branch link', () => {
+  const env = { ...valid, APP_URL: '', VERCEL_ENV: 'preview', VERCEL_BRANCH_URL: 'cupa-git-feature-omnichatdev.vercel.app' };
+  assert.equal(loadConfig(env).appUrl, 'https://cupa-git-feature-omnichatdev.vercel.app');
+});
+
+test('APP_URL wins over the preview branch link, and production never uses the branch link', () => {
+  assert.equal(loadConfig({ ...valid, VERCEL_ENV: 'preview', VERCEL_BRANCH_URL: 'cupa-git-x-omnichatdev.vercel.app' }).appUrl, 'https://app.example.com');
+  assert.throws(() => loadConfig({ ...valid, APP_URL: '', VERCEL_ENV: 'production', VERCEL_BRANCH_URL: 'cupa-git-main-omnichatdev.vercel.app' }), /APP_URL is required in production/);
+});
+
+test('a malformed branch link is ignored', () => {
+  assert.throws(() => loadConfig({ ...valid, APP_URL: '', VERCEL_ENV: 'preview', VERCEL_BRANCH_URL: 'evil.com/path?x' }), /APP_URL is required in production/);
+});

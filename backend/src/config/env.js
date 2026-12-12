@@ -82,6 +82,15 @@ function appUrl(raw, isProduction, problems) {
   }
 }
 
+// Preview deployments have no fixed address. When APP_URL is unset on a Vercel preview, the
+// branch link (VERCEL_BRANCH_URL, set by Vercel) is the origin, so open previews on that link.
+function appUrlSource(env) {
+  if (env.APP_URL) return env.APP_URL;
+  const branchHost = (env.VERCEL_BRANCH_URL ?? '').trim();
+  if (env.VERCEL_ENV === 'preview' && /^[a-z0-9.-]+$/i.test(branchHost)) return `https://${branchHost}`;
+  return env.APP_URL;
+}
+
 // Signs CSRF tokens and encrypts the OAuth state cookie. Required in production.
 // Outside production a random per-process value is used, so restarts sign everyone out.
 function sessionSecret(raw, isProduction, problems) {
@@ -189,7 +198,7 @@ export function loadConfig(env = process.env) {
     databaseReadyTimeoutMs: intValue(env.DATABASE_READY_TIMEOUT_MS, 'DATABASE_READY_TIMEOUT_MS', { min: 100, max: 30000, fallback: 2000 }, problems),
     shutdownTimeoutMs: intValue(env.SHUTDOWN_TIMEOUT_MS, 'SHUTDOWN_TIMEOUT_MS', { min: 1000, max: 120000, fallback: 10000 }, problems),
     requestBodyLimit: bodyLimit,
-    appUrl: appUrl(env.APP_URL, isProduction, problems),
+    appUrl: appUrl(appUrlSource(env), isProduction, problems),
     sessionSecret: sessionSecret(env.SESSION_SECRET, isProduction, problems),
     sessionTtlHours: intValue(env.SESSION_TTL_HOURS, 'SESSION_TTL_HOURS', { min: 1, max: 720, fallback: 168 }, problems),
     clientIpHeader,

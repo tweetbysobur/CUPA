@@ -1,7 +1,9 @@
-// Production database role setup (DATABASE_SCHEMA.md 20, DEPLOYMENT.md 4 and 5).
+// Database role setup for production or preview (DATABASE_SCHEMA.md 20, DEPLOYMENT.md 4, 5 and 9).
 //
 // Inputs (environment):
-//   PROVISION_ADMIN_URL  Neon owner connection string, direct (not pooled). Production branch.
+//   PROVISION_TARGET     production (default) or preview.
+//   PROVISION_ADMIN_URL  Neon owner connection string, direct (not pooled). Production: the main
+//                        branch. Preview: database cupa_preview in the separate cupa-preview project.
 //   VERCEL_TOKEN         Vercel access token with access to the cupa project.
 //   VERCEL_PROJECT_ID, VERCEL_TEAM_ID
 //
@@ -12,8 +14,9 @@
 //   4. Every grants file in GRANT_FILES as cupa_migrate, in order (job, wallet, auth, monitoring,
 //      security, notifications, protective_actions).
 //   5. Smoke test the runtime roles and their limits.
-//   6. Write API_DATABASE_URL (cupa_api, pooled) and WORKER_DATABASE_URL (cupa_worker, direct)
-//      to the Vercel Production environment as sensitive variables.
+//   6. Production: write API_DATABASE_URL (cupa_api, pooled) and WORKER_DATABASE_URL (cupa_worker,
+//      direct) to Vercel Production. Preview: write API_DATABASE_URL and a new SESSION_SECRET to
+//      Vercel Preview (daemons run in production only). All as sensitive variables.
 // The cupa_migrate password is never stored: every run sets a new one.
 // No password or connection string is printed.
 import { spawnSync } from 'node:child_process';
@@ -33,6 +36,19 @@ for (const [k, v] of Object.entries({ PROVISION_ADMIN_URL: adminUrl, VERCEL_TOKE
 }
 if (new URL(adminUrl).hostname.includes('-pooler')) {
   console.error('PROVISION_ADMIN_URL must be the direct connection, not the pooled one');
+  process.exit(2);
+}
+// The preview database is named cupa_preview so a production URL can never be used for preview,
+// and the preview URL never for production.
+const PREVIEW_DATABASE = 'cupa_preview';
+const target = process.env.PROVISION_TARGET || 'production';
+const database = new URL(adminUrl).pathname.replace(/^\//, '');
+if (!['production', 'preview'].includes(target)) {
+  console.error('PROVISION_TARGET must be production or preview');
+  process.exit(2);
+}
+if ((target === 'preview') !== (database === PREVIEW_DATABASE)) {
+  console.error(target === 'preview' ? `Preview needs the ${PREVIEW_DATABASE} database` : `Production must not use the ${PREVIEW_DATABASE} database`);
   process.exit(2);
 }
 
@@ -140,21 +156,43 @@ try {
   step('runtime roles connect; cupa_api has no UPDATE on job, no CREATE and no INSERT on protective_action_event');
 
   // 6. Vercel environment variables
-  for (const [key, value] of [['API_DATABASE_URL', apiUrl], ['WORKER_DATABASE_URL', workerUrl]]) {
-    const res = await fetch(`https://api.vercel.com/v10/projects/${projectId}/env?upsert=true&teamId=${teamId}`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ key, value, type: 'sensitive', target: ['production'] }),
-    });
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      fail(`Vercel ${key} (HTTP ${res.status})`, body?.error?.message ?? 'no message');
+  const vercelTarget = target === 'preview' ? 'Preview' : 'Production';
+  const sessionSecret = randomBytes(32).toString('hex');
+  if (process.env.GITHUB_ACTIONS) console.log(`::add-mask::${sessionSecret}`);
+  const vars = target === 'preview'
+    ? [['API_DATABASE_URL', apiUrl], ['SESSION_SECRET', sessionSecret]]
+    : [['API_DATABASE_URL', apiUrl], ['WORKER_DATABASE_URL', workerUrl]];
+  const vercelApi = (path, init = {}) => fetch(`https://api.vercel.com${path}${path.includes('?') ? '&' : '?'}teamId=${teamId}`, {
+    ...init,
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+  });
+  const check = async (res, key) => {
+    if (res.ok) return;
+    const body = await res.json().catch(() => ({}));
+    fail(`Vercel ${key} (HTTP ${res.status})`, body?.error?.message ?? 'no message');
+  };
+  // Preview never uses upsert: it updates only a variable whose target is exactly Preview and
+  // stops if a shared variable would also change Production.
+  const existing = target === 'preview' ? await vercelApi(`/v10/projects/${projectId}/env`).then(async (res) => {
+    await check(res, 'environment list');
+    return (await res.json()).envs ?? [];
+  }) : [];
+  for (const [key, value] of vars) {
+    if (target === 'production') {
+      await check(await vercelApi(`/v10/projects/${projectId}/env?upsert=true`, { method: 'POST', body: JSON.stringify({ key, value, type: 'sensitive', target: ['production'] }) }), key);
+    } else {
+      const same = existing.filter((e) => e.key === key && !e.gitBranch && e.target?.includes('preview'));
+      if (same.some((e) => e.target.length !== 1)) fail(`Vercel ${key} is shared with another environment. Split it in the dashboard first`);
+      const res = same.length
+        ? await vercelApi(`/v9/projects/${projectId}/env/${same[0].id}`, { method: 'PATCH', body: JSON.stringify({ value, type: 'sensitive', target: ['preview'] }) })
+        : await vercelApi(`/v10/projects/${projectId}/env`, { method: 'POST', body: JSON.stringify({ key, value, type: 'sensitive', target: ['preview'] }) });
+      await check(res, key);
     }
-    step(`Vercel Production ${key} set`);
+    step(`Vercel ${vercelTarget} ${key} set`);
   }
 } catch (err) {
   fail('provisioning', err);
 } finally {
   await admin.end().catch(() => {});
 }
-console.log('\nDone. Redeploy to pick up the new variables.');
+console.log(`\nDone. Redeploy ${target === 'preview' ? 'the preview' : 'production'} to pick up the new variables.`);
