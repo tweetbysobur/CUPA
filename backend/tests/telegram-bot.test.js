@@ -84,7 +84,7 @@ test('a chat that is not linked sees no account data and gets the scan and the w
     const t = textOf(await say(bot, 7, cmd));
     assert.match(t, /not linked to a CUPA account/, cmd);
   }
-  assert.match(textOf(await say(bot, 7, '/help')), /\/scan <address>/);
+  assert.match(textOf(await say(bot, 7, '/help')), /\/scan <address or transaction>/);
   assert.equal(calls.length, 0);
 });
 
@@ -122,7 +122,7 @@ test('scan works without an account, under the landing page limits keyed by chat
   assert.deepEqual(limiter.hits, [['public_scan_ip', 'telegram:7'], ['public_scan_all', 'all']]);
   assert.deepEqual(calls[0], ['scan', 'base', ADDR]);
   // Bad input is answered before any limit is spent.
-  assert.match(textOf(await say(bot, 7, '/scan 0x123')), /Enter a Solana address, or an EVM address/);
+  assert.match(textOf(await say(bot, 7, '/scan 0x123')), /Enter a wallet, token or contract address, or a transaction hash/);
   assert.match(textOf(await say(bot, 7, `/scan ${ADDR} solana`)), /That is an EVM address/);
   assert.match(textOf(await say(bot, 7, `/scan ${ADDR} optimism`)), /covers solana, ethereum/);
   assert.equal(limiter.hits.length, 2);
@@ -152,6 +152,33 @@ test('a Solana address scans on Solana by default and lists delegates and risky 
   assert.match(t, /High: Mint So11/);
   assert.match(t, /2 held tokens have a lower-level note/);
   assert.match(textOf(await say(bot, 7, `/scan ${SOL} base`)), /That is a Solana address/);
+});
+
+test('scan says what was sent: a transaction, a Solana token or an EVM contract', async () => {
+  const services = fakeServices([]);
+  const HASH = `0x${'ab'.repeat(32)}`;
+  const MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+  const results = {
+    [HASH]: { kind: 'transaction', ecosystem: 'evm', hash: HASH, network: { name: 'Base' }, lookup: { status: 'available' }, facts: ['The transaction was mined and succeeded.'], from: ADDR, to: ADDR, decoded: { function: { name: 'approve' } }, findings: [{ severity: 'medium', title: 'Granted an unlimited token allowance', note: 'Spender 0x1111. Check whether it is still active.' }] },
+    [MINT]: { kind: 'token', ecosystem: 'solana', address: MINT, network: { name: 'Solana Mainnet' }, mint: { mintAuthority: null }, authority: { status: 'completed', outcome: 'confirmed_finding', severity: 'low', title: 'Mint EPjF…Dt1v: the freeze authority can freeze your token account' }, report: { status: 'completed', outcome: 'no_issue_detected', symbol: 'USDC' } },
+    [ADDR]: { kind: 'contract', ecosystem: 'evm', address: ADDR, network: { name: 'Ethereum' }, contract: { isToken: true, proxy: { kind: 'eip1967' } }, reputation: { status: 'completed', outcome: 'no_issue_detected' }, report: { status: 'completed', outcome: 'potential_risk', severity: 'high', title: 'BAD: GoPlus reports is honeypot', symbol: 'BAD' } },
+  };
+  services.publicScan.scan = async (_n, input) => results[input];
+  const bot = createTelegramBot({ prisma: fakePrisma(), limiter: fakeLimiter(), services });
+  const tx = textOf(await say(bot, 7, `/scan ${HASH} base`));
+  assert.match(tx, /Transaction 0xabab…abab on Base/);
+  assert.match(tx, /Call: approve/);
+  assert.match(tx, /Medium: Granted an unlimited token allowance\. Spender/);
+  const tok = textOf(await say(bot, 7, `/scan ${MINT}`));
+  assert.match(tok, /Quick scan of USDC EPjFWd…Dt1v on Solana Mainnet/);
+  assert.match(tok, /This is a token \(Solana mint\)/);
+  assert.match(tok, /Low: Mint EPjF…Dt1v: the freeze authority/);
+  assert.match(tok, /Mint authority: none, so supply is fixed/);
+  const c = textOf(await say(bot, 7, `/scan ${ADDR}`));
+  assert.match(c, /This is a token contract\./);
+  assert.match(c, /It is a proxy/);
+  assert.match(c, /High: BAD: GoPlus reports is honeypot/);
+  assert.match(textOf(await say(bot, 7, `/scan ${HASH} solana`)), /That is an EVM address or hash/);
 });
 
 test('ask queues an investigation that reports to Telegram, answer and report read the latest', async () => {

@@ -215,7 +215,7 @@ export const FEATURE_DETAILS = {
         <li>/findings lists open findings, worst first.</li>
         <li>/alerts shows your latest alerts. /alerts_on and /alerts_off start and stop alerts in that chat.</li>
         <li>/ask and a question asks the AI Investigator. The answer arrives in the chat, /answer shows it again and /report sends it as a PDF.</li>
-        <li>/scan and an address runs the quick scan. It works in any chat, linked or not, with the same limits as the scan on the home page.</li>
+        <li>/scan and an address or transaction hash runs the quick scan. It works in any chat, linked or not, with the same limits as the scan on the home page.</li>
       </ul>
       <p>The bot only works in a private chat. It never asks for your seed phrase, private keys or password.</p>
     </>

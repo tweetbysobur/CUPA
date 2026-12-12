@@ -17,10 +17,10 @@ export function ScanSection() {
       <div className="mx-auto grid max-w-[1200px] gap-10 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-16">
         <div>
           <h2 id="scan-title" className="font-display text-[32px] font-semibold leading-[1.1] tracking-[-0.03em] text-[var(--landing-ink)] sm:text-[44px]">
-            Scan an address now
+            Scan an address or transaction
           </h2>
           <p className="mt-4 max-w-[540px] text-[16px] leading-relaxed text-[var(--landing-slate)] sm:text-[17px]">
-            Paste any Solana address to see its token delegates and risky tokens, or an EVM address to see its approvals and risk reports. No account needed.
+            Paste a wallet, a token or contract address, or a transaction hash, on Solana or an EVM network. CUPA tells you which one it is and checks it. No account needed.
           </p>
           <div className="mt-8">
             <QuickScan />
