@@ -12,7 +12,8 @@ test("sign-in and sign-up offer Google, then Solana before EVM", () => {
     const s = read(p);
     assert.ok(s.indexOf("<GoogleButton") < s.indexOf("<WalletButtons"), p);
   }
-  assert.ok(read("components/auth/sign-in-form.js").includes("A wallet opens its own account, separate from Google."));
+  // The owner asked for no note under the sign-in buttons.
+  assert.ok(!read("components/auth/sign-in-form.js").includes("A wallet opens its own account"));
 });
 
 test("the flow signs a server message and never sends a transaction", () => {

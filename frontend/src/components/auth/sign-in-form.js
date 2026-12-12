@@ -76,11 +76,8 @@ export function SignInForm() {
       <OrDivider />
       <WalletButtons />
       {methods && !passwordOn && (
-        <div className="space-y-3 pt-4">
+        <div className="pt-4">
           <FormMessage>{formError}</FormMessage>
-          <p className="text-center text-sm leading-6 text-fg-2">
-            A wallet opens its own account, separate from Google. To use both, sign in and link the other in Settings. Made an account with a password? Continue with Google using the same email.
-          </p>
         </div>
       )}
       {passwordOn && <OrDivider />}
