@@ -24,14 +24,14 @@ export function buildReport({ entities, calls }) {
         }
       }
       for (const f of r?.openFindings ?? []) {
-        const item = { source: ref, networkId: f.networkId, severity: f.severity, title: f.title, findingId: f.findingId, uncertaintyNote: f.uncertaintyNote ?? null };
+        const item = { source: ref, networkId: f.networkId, severity: f.severity, title: f.title, findingId: f.findingId, checkId: f.checkId ?? null, targetRef: f.targetRef ?? null, uncertaintyNote: f.uncertaintyNote ?? null };
         (f.classification === 'confirmed_finding' ? confirmed : potential).push(item);
       }
     } else if (c.tool === 'wallet_security') {
       for (const n of r?.networks ?? []) {
         if (n.assessment) scores.push({ source: ref, networkId: n.networkId, score: n.assessment.score, category: n.assessment.category, provisional: n.assessment.provisional, scoringVersion: n.assessment.scoringVersion, calculatedAt: n.assessment.calculatedAt ?? null, activeScoringVersion: n.assessment.activeScoringVersion ?? null, isCurrentVersion: n.assessment.isCurrentVersion ?? null, supersededByActiveVersion: n.assessment.supersededByActiveVersion ?? null, state: n.assessment.state ?? null, atLeast: n.assessment.atLeast ?? null });
         for (const f of n.findings ?? []) {
-          const item = { source: ref, networkId: n.networkId, severity: f.severity, title: f.title, findingId: f.id, uncertaintyNote: f.uncertaintyNote ?? null };
+          const item = { source: ref, networkId: n.networkId, severity: f.severity, title: f.title, findingId: f.id, checkId: f.checkId ?? null, targetRef: f.targetRef ?? null, uncertaintyNote: f.uncertaintyNote ?? null };
           (f.classification === 'confirmed_finding' ? confirmed : potential).push(item);
         }
         for (const u of n.unavailableChecks ?? []) unavailable.push({ source: ref, networkId: n.networkId, title: u.checkId, reason: u.unavailableReason ?? 'unavailable' });
@@ -39,7 +39,7 @@ export function buildReport({ entities, calls }) {
       }
     } else if (c.tool === 'token_lookup') {
       for (const k of r?.checks ?? []) {
-        const item = { source: ref, networkId: r.networkId, severity: k.severity ?? null, title: k.title ?? k.id, uncertaintyNote: k.uncertaintyNote ?? null };
+        const item = { source: ref, networkId: r.networkId, tokenAddress: r.address ?? c.input?.address ?? null, severity: k.severity ?? null, title: k.title ?? k.id, uncertaintyNote: k.uncertaintyNote ?? null };
         if (k.outcome === 'confirmed_finding') confirmed.push(item);
         else if (k.outcome === 'potential_risk') potential.push(item);
         else if (k.outcome === 'unavailable') unavailable.push({ ...item, reason: k.unavailableReason ?? 'unavailable' });

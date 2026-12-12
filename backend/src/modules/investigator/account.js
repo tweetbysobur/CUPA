@@ -115,7 +115,8 @@ export async function accountOverview(prisma, userId, { now = new Date() } = {})
     .slice(0, 25)
     .map((f) => {
       const x = byWn.get(f.walletNetworkId);
-      return { findingId: f.id, walletId: x?.w.id ?? null, walletLabel: x?.w.label ?? null, walletAddress: x?.w.address ?? null, networkId: f.networkId, classification: f.classification, severity: f.severity, title: f.title, uncertaintyNote: f.uncertaintyNote, firstSeenAt: iso(f.firstSeenAt), lastSeenAt: iso(f.lastSeenAt) };
+      const key = String(f.findingKey ?? '').split(':');
+      return { findingId: f.id, checkId: key[0] || null, targetRef: key.slice(2).join(':') || null, walletId: x?.w.id ?? null, walletLabel: x?.w.label ?? null, walletAddress: x?.w.address ?? null, networkId: f.networkId, classification: f.classification, severity: f.severity, title: f.title, uncertaintyNote: f.uncertaintyNote, firstSeenAt: iso(f.firstSeenAt), lastSeenAt: iso(f.lastSeenAt) };
     });
 
   return {

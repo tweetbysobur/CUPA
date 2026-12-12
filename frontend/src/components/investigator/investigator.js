@@ -1,13 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSession } from "@/components/session-provider";
 import { Sheet } from "@/components/overview/sheet";
 import { Icon } from "@/components/ui/icon";
 import { Status } from "@/components/ui/status";
+import { ResultSummary } from "@/components/ui/result-summary";
 import { VerifyEmailNotice } from "@/components/wallets/verify-email-notice";
 import { apiGet, apiRequest, errorMessage } from "@/lib/api";
-import { answerBlocks, classSummary, conversations, failureText, isActive, progressText, STATUS_LABEL, STATUS_TONE, TOOL_LABEL, TOOL_STATUS_LABEL, TOOL_STATUS_TONE } from "@/lib/investigator";
+import { answerBlocks, classSummary, conversations, exampleQuestions, failureText, investigatorSummary, isActive, progressText, STATUS_LABEL, STATUS_TONE, TOOL_LABEL, TOOL_STATUS_LABEL, TOOL_STATUS_TONE } from "@/lib/investigator";
 import { SEVERITY_LABEL } from "@/lib/security";
 import { formatDateTime } from "@/lib/wallets";
 
@@ -73,7 +75,7 @@ function Items({ title, items, tone }) {
 }
 
 // Evidence that code built from the checks, and the checks themselves. Folded under each answer.
-function Details({ inv, openByDefault }) {
+function Details({ inv, openByDefault, label = null }) {
   const [open, setOpen] = useState(openByDefault);
   const s = classSummary(inv.report);
   const calls = inv.toolCalls ?? [];
@@ -82,7 +84,7 @@ function Details({ inv, openByDefault }) {
     <div className="mt-3">
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-left text-[12.5px] font-medium text-brand-strong hover:border-brand/40 hover:bg-brand-soft">
         <Icon name="chevron" className={`size-3.5 transition-transform ${open ? "rotate-90" : ""}`} />
-        {s ? `Evidence: ${s.confirmed}, ${s.potential}, ${s.unavailable}` : "What was checked"}
+        {label ?? (s ? `Evidence: ${s.confirmed}, ${s.potential}, ${s.unavailable}` : "What was checked")}
       </button>
       {open && (
         <div className="mt-2 space-y-3 rounded-xl border border-border-soft bg-surface-2 p-3.5" data-testid="inv-evidence">
@@ -132,6 +134,7 @@ function Details({ inv, openByDefault }) {
 
 function Turn({ inv, onRetry, busy }) {
   const active = isActive(inv);
+  const verdict = investigatorSummary(inv);
   return (
     <div className="space-y-4" data-testid="inv-turn">
       <div className="flex justify-end">
@@ -164,7 +167,12 @@ function Turn({ inv, onRetry, busy }) {
             </div>
           )}
           {inv.guardNotes.map((n) => <p key={n.code} className="mt-2 text-[12px] text-fg-3" data-testid="inv-note">{n.text}</p>)}
-          {!active && <Details inv={inv} openByDefault={inv.status === "completed" && !inv.explanation} />}
+          {verdict && (
+            <div className="mt-4 rounded-2xl border border-border bg-surface p-4 sm:p-5" data-testid="inv-verdict">
+              <ResultSummary summary={verdict} />
+            </div>
+          )}
+          {!active && <Details inv={inv} openByDefault={inv.status === "completed" && !inv.explanation && !verdict} label={verdict ? "How CUPA got this result" : null} />}
           {inv.status === "completed" && inv.explanation && <p className="mt-3 text-[11.5px] text-fg-3">Written by {inv.modelName ?? "the configured model"} from CUPA&apos;s evidence. It is not a source of facts.</p>}
         </div>
       </div>
@@ -172,7 +180,7 @@ function Turn({ inv, onRetry, busy }) {
   );
 }
 
-function Composer({ value, onChange, onSend, disabled, autoFocus }) {
+function Composer({ value, onChange, onSend, disabled, autoFocus, focusTick = 0 }) {
   const ref = useRef(null);
   useEffect(() => {
     const el = ref.current;
@@ -183,6 +191,13 @@ function Composer({ value, onChange, onSend, disabled, autoFocus }) {
   useEffect(() => {
     if (autoFocus) ref.current?.focus();
   }, [autoFocus]);
+  // An example question was picked: focus the box with the caret at the end, ready to finish it.
+  useEffect(() => {
+    const el = ref.current;
+    if (!focusTick || !el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+  }, [focusTick]);
   const ready = value.trim().length >= 3 && !disabled;
   return (
     <form
@@ -258,6 +273,8 @@ export function Investigator() {
   const [error, setError] = useState(null);
   const [historyError, setHistoryError] = useState(null);
   const [retryTick, setRetryTick] = useState(0);
+  const [walletCount, setWalletCount] = useState(null);
+  const [focusTick, setFocusTick] = useState(0);
   const latest = useRef(0);
   const endRef = useRef(null);
 
@@ -272,6 +289,19 @@ export function Investigator() {
   useEffect(() => {
     if (verified) queueMicrotask(loadHistory);
   }, [verified, loadHistory]);
+
+  // How many wallets the account has, so the empty state can say what to do first.
+  useEffect(() => {
+    if (!verified) return undefined;
+    let stop = false;
+    (async () => {
+      const r = await apiGet("/v1/wallets?limit=100");
+      if (!stop && r.kind === "ok") setWalletCount(r.data.items.length);
+    })();
+    return () => {
+      stop = true;
+    };
+  }, [verified]);
 
   const last = thread[thread.length - 1] ?? null;
   const running = isActive(last);
@@ -396,11 +426,37 @@ export function Investigator() {
             <Mark size={64} />
           </span>
           <h2 className="mt-6 text-center font-display text-[24px] font-semibold tracking-tight text-fg sm:text-[26px]">What should CUPA look into?</h2>
-          <p className="mt-2.5 max-w-[520px] text-center text-[14.5px] leading-6 text-fg-2">CUPA reads your wallets, findings, risk scores, balances and recent activity, then answers from that record.</p>
+          {walletCount === 0 ? (
+            <p className="mt-2.5 max-w-[520px] text-center text-[14.5px] leading-6 text-fg-2" data-testid="inv-no-wallets">
+              You have no wallets in CUPA yet, so it can only check a token, contract or transaction you paste.{" "}
+              <Link href="/wallets" className="font-medium text-brand-strong underline-offset-4 hover:underline">Add a wallet</Link> to ask about your own.
+            </p>
+          ) : (
+            <p className="mt-2.5 max-w-[520px] text-center text-[14.5px] leading-6 text-fg-2">CUPA reads your wallets, findings, risk scores, balances and recent activity, then answers from that record.</p>
+          )}
           <div className="mt-8 w-full max-w-[680px]">
-            <Composer value={question} onChange={setQuestion} onSend={ask} disabled={sending} autoFocus />
+            <Composer value={question} onChange={setQuestion} onSend={ask} disabled={sending} autoFocus focusTick={focusTick} />
             <SafetyLine className="mt-3" />
             {error && <p role="alert" className="mt-2 text-center text-[13px] text-danger" data-testid="inv-error">{error}</p>}
+            {walletCount !== null && (
+              <ul className="mt-6 divide-y divide-border-soft overflow-hidden rounded-2xl border border-border bg-surface/90" data-testid="inv-examples">
+                {exampleQuestions(walletCount).map((x) => (
+                  <li key={x.label}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuestion(x.fill);
+                        setFocusTick((n) => n + 1);
+                      }}
+                      className="flex min-h-11 w-full items-center justify-between gap-3 px-4 py-2.5 text-left text-[14px] text-fg-2 hover:bg-surface-2 hover:text-fg"
+                    >
+                      <span>{x.label}</span>
+                      <Icon name="chevron" className="size-3.5 shrink-0 text-fg-3" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </div>
       ) : (
