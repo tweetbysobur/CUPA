@@ -235,48 +235,49 @@ function RevokeFlow({ approval, walletAddress, connector, onDone }) {
   );
 }
 
+function Field({ label, children }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[11.5px] font-medium text-fg-3">{label}</dt>
+      <dd className="mt-0.5 text-sm text-fg">{children}</dd>
+    </div>
+  );
+}
+
 function ApprovalItem({ a, connected, walletAddress, connector, onDone }) {
   const [open, setOpen] = useState(false);
   const s = APPROVAL_STATE[a.state];
+  const delegate = a.kind === "delegate";
+  const risky = a.state === "active" && (a.isUnlimited || delegate);
   return (
-    <li className="py-3">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0 text-sm">
-          {a.kind === "delegate" ? (
-            <>
-              <p className="text-fg">
-                Token account <span className="font-mono text-xs text-fg-2">{shortAddress(a.token.address)}</span>
-                {a.token.mint && (
-                  <>
-                    {" "}
-                    · mint <span className="font-mono text-xs text-fg-2">{shortAddress(a.token.mint)}</span>
-                  </>
-                )}
-              </p>
-              <p className="text-fg-2">
-                Delegate <span className="font-mono text-xs">{shortAddress(a.spender.address)}</span>
-              </p>
-            </>
-          ) : (
-            <>
-              <p className="text-fg">
-                {a.token.symbol ?? "Token"} <span className="font-mono text-xs text-fg-2">{shortAddress(a.token.address)}</span>
-              </p>
-              <p className="text-fg-2">
-                Spender {a.spender.name ? `${a.spender.name} ` : ""}
-                <span className="font-mono text-xs">{shortAddress(a.spender.address)}</span>
-              </p>
-            </>
-          )}
-          <p className="text-fg-2">
-            <Status tone={s.tone}>{s.label}</Status> · {allowanceText(a)}
+    <li className={`rounded-lg border bg-surface p-4 ${risky ? "border-warning/40" : "border-border"}`}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[15px] font-semibold text-fg">{delegate ? "Token account delegate" : `${a.token.symbol ?? "Token"} approval`}</p>
+          <p className="mt-0.5 text-[13px]">
+            <Status tone={s.tone}>{s.label}</Status>
+            {a.openAction && <span className="text-fg-2"> · {actionStatus(a.openAction.status).label}</span>}
           </p>
-          {a.openAction && <p className="text-fg-2">{actionStatus(a.openAction.status).label}</p>}
         </div>
-        {a.state === "active" && connected && !open && (
-          <Button onClick={() => setOpen(true)}>{a.openAction ? "Continue" : "Revoke"}</Button>
-        )}
+        {a.state === "active" && connected && !open && <Button onClick={() => setOpen(true)}>{a.openAction ? "Continue" : "Revoke"}</Button>}
       </div>
+      <dl className="mt-3 grid gap-x-6 gap-y-3 border-t border-border-soft pt-3 sm:grid-cols-3">
+        {delegate ? (
+          <>
+            <Field label="Token account"><span className="font-mono text-xs">{shortAddress(a.token.address)}</span></Field>
+            <Field label="Delegate"><span className="font-mono text-xs">{shortAddress(a.spender.address)}</span></Field>
+          </>
+        ) : (
+          <>
+            <Field label="Token"><span className="font-mono text-xs">{shortAddress(a.token.address)}</span></Field>
+            <Field label="Spender">
+              {a.spender.name && <span className="mr-1.5">{a.spender.name}</span>}
+              <span className="font-mono text-xs text-fg-2">{shortAddress(a.spender.address)}</span>
+            </Field>
+          </>
+        )}
+        <Field label="Allowance"><span className={a.isUnlimited && a.state === "active" ? "font-medium" : ""}>{allowanceText(a)}</span></Field>
+      </dl>
       {open && <RevokeFlow approval={a} walletAddress={walletAddress} connector={connector} onDone={onDone} />}
     </li>
   );
@@ -331,26 +332,25 @@ export function ApprovalGuardian() {
   const current = wallets.find((w) => w.id === walletId);
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <label htmlFor="guardian-wallet" className="text-sm text-fg-2">
-          Wallet
-        </label>
-        <select id="guardian-wallet" value={walletId ?? ""} onChange={(e) => setWalletId(e.target.value)} className="min-h-9 max-w-full rounded-md border border-border bg-surface-2 px-2 text-sm text-fg">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div role="group" aria-label="Wallet" className="flex flex-wrap gap-2">
           {wallets.map((w) => (
-            <option key={w.id} value={w.id}>
-              {w.label ?? shortAddress(w.address)}
-            </option>
+            <button
+              key={w.id}
+              type="button"
+              aria-pressed={w.id === walletId}
+              onClick={() => setWalletId(w.id)}
+              className={`rounded-lg border px-3.5 py-2 text-left transition-colors ${w.id === walletId ? "border-brand bg-brand/5" : "border-border bg-surface hover:bg-surface-2"}`}
+            >
+              <span className="block text-sm font-medium text-fg">{w.label ?? shortAddress(w.address)}</span>
+              <span className="block font-mono text-[11.5px] text-fg-3">{shortAddress(w.address)}</span>
+            </button>
           ))}
-        </select>
+        </div>
         <Button onClick={load} disabled={state.loading}>
           Read again
         </Button>
       </div>
-      {d && !d.connected && (
-        <FormMessage tone="info">
-          This wallet is watch-only. To revoke, open the wallet in <Link href={`/wallets/${d.walletId}`} className="underline">Wallet Intelligence</Link> and connect it with your {d.ecosystem === "solana" ? "Solana" : "browser"} wallet.
-        </FormMessage>
-      )}
       {state.error && <FormMessage>{state.error}</FormMessage>}
       {state.loading && !d && <p role="status" className="text-sm text-fg-2">{current?.ecosystem === "solana" ? "Reading token accounts and delegates on-chain" : "Reading approvals and on-chain allowances"}</p>}
       {d?.networks.length === 0 && <EmptyState title="No networks selected">Select a network for this wallet to check its approvals.</EmptyState>}
@@ -379,7 +379,7 @@ export function ApprovalGuardian() {
             {n.items.length > 0 && (
               <div>
                 <h3 className="text-[13px] font-semibold text-fg">{n.ecosystem === "solana" ? "Token accounts with a delegate" : "Approvals"}</h3>
-                <ul className="mt-1 divide-y divide-border">
+                <ul className="mt-2 space-y-3">
                   {n.items.map((a) => (
                     <ApprovalItem key={a.id} a={a} connected={d.connected} walletAddress={current?.address} connector={current?.connection?.connector} onDone={load} />
                   ))}
