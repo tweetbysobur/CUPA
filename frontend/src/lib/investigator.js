@@ -1,4 +1,5 @@
 // Display rules for the AI Security Investigator. Plain functions, so they can be tested with node --test.
+import { findingStep } from "./result-summary.js";
 
 export const STATUS_LABEL = { queued: "Queued", running: "Running", completed: "Completed", failed: "Failed" };
 export const STATUS_TONE = { queued: "info", running: "info", completed: "unavailable", failed: "danger" };
@@ -111,3 +112,66 @@ export function failureText(inv) {
   return inv.failureReason ?? "The investigation did not finish.";
 }
 
+
+const SEVERITY_RANK = { critical: 4, high: 3, medium: 2, low: 1, informational: 0 };
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+// The verdict under an answer, built by code from the report, never from the model's text.
+// Null when the turn ran no check worth a verdict: only the account read and no wallet on it.
+export function investigatorSummary(inv) {
+  const r = inv?.report;
+  if (!r || inv.status !== "completed") return null;
+  const checks = (r.steps ?? []).filter((s) => s.tool !== "account_overview");
+  const scored = (r.scores ?? []).length;
+  const total = r.confirmed.length + r.potential.length;
+  if (!checks.length && !scored && !total && !r.unavailable.length) return null;
+
+  const counts = [
+    { label: "Confirmed", value: r.confirmed.length },
+    { label: "Potential", value: r.potential.length },
+    { label: "Could not run", value: r.unavailable.length },
+  ];
+
+  const steps = [];
+  const seen = new Set();
+  for (const f of [...r.confirmed, ...r.potential].sort((a, b) => (SEVERITY_RANK[b.severity] ?? 0) - (SEVERITY_RANK[a.severity] ?? 0))) {
+    let s = null;
+    if (f.checkId) s = findingStep(f, f.networkId);
+    else if (f.tokenAddress && f.networkId) s = { key: `token:${f.tokenAddress}`, text: "Read the full token result before you buy or trade it.", href: `/tokens?network=${encodeURIComponent(f.networkId)}&address=${encodeURIComponent(f.tokenAddress)}`, action: "Open Token lookup" };
+    if (s && s.href && s.href !== "/investigator" && !seen.has(s.key)) {
+      seen.add(s.key);
+      steps.push(s);
+    }
+    if (steps.length >= 3) break;
+  }
+
+  const unavailable = r.unavailable.length;
+  const worst = [...r.confirmed, ...r.potential].reduce((w, i) => Math.max(w, SEVERITY_RANK[i.severity] ?? 0), -1);
+  if (total) {
+    const tone = worst >= 3 ? "danger" : worst === 2 ? "warning" : "info";
+    const title = tone === "danger" ? `${plural(total, "risk")} ${total === 1 ? "needs" : "need"} your attention` : tone === "warning" ? `${plural(total, "issue")} worth checking` : plural(total, "minor issue");
+    const meaning = r.confirmed.length ? "CUPA confirmed this from the data it read. The answer above explains it." : "A provider reported this. It can be harmless, so read it before you act.";
+    return { tone, title, meaning, steps, counts };
+  }
+  if (unavailable) {
+    return { tone: "unavailable", title: "Nothing found in the checks that ran", meaning: `${plural(unavailable, "check")} could not run, so this is not a full result.`, steps, counts };
+  }
+  return { tone: "success", title: "Nothing found", meaning: "Every check that ran came back clear. That is not a guarantee.", steps, counts };
+}
+
+// Questions shown before the first one is asked. Each is answerable from the user's own record,
+// or asks them to paste the address, so none of them invents data. Solana first.
+export function exampleQuestions(walletCount) {
+  if (!walletCount) {
+    return [
+      { label: "Check a Solana token before I buy it", fill: "Check this Solana token before I buy it: " },
+      { label: "Is this EVM contract safe to approve?", fill: "Is this contract on Ethereum safe to approve: " },
+      { label: "What does a token approval let someone do?", fill: "What does a token approval let someone do?" },
+    ];
+  }
+  return [
+    { label: "Are any of my wallets at risk right now?", fill: "Are any of my wallets at risk right now?" },
+    { label: "Which approvals or delegates should I remove?", fill: "Which token approvals or Solana delegates should I remove?" },
+    { label: "Check a Solana token before I buy it", fill: "Check this Solana token before I buy it: " },
+  ];
+}

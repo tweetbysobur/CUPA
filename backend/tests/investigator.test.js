@@ -319,3 +319,19 @@ test('report PDF renders a conversation with evidence, a failed turn and embedde
   assert.ok(!buf.includes('Helvetica'), 'only embedded fonts are used');
   assert.equal(reportFilename(turns[0]), 'cupa-investigation-2026-12-11.pdf');
 });
+
+test('report items carry what the app needs to link the next step', () => {
+  const r = buildReport({ entities: {}, calls: [
+    { seq: 1, tool: 'account_overview', input: {}, status: 'completed', error: null, result: { wallets: [], openFindings: [{ findingId: 'f1', checkId: 'approval_spender_risk', targetRef: '0xabc', networkId: 'ethereum-mainnet', classification: 'potential_risk', severity: 'high', title: 'Risky spender' }] } },
+    { seq: 2, tool: 'token_lookup', input: { networkId: 'solana-mainnet', address: 'Mint111' }, status: 'completed', error: null, result: { networkId: 'solana-mainnet', address: 'Mint111', checks: [{ id: 'mint', outcome: 'potential_risk', severity: 'medium', title: 'Mint authority' }] } },
+  ] });
+  assert.equal(r.potential[0].checkId, 'approval_spender_risk');
+  assert.equal(r.potential[0].targetRef, '0xabc');
+  assert.equal(r.potential[1].tokenAddress, 'Mint111');
+});
+
+test('the system prompt puts Solana first and asks for a direct first sentence', async () => {
+  const { SYSTEM_PROMPT } = await import('../src/modules/investigator/orchestrator.js');
+  assert.match(SYSTEM_PROMPT, /Solana first, then EVM/);
+  assert.match(SYSTEM_PROMPT, /first sentence answers the question directly/);
+});

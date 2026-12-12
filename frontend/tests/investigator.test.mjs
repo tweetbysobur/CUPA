@@ -69,3 +69,45 @@ test("progress names the step and every tool has a label", () => {
   assert.equal(progressText({ status: "running", toolCalls: [{ tool: "account_overview" }, { tool: "wallet_approvals" }] }), "Reading token approvals");
   for (const t of ["account_overview", "wallet_approvals", "lookup_transaction"]) assert.ok(TOOL_LABEL[t]);
 });
+
+import { exampleQuestions, investigatorSummary } from "../src/lib/investigator.js";
+
+const inv = (report) => ({ status: "completed", report: { confirmed: [], potential: [], unavailable: [], scores: [], steps: [{ tool: "account_overview" }], ...report } });
+
+test("no verdict when only the account was read and nothing was found", () => {
+  assert.equal(investigatorSummary(inv({})), null);
+  assert.equal(investigatorSummary({ status: "running", report: null }), null);
+});
+
+test("a risky approval gives a danger verdict with a link to Approval Guardian", () => {
+  const s = investigatorSummary(inv({ potential: [{ severity: "high", title: "Risky spender", checkId: "approval_spender_risk", networkId: "ethereum-mainnet" }] }));
+  assert.equal(s.tone, "danger");
+  assert.equal(s.title, "1 risk needs your attention");
+  assert.equal(s.steps[0].href, "/guardian");
+});
+
+test("a flagged token links to Token lookup, already filled in", () => {
+  const s = investigatorSummary(inv({ steps: [{ tool: "account_overview" }, { tool: "token_lookup" }], potential: [{ severity: "medium", title: "Mintable", tokenAddress: "So1", networkId: "solana-mainnet" }] }));
+  assert.equal(s.tone, "warning");
+  assert.match(s.steps[0].href, /^\/tokens\?network=solana-mainnet&address=So1$/);
+});
+
+test("checks that could not run are never called clean", () => {
+  const s = investigatorSummary(inv({ steps: [{ tool: "account_overview" }, { tool: "token_lookup" }], unavailable: [{ title: "x" }] }));
+  assert.equal(s.tone, "unavailable");
+  assert.match(s.meaning, /not a full result/);
+  const clear = investigatorSummary(inv({ steps: [{ tool: "account_overview" }, { tool: "token_lookup" }] }));
+  assert.equal(clear.tone, "success");
+  assert.match(clear.meaning, /not a guarantee/);
+});
+
+test("the reputation step never links back to the Investigator", () => {
+  const s = investigatorSummary(inv({ potential: [{ severity: "high", title: "Reported", checkId: "wallet_address_reputation", networkId: "ethereum-mainnet" }] }));
+  assert.equal(s.steps.length, 0);
+});
+
+test("example questions put Solana first and fit the account", () => {
+  assert.match(exampleQuestions(0)[0].label, /Solana/);
+  assert.ok(exampleQuestions(0).every((x) => !/my wallets/.test(x.label)));
+  assert.match(exampleQuestions(2)[0].label, /my wallets/);
+});
