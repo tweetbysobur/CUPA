@@ -244,7 +244,7 @@ function Field({ label, children }) {
   );
 }
 
-function ApprovalItem({ a, connected, walletAddress, connector, onDone }) {
+function ApprovalItem({ a, connected, walletId, walletAddress, connector, onDone }) {
   const [open, setOpen] = useState(false);
   const s = APPROVAL_STATE[a.state];
   const delegate = a.kind === "delegate";
@@ -260,6 +260,11 @@ function ApprovalItem({ a, connected, walletAddress, connector, onDone }) {
           </p>
         </div>
         {a.state === "active" && connected && !open && <Button onClick={() => setOpen(true)}>{a.openAction ? "Continue" : "Revoke"}</Button>}
+        {a.state === "active" && !connected && walletId && (
+          <Link href={`/wallets/${walletId}`} className="text-[13px] font-medium text-accent hover:underline">
+            Connect wallet to revoke
+          </Link>
+        )}
       </div>
       <dl className="mt-3 grid gap-x-6 gap-y-3 border-t border-border-soft pt-3 sm:grid-cols-3">
         {delegate ? (
@@ -381,7 +386,7 @@ export function ApprovalGuardian() {
                 <h3 className="text-[13px] font-semibold text-fg">{n.ecosystem === "solana" ? "Token accounts with a delegate" : "Approvals"}</h3>
                 <ul className="mt-2 space-y-3">
                   {n.items.map((a) => (
-                    <ApprovalItem key={a.id} a={a} connected={d.connected} walletAddress={current?.address} connector={current?.connection?.connector} onDone={load} />
+                    <ApprovalItem key={a.id} a={a} connected={d.connected} walletId={d.walletId} walletAddress={current?.address} connector={current?.connection?.connector} onDone={load} />
                   ))}
                 </ul>
               </div>

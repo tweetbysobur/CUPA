@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { MotionConfig } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/ui/icon";
@@ -10,9 +11,11 @@ import { NavFooter, NavList } from "@/components/nav-list";
 const COLLAPSE_KEY = "cupa:sidebar-collapsed";
 
 // The CUPA mark from the brand file, with the wordmark in periwinkle.
+// One click opens the Overview. A double click opens the CUPA home page (the landing page).
 function Logo({ showWord = true }) {
+  const router = useRouter();
   return (
-    <Link href="/" className="inline-flex items-center gap-2.5 rounded-lg">
+    <Link href="/" onDoubleClick={() => router.push("/home")} title="Overview. Double-click for the CUPA home page." className="inline-flex items-center gap-2.5 rounded-lg">
       {/* eslint-disable-next-line @next/next/no-img-element -- local brand SVG at a fixed size */}
       <img src="/brand/cupa-mark.svg" alt="" width={28} height={28} className="size-7 shrink-0" />
       <span className={showWord ? "font-display text-[17px] font-semibold tracking-[0.08em] text-brand" : "sr-only"}>CUPA</span>

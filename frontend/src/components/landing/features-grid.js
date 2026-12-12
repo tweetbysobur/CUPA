@@ -25,17 +25,24 @@ export function FeaturesGrid() {
         <ul className="mt-12 grid gap-4 sm:grid-cols-2 lg:mt-14 lg:grid-cols-3">
           {FEATURES.map((f, i) => (
             <li key={f.slug} className="lp-reveal">
-              <Link
-                href={docHref(f.slug)}
-                className="group flex h-full flex-col rounded-2xl border border-[var(--landing-line)] bg-surface p-6 transition-colors hover:border-brand"
-              >
+              {/* The card opens the feature in the app. Signed out, the app asks to sign up or sign in first, then opens it. */}
+              <div className="group relative flex h-full flex-col rounded-2xl border border-[var(--landing-line)] bg-surface p-6 transition-colors hover:border-brand">
                 <Icon name={f.icon} className="size-6 text-brand" />
-                <h3 className="mt-5 text-[17px] font-semibold tracking-tight text-[var(--landing-ink)] transition-colors group-hover:text-brand">{f.name}</h3>
+                <h3 className="mt-5 text-[17px] font-semibold tracking-tight text-[var(--landing-ink)] transition-colors group-hover:text-brand">
+                  <Link href={f.href} className="after:absolute after:inset-0 after:rounded-2xl">
+                    {f.name}
+                  </Link>
+                </h3>
                 <p className="mt-2 flex-1 text-[14px] leading-relaxed text-[var(--landing-slate)]">{f.summary}</p>
-                <span className="mt-5 inline-flex items-center gap-1 text-[14px] font-medium text-brand-strong">
-                  How it works <Icon name="chevron" className="size-3.5" />
+                <span className="mt-5 flex items-center justify-between gap-3 text-[14px] font-medium">
+                  <span className="inline-flex items-center gap-1 text-brand-strong">
+                    Open <Icon name="chevron" className="size-3.5" />
+                  </span>
+                  <Link href={docHref(f.slug)} className="relative z-10 rounded text-[13px] text-[var(--landing-slate)] underline-offset-4 hover:text-brand hover:underline">
+                    How it works
+                  </Link>
                 </span>
-              </Link>
+              </div>
             </li>
           ))}
         </ul>

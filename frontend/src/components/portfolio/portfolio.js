@@ -11,6 +11,7 @@ import { TokenLogo } from "@/components/ui/token-logo";
 import { BalanceHistory } from "@/components/portfolio/balance-history";
 import { VerifyEmailNotice } from "@/components/wallets/verify-email-notice";
 import { apiGet } from "@/lib/api";
+import { networkName } from "@/lib/networks";
 import { basisText, formatShare, investigateHref, issueText, networkStatusTone } from "@/lib/portfolio";
 import { formatDateTime, formatUsd, reasonText, shortAddress, walletFailure } from "@/lib/wallets";
 
@@ -25,6 +26,7 @@ export function Portfolio() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [showUnpriced, setShowUnpriced] = useState(false);
   const latest = useRef(0);
 
   const load = useCallback(
@@ -38,7 +40,7 @@ export function Portfolio() {
       if (r.kind === "ok") setData(r.data);
       else {
         setData(null);
-        setError(walletFailure(r, session, "The portfolio could not be loaded."));
+        setError(walletFailure(r, session, "The portfolio could not be loaded.") || "The portfolio could not be loaded. Press Refresh to try again.");
       }
     },
     [session],
@@ -49,10 +51,15 @@ export function Portfolio() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [walletId, verified, session.user?.id]);
 
-  if (!session.user) return null;
+  // Never a blank page: while the session is read, say so.
+  if (!session.user) return <p role="status" className="text-sm text-fg-2">Loading your account</p>;
   if (!verified) return <VerifyEmailNotice />;
 
   const wallets = data?.wallets ?? [];
+  // Tokens with no market price (often airdropped or spam tokens) are folded away until asked for.
+  const assets = data?.assets ?? [];
+  const unpriced = assets.filter((a) => !a.valued);
+  const shownAssets = showUnpriced || unpriced.length === assets.length ? assets : assets.filter((a) => a.valued);
   const labelOf = (id) => {
     const w = wallets.find((x) => x.id === id);
     return w ? w.label || shortAddress(w.address) : shortAddress(id);
@@ -92,6 +99,12 @@ export function Portfolio() {
         </Panel>
       )}
 
+      {!loading && !data && !error && (
+        <Panel id="pf-idle" title="Portfolio not read yet">
+          <p className="text-sm text-fg-2">Press Refresh to read the balances of your wallets now.</p>
+        </Panel>
+      )}
+
       {data && data.wallets.length === 0 && (
         <Panel id="pf-empty" title="No wallets yet">
           <EmptyState title="There is nothing to show.">
@@ -124,7 +137,7 @@ export function Portfolio() {
               <>
               {/* On a phone each asset is a short card: name and value on top, amount and share under it. */}
               <ul className="divide-y divide-border sm:hidden" data-testid="pf-asset-list">
-                {data.assets.map((a) => {
+                {shownAssets.map((a) => {
                   const href = investigateHref(a);
                   return (
                     <li key={a.key} className="py-3 text-sm">
@@ -133,7 +146,7 @@ export function Portfolio() {
                           <TokenLogo url={a.logoUrl} symbol={a.symbol} size={24} className="mt-0.5" />
                           <span className="min-w-0">
                             <span className="block truncate text-fg">{a.symbol ?? "Unnamed token"}</span>
-                            <span className="block text-xs text-fg-3">{a.networkId}{a.contract ? <> · <span className="font-mono">{shortAddress(a.contract)}</span></> : null}</span>
+                            <span className="block text-xs text-fg-3">{networkName(a.networkId)}{a.contract ? <> · <span className="font-mono">{shortAddress(a.contract)}</span></> : null}</span>
                           </span>
                         </span>
                         <span className="shrink-0 text-right">
@@ -167,7 +180,7 @@ export function Portfolio() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {data.assets.map((a) => {
+                    {shownAssets.map((a) => {
                       const href = investigateHref(a);
                       return (
                         <tr key={a.key} data-testid="pf-asset">
@@ -180,7 +193,7 @@ export function Portfolio() {
                               </span>
                             </span>
                           </td>
-                          <td className={`${td} text-fg-2`}>{a.networkId}</td>
+                          <td className={`${td} text-fg-2`}>{networkName(a.networkId)}</td>
                           <td className={`${td} text-right tabular-nums text-fg-2`}>{a.amount ?? "Unknown"}</td>
                           <td className={`${td} text-right tabular-nums text-fg`}>{a.valued ? formatUsd(a.valueUsd) : "No value"}</td>
                           <td className={`${td} text-right tabular-nums text-fg-2`}>{formatShare(a.share)}</td>
@@ -200,6 +213,14 @@ export function Portfolio() {
                   </tbody>
                 </table>
               </div>
+              {unpriced.length > 0 && unpriced.length < assets.length && (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3 text-sm text-fg-2">
+                  <p>
+                    {unpriced.length} {unpriced.length === 1 ? "token has" : "tokens have"} no market price, so {unpriced.length === 1 ? "it is" : "they are"} not in the total. Unpriced tokens are often airdrops or spam. Never approve or trade one you don&apos;t recognise.
+                  </p>
+                  <Button onClick={() => setShowUnpriced((v) => !v)}>{showUnpriced ? "Hide unpriced tokens" : "Show unpriced tokens"}</Button>
+                </div>
+              )}
               </>
             )}
           </Panel>
@@ -212,7 +233,7 @@ export function Portfolio() {
                 <ul className="space-y-1 text-sm">
                   {data.byNetwork.map((n) => (
                     <li key={n.networkId} className="flex justify-between gap-4">
-                      <span className="text-fg-2">{n.networkId}</span>
+                      <span className="text-fg-2">{networkName(n.networkId)}</span>
                       <span className="tabular-nums text-fg">{formatUsd(n.valueUsd)} · {formatShare(n.share)}</span>
                     </li>
                   ))}
@@ -265,7 +286,7 @@ export function Portfolio() {
               {data.networkStatus.map((n) => (
                 <li key={`${n.walletId}|${n.networkId}`}>
                   <Status tone={networkStatusTone(n.status)}>
-                    {labelOf(n.walletId)} on {n.networkId}: {NETWORK_STATUS_LABEL[n.status]}
+                    {labelOf(n.walletId)} on {networkName(n.networkId)}: {NETWORK_STATUS_LABEL[n.status]}
                   </Status>
                 </li>
               ))}
@@ -273,7 +294,7 @@ export function Portfolio() {
             {data.issues.length > 0 && (
               <ul className="mt-3 space-y-1 text-sm text-fg-2">
                 {data.issues.map((i, k) => (
-                  <li key={k}>{labelOf(i.walletId)} on {i.networkId}, {i.part === "native" ? "native balance" : "token balances"}: {reasonText(i.reason)}</li>
+                  <li key={k}>{labelOf(i.walletId)} on {networkName(i.networkId)}, {i.part === "native" ? "native balance" : "token balances"}: {reasonText(i.reason)}</li>
                 ))}
               </ul>
             )}

@@ -3,6 +3,7 @@
 // notification and channel. The deliverer sends them from the worker, retries a few times,
 // and records the outcome. A delivery failure never changes the notification or the finding.
 // Messages are built from the stored notification only, plus a link to the app.
+import { b } from './telegram-format.js';
 
 const RANK = { informational: 0, low: 1, medium: 2, high: 3, critical: 4 };
 export const MAX_ATTEMPTS = 3;
@@ -27,6 +28,12 @@ export async function planDeliveries(tx, { userId, dedupKeys }) {
 export function messageFor(notification, appUrl) {
   const open = notification.link ? `\n\nOpen in CUPA: ${appUrl}${notification.link}` : '';
   return { subject: `CUPA: ${notification.title}`.slice(0, 200), text: `${notification.title}\n\n${notification.body}${open}\n\nCUPA reads public data only. It never signs or sends transactions.` };
+}
+
+// The same alert for Telegram: the title in bold, then the body, the link and the read-only line.
+export function telegramAlertText(notification, appUrl) {
+  const open = notification.link ? `\n\n${b('Open in CUPA:')} ${appUrl}${notification.link}` : '';
+  return `${b(notification.title)}\n\n${notification.body}${open}\n\nCUPA reads public data only. It never signs or sends transactions.`;
 }
 
 export function createDeliverer({ prisma, email, telegram, appUrl, from, now = () => new Date(), log = null }) {
@@ -56,7 +63,7 @@ export function createDeliverer({ prisma, email, telegram, appUrl, from, now = (
             if (!telegram?.configured) { await settle(d.id, attempts, 'telegram_not_configured', true); failed += 1; continue; }
             const link = await prisma.telegramLink.findUnique({ where: { userId: n.userId } });
             if (!link) { await settle(d.id, attempts, 'telegram_not_linked', true); failed += 1; continue; }
-            await telegram.sendMessage(link.chatId.toString(), msg.text);
+            await telegram.sendMessage(link.chatId.toString(), telegramAlertText(n, appUrl));
           }
           await settle(d.id, attempts, null, false);
           sent += 1;

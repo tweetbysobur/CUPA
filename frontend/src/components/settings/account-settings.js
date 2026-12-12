@@ -163,7 +163,7 @@ export function AccountSettings() {
         })}
       </SettingsSection>
 
-      <SettingsSection id="alerts" title="Alerts" description="In-app, email and Telegram alerts are set in Notifications.">
+      <SettingsSection id="alerts" title="Alerts" description="In-app and Telegram alerts are set in Notifications. Email alerts are coming soon.">
         <SettingsRow label="Alert delivery" hint="Choose where alerts go and from which severity.">
           <Link href="/notifications" className={LINK}>
             Open Notifications

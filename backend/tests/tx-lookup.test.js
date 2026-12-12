@@ -33,8 +33,15 @@ test('a reverted approval is not reported as granted', () => {
   assert.ok(s.facts.some((f) => /reverted/.test(f)));
 });
 
-test('missing receipt is pending, contract creation and unknown calldata do not throw', () => {
-  assert.equal(summariseEvm(evmData({ receipt: null })).executionStatus, 'pending');
+test('missing receipt is pending only when unmined, contract creation and unknown calldata do not throw', () => {
+  const unmined = evmData({ receipt: null });
+  unmined.tx.blockNumber = null;
+  assert.equal(summariseEvm(unmined).executionStatus, 'pending');
+  // Mined (it has a block) but the receipt could not be read, or carries no status field (pre-Byzantium).
+  assert.equal(summariseEvm(evmData({ receipt: null })).executionStatus, 'unknown');
+  const old = summariseEvm(evmData({ receipt: { root: '0xabc' } }));
+  assert.equal(old.executionStatus, 'unknown');
+  assert.ok(old.facts.some((f) => /mined/.test(f)));
   const c = summariseEvm(evmData({ tx: { from: SPENDER, to: null, value: '0', data: '0x60', blockNumber: '1' } }));
   assert.ok(c.facts.some((f) => /Creates a contract/.test(f)));
   const u = summariseEvm(evmData({ tx: { from: SPENDER, to: TOKEN, value: '0', data: '0xdeadbeef', blockNumber: '1' } }));

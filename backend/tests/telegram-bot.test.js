@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import express from 'express';
 import request from 'supertest';
-import { BOT_COMMANDS, chunkText, createTelegramBot, investigationText, parseCommand, scoreLine, sendInvestigationToTelegram } from '../src/modules/notifications/telegram-bot.js';
+import { BOT_COMMANDS, chatMarkup, chunkText, createTelegramBot, investigationText, parseCommand, scoreLine, sendInvestigationToTelegram } from '../src/modules/notifications/telegram-bot.js';
 import { createTelegramLinks } from '../src/modules/notifications/telegram.js';
+import { b, plainText, toTelegramHtml } from '../src/modules/notifications/telegram-format.js';
 import { createTelegramWebhookRouter } from '../src/modules/notifications/notifications.routes.js';
 import { TooManyRequestsError, ValidationError } from '../src/utils/errors.js';
 
@@ -69,7 +70,7 @@ function fakeLimiter(over = new Set()) {
 }
 
 const say = async (bot, chatId, text, extra = {}) => (await bot.handle({ chatId, text, ...extra }));
-const textOf = (msgs) => msgs.map((m) => m.text ?? '').join('\n');
+const textOf = (msgs) => plainText(msgs.map((m) => m.text ?? '').join('\n'));
 
 test('parseCommand reads the command, a bot suffix and the arguments', () => {
   assert.deepEqual(parseCommand('/scan 0xabc base'), { name: 'scan', args: '0xabc base' });
@@ -221,7 +222,7 @@ test('long text is split under the limit on line breaks', () => {
   const parts = chunkText(['a'.repeat(30), 'b'.repeat(30), 'c'.repeat(30)].join('\n'), 64);
   assert.deepEqual(parts, [`${'a'.repeat(30)}\n${'b'.repeat(30)}`, 'c'.repeat(30)]);
   assert.ok(chunkText('x'.repeat(150), 64).every((p) => p.length <= 64));
-  assert.match(investigationText({ question: 'q', status: 'failed', failureReason: 'Ask again.' }), /could not be answered\. Ask again\./);
+  assert.match(plainText(investigationText({ question: 'q', status: 'failed', failureReason: 'Ask again.' })), /Not answered\. Ask again\./);
 });
 
 test('worker sends a finished answer only to the linked chat', async () => {
@@ -261,4 +262,63 @@ test('webhook: wrong secret 401, inline reply without a token, Bot API sends wit
   // Groups are ignored.
   const group = await request(app(sender)).post('/t/webhook').set('x-telegram-bot-api-secret-token', 'wh-secret-1234567890').send({ message: { chat: { id: 5, type: 'group' }, text: '/wallets' } }).expect(200);
   assert.deepEqual(group.body, { ok: true });
+});
+
+test('bold marks become HTML only at send time, and everything else is escaped', () => {
+  assert.equal(toTelegramHtml(`${b('High')}: <script> & co`), '<b>High</b>: &lt;script&gt; &amp; co');
+  // A label or question can never open a tag of its own.
+  assert.equal(toTelegramHtml(`${b('<b>x</b>')}`), '<b>&lt;b&gt;x&lt;/b&gt;</b>');
+  // A chunk cut through a bold part is sent plain, never as broken HTML.
+  assert.equal(toTelegramHtml('\u0001half'), 'half');
+  assert.equal(chatMarkup('**Verdict:** two approvals\n- one unlimited'), `${b('Verdict:')} two approvals\n• one unlimited`);
+});
+
+test('the webhook reply is sent in HTML mode with the verdict in bold', async () => {
+  const config = { telegram: { botUsername: 'CupaBot', webhookSecret: 'wh-secret-1234567890', botToken: null } };
+  const bot = createTelegramBot({ prisma: fakePrisma(), services: fakeServices() });
+  const a = express();
+  a.use(express.json());
+  a.use('/t', createTelegramWebhookRouter({ config, telegramLinks: createTelegramLinks({ prisma: fakePrisma(), config, bot }), telegramSender: { configured: false } }));
+  const r = await request(a).post('/t/webhook').set('x-telegram-bot-api-secret-token', 'wh-secret-1234567890').send({ message: { chat: { id: LINKED_CHAT, type: 'private' }, text: '/findings' } }).expect(200);
+  assert.equal(r.body.parse_mode, 'HTML');
+  assert.match(r.body.text, /^<b>1 open finding<\/b>: 1 high\./);
+  assert.match(r.body.text, /<b>High<\/b>: Unlimited approval/);
+});
+
+test('a linked chat can run the product: portfolio, approvals, check and add', async () => {
+  const calls = [];
+  const services = fakeServices(calls);
+  services.portfolio = { portfolio: async () => ({ wallets: [{ id: 'w1' }], totals: { valuedUsd: 1234.5, valuedAssets: 2, unpricedAssets: 1, wallets: 1, networks: 2, networksPartial: 0, networksUnavailable: 1 }, assets: [{ symbol: 'SOL', networkId: 'solana-mainnet', valued: true, valueUsd: 1000, amount: '5' }, { symbol: 'USDC', networkId: 'ethereum', valued: true, valueUsd: 234.5, amount: '234.5' }, { symbol: 'X', valued: false }], changes: { available: false } }) };
+  services.protection = { approvals: async (auth, walletId) => { calls.push(['approvals', walletId]); return { ecosystem: 'evm', connected: false, networks: [{ name: 'Ethereum', list: { status: 'available' }, allowanceRead: { status: 'available' }, items: [{ kind: 'erc20', state: 'active', isUnlimited: true, token: { symbol: 'USDT', address: ADDR }, spender: { name: 'Router', address: ADDR } }, { kind: 'erc20', state: 'revoked', isUnlimited: false, token: { symbol: 'DAI', address: ADDR }, spender: { name: null, address: ADDR } }] }] }; } };
+  services.security.requestAssessment = async (auth, walletId) => { calls.push(['assess', walletId]); return { walletId, queued: 2, networks: 2 }; };
+  services.wallets.registerWatchOnly = async (auth, body) => { calls.push(['add', body]); return { id: 'w2', label: body.label ?? null, address: body.address }; };
+  const limiter = fakeLimiter();
+  const bot = createTelegramBot({ prisma: fakePrisma(), limiter, services, appUrl: 'https://app.test' });
+
+  const p = textOf(await say(bot, LINKED_CHAT, '/portfolio'));
+  assert.match(p, /^Portfolio · \$1,234\.50/);
+  assert.match(p, /• SOL on Solana: \$1,000\.00 \(5\)/);
+  assert.match(p, /1 token without a price is not counted/);
+  assert.match(p, /1 network could not be read just now/);
+
+  const ap = textOf(await say(bot, LINKED_CHAT, '/approvals 1'));
+  assert.match(ap, /1 active approval, 1 unlimited/);
+  assert.match(ap, /• USDT to Router on Ethereum: unlimited/);
+  assert.doesNotMatch(ap, /DAI/);
+  assert.match(ap, /watch-only\. Connect it on its page in CUPA first \(https:\/\/app\.test\/wallets\/w1\)/);
+  assert.match(textOf(await say(bot, LINKED_CHAT, '/approvals 5')), /There is no wallet 5\. You have 1 wallet/);
+
+  assert.match(textOf(await say(bot, LINKED_CHAT, '/check')), /Checks started on Main \(0x5aae…eaed\), 2 networks/);
+  assert.deepEqual(calls.find((c) => c[0] === 'assess'), ['assess', 'w1']);
+
+  const added = textOf(await say(bot, LINKED_CHAT, `/add ${ADDR} base trading desk`));
+  assert.match(added, /Now watching trading desk \(0x5aae…eaed\) on Base\./);
+  assert.match(added, /first security checks are running/);
+  assert.deepEqual(calls.find((c) => c[0] === 'add')[1], { address: ADDR, ecosystem: undefined, accessType: 'watch_only', networks: ['base'], label: 'trading desk' });
+  assert.match(textOf(await say(bot, LINKED_CHAT, '/add hello')), /public Solana or EVM/);
+  assert.match(textOf(await say(bot, LINKED_CHAT, `/add ${ADDR} solana`)), /That is an EVM address/);
+  assert.deepEqual(limiter.hits.map((h) => h[0]), ['portfolio_user', 'guardian_user']);
+
+  // Not linked: none of these reach the account.
+  for (const cmd of ['/portfolio', '/approvals 1', '/check', `/add ${ADDR}`]) assert.match(textOf(await say(bot, 7, cmd)), /not linked/, cmd);
 });

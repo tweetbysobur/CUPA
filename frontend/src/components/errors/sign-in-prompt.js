@@ -7,7 +7,7 @@ import { ErrorLink, ErrorScreen } from "@/components/errors/error-screen";
 // the address they opened and signing in brings them back to it.
 export function SignInPrompt({ pathname }) {
   const page = [...NAVIGATION].reverse().find((item) => isActive(item.href, pathname));
-  const title = page ? `Sign in to open ${page.label}` : "Sign in to open this page";
+  const title = page ? `Create an account or sign in to open ${page.label}` : "Create an account or sign in to open this page";
   const next = pathname && pathname !== "/" ? `?next=${encodeURIComponent(pathname)}` : "";
   return (
     <ErrorScreen
@@ -15,10 +15,10 @@ export function SignInPrompt({ pathname }) {
       title={title}
       actions={
         <>
-          <ErrorLink href={`/sign-in${next}`} primary>
-            Sign in
+          <ErrorLink href={`/sign-up${next}`} primary>
+            Create account
           </ErrorLink>
-          <ErrorLink href="/sign-up">Create account</ErrorLink>
+          <ErrorLink href={`/sign-in${next}`}>Sign in</ErrorLink>
         </>
       }
       footer={
@@ -31,7 +31,7 @@ export function SignInPrompt({ pathname }) {
         </>
       }
     >
-      This page shows your own wallets, findings and alerts, so it needs a CUPA account.
+      This page shows your own wallets, findings and alerts, so it needs a free CUPA account. After you sign up or sign in, it opens right here.
     </ErrorScreen>
   );
 }

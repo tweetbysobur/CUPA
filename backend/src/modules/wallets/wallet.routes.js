@@ -11,6 +11,7 @@ import { mountWalletProtectionRoutes } from '../protection/protection.routes.js'
 import { createTokenIntelService } from '../token-intel/token-intel.service.js';
 import { createContractAnalysisService } from '../contract-analysis/contract-analysis.service.js';
 import { apiQueue } from '../security/security.routes.js';
+import { enqueueAssessment } from '../security/jobs.js';
 
 // /api/v1/wallets. Every route requires a signed-in user with a verified email (D-17).
 const serviceFor = ({ prisma, walletService, providerAdapters = [], audit }) =>
@@ -22,11 +23,30 @@ export function createWalletRouter(deps) {
   const router = Router();
   router.use(requireVerifiedUser());
 
+  // A new wallet or network gets its first security check right away, whether or not background monitoring
+  // is on, so the Overview, Wallet Security and the Investigator have a result to show. Best effort: a queue
+  // problem never fails the add. Never forced: the assessor skips a network assessed within its interval.
+  let queue = deps.queue ?? null;
+  async function queueFirstChecks(walletId, networkIds = null) {
+    try {
+      if (!deps.prisma?.walletNetwork) return;
+      queue ??= apiQueue(deps.prisma);
+      const wns = await deps.prisma.walletNetwork.findMany({
+        where: { walletId, monitoringSelected: true, ...(networkIds ? { networkId: { in: networkIds } } : {}) },
+        select: { id: true },
+      });
+      for (const wn of wns) await enqueueAssessment(queue, wn.id);
+    } catch {
+      // ignored on purpose: the add already succeeded
+    }
+  }
+
   router.get('/', async (req, res) => sendSuccess(res, await service.listWallets(req.auth, v.listQuery(req.query))));
 
   router.post('/', async (req, res) => {
     const body = v.registerBody(req.body);
     const wallet = body.accessType === 'connected' ? await service.registerConnected(req.auth, body) : await service.registerWatchOnly(req.auth, body);
+    if (wallet?.id) await queueFirstChecks(wallet.id);
     sendSuccess(res, wallet, 201);
   });
 
@@ -47,8 +67,13 @@ export function createWalletRouter(deps) {
     sendSuccess(res, { walletId: wallet.id, networks: wallet.networks });
   });
 
-  router.post('/:walletId/networks', async (req, res) =>
-    sendSuccess(res, await service.addNetworks(req.auth, v.walletId(req.params.walletId), v.networksBody(req.body))));
+  router.post('/:walletId/networks', async (req, res) => {
+    const walletId = v.walletId(req.params.walletId);
+    const body = v.networksBody(req.body);
+    const result = await service.addNetworks(req.auth, walletId, body);
+    await queueFirstChecks(walletId, Array.isArray(body) ? body : null);
+    sendSuccess(res, result);
+  });
 
   router.delete('/:walletId/networks/:networkId', async (req, res) =>
     sendSuccess(res, await service.deselectNetwork(req.auth, v.walletId(req.params.walletId), v.networkId(req.params.networkId))));
@@ -121,6 +146,24 @@ export function createTokenRouter(deps) {
   const service = serviceFor(deps);
   const router = Router();
   router.use(requireVerifiedUser());
+
+  // A new wallet or network gets its first security check right away, whether or not background monitoring
+  // is on, so the Overview, Wallet Security and the Investigator have a result to show. Best effort: a queue
+  // problem never fails the add. Never forced: the assessor skips a network assessed within its interval.
+  let queue = deps.queue ?? null;
+  async function queueFirstChecks(walletId, networkIds = null) {
+    try {
+      if (!deps.prisma?.walletNetwork) return;
+      queue ??= apiQueue(deps.prisma);
+      const wns = await deps.prisma.walletNetwork.findMany({
+        where: { walletId, monitoringSelected: true, ...(networkIds ? { networkId: { in: networkIds } } : {}) },
+        select: { id: true },
+      });
+      for (const wn of wns) await enqueueAssessment(queue, wn.id);
+    } catch {
+      // ignored on purpose: the add already succeeded
+    }
+  }
   // Token and Contract Intelligence (PRD 7.3): one token or contract, GoPlus evidence plus an on-chain read.
   const intel = deps.tokenIntelService ?? createTokenIntelService({
     prisma: deps.prisma,

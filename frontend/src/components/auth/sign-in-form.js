@@ -16,6 +16,8 @@ import { useAuthMethods } from "@/lib/auth-methods";
 export function SignInForm() {
   const router = useRouter();
   const params = useSearchParams();
+  const nextPath = safeNext(params.get("next"));
+  const nextQuery = nextPath === "/" ? "" : `?next=${encodeURIComponent(nextPath)}`;
   const session = useSession();
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState(AUTH_ERRORS[params.get("error")] ?? null);
@@ -66,7 +68,7 @@ export function SignInForm() {
       footer={
         <>
           New to CUPA?{" "}
-          <Link href="/sign-up" className={linkClass}>
+          <Link href={`/sign-up${nextQuery}`} className={linkClass}>
             Create an account
           </Link>
         </>

@@ -59,25 +59,28 @@ function Section({ title, children }) {
 }
 
 // Loads one endpoint into { data, error }. data stays null until it answers; an error is a sentence.
-function useResource(path, session, fallback, enabled, timeoutMs) {
-  const [state, setState] = useState({ data: null, error: null });
+// version changes on Refresh: the endpoint is read again, and the last answer stays on screen until the new one lands.
+function useResource(path, session, fallback, enabled, timeoutMs, version = 0) {
+  const [state, setState] = useState({ data: null, error: null, version: -1 });
+  const lastPath = useRef(null);
   useEffect(() => {
     if (!enabled || !path) return;
     let off = false;
     const t = setTimeout(async () => {
-      setState({ data: null, error: null });
+      if (lastPath.current !== path) setState({ data: null, error: null, version: -1 });
+      lastPath.current = path;
       const r = await apiGet(path, timeoutMs ? { timeoutMs } : undefined);
       if (off) return;
-      if (r.kind === "ok") setState({ data: r.data, error: null });
-      else if (r.kind !== "aborted") setState({ data: null, error: walletFailure(r, session, fallback) });
+      if (r.kind === "ok") setState({ data: r.data, error: null, version });
+      else if (r.kind !== "aborted") setState({ data: null, error: walletFailure(r, session, fallback), version });
     }, 0);
     return () => {
       off = true;
       clearTimeout(t);
     };
-    // session changes identity on refresh; the path is the real dependency.
+    // session changes identity on refresh; the path and the refresh version are the real dependencies.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, enabled]);
+  }, [path, enabled, version]);
   return state;
 }
 
@@ -146,11 +149,25 @@ export function Overview() {
   const [open, setOpen] = useState(null); // { origin, current, dir }
   const wrapRef = useRef(null);
 
-  const portfolio = useResource("/v1/portfolio", session, "The portfolio could not be loaded.", verified, 45000);
-  const history = useResource(`/v1/portfolio/history?days=${range}`, session, "History could not be loaded.", verified);
-  const threats = useResource("/v1/threats?status=open", session, "Findings could not be loaded.", verified);
-  const wallets = useResource("/v1/wallets?limit=100", session, "Wallets could not be loaded.", verified);
-  const investigations = useResource("/v1/investigations", session, "Investigations could not be loaded.", verified);
+  // Refresh reads every card again. The Refresh button lives in the page header and sends this event.
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    const onRefresh = () => setVersion((v) => v + 1);
+    window.addEventListener("cupa:overview-refresh", onRefresh);
+    return () => window.removeEventListener("cupa:overview-refresh", onRefresh);
+  }, []);
+
+  const portfolio = useResource("/v1/portfolio", session, "The portfolio could not be loaded.", verified, 45000, version);
+  const history = useResource(`/v1/portfolio/history?days=${range}`, session, "History could not be loaded.", verified, undefined, version);
+  const threats = useResource("/v1/threats?status=open", session, "Findings could not be loaded.", verified, undefined, version);
+  const wallets = useResource("/v1/wallets?limit=100", session, "Wallets could not be loaded.", verified, undefined, version);
+  const investigations = useResource("/v1/investigations", session, "Investigations could not be loaded.", verified, undefined, version);
+
+  // Tell the header button when the slowest read (the portfolio) has answered this refresh.
+  useEffect(() => {
+    if (!version || portfolio.version !== version) return;
+    window.dispatchEvent(new CustomEvent("cupa:overview-refreshed", { detail: { ok: !portfolio.error } }));
+  }, [version, portfolio.version, portfolio.error]);
   const networks = useResource("/v1/networks", session, "Networks could not be loaded.", verified);
   const health = useHealth();
 

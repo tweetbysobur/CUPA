@@ -59,7 +59,7 @@ test("Docs is public and the old Features page sends visitors to Docs", () => {
   const header = read("src/components/landing/site-header.js") + read("src/components/landing/header-nav.js");
   assert.ok(!header.includes('"/features"'), "no link to a Features page at the top");
   assert.match(header, /FEATURES\.map/, "the Features drop-down lists every feature");
-  assert.match(header, /docHref\(f\.slug\)/, "each feature opens its own page");
+  assert.match(header, /href=\{f\.href\}/, "each feature opens its page in the app (signed out, the app asks to sign up first)");
 });
 
 test("every Docs page has a body, and every feature has its own Docs page", () => {

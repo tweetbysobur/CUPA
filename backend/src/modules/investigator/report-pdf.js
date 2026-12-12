@@ -23,6 +23,7 @@ const TOOL = {
   account_overview: 'Account record',
   list_my_wallets: 'List my wallets',
   wallet_security: 'Wallet security assessment',
+  run_security_checks: 'Security checks run now',
   wallet_portfolio: 'Wallet portfolio',
   wallet_approvals: 'Token approvals',
   token_lookup: 'Token and contract lookup',

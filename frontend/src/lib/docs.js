@@ -16,6 +16,7 @@ export const DOC_GROUPS = [
     pages: [
       { slug: "risk-score", title: "Risk score", summary: "What the score from 0 to 100 means and how the bands are set." },
       { slug: "findings-and-checks", title: "Findings and checks", summary: "Confirmed findings, potential risks and checks that could not run." },
+      { slug: "data-providers", title: "Data providers", summary: "What CoinGecko, Alchemy, GoPlus, Neon and the others are used for." },
     ],
   },
   {

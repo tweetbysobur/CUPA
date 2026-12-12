@@ -12,11 +12,17 @@ export function summariseEvm(data) {
   const { tx, receipt } = data;
   const facts = [];
   const confirmed = [];
-  const out = { found: true, from: tx.from, to: tx.to, valueWei: tx.value, blockNumber: tx.blockNumber, executionStatus: receipt?.status ?? 'pending' };
-  if (!receipt) facts.push('The transaction is known to the network but has no receipt yet. It may still be pending.');
+  // A transaction with a block number is mined, even when its receipt has no status field (blocks before
+  // Byzantium carry a state root instead). Only a transaction with no block and no receipt is pending.
+  const mined = Boolean(receipt) || (tx.blockNumber !== null && tx.blockNumber !== undefined);
+  const readable = receipt?.status === 'success' || receipt?.status === 'reverted';
+  const executionStatus = readable ? receipt.status : mined ? 'unknown' : 'pending';
+  const out = { found: true, from: tx.from, to: tx.to, valueWei: tx.value, blockNumber: tx.blockNumber, executionStatus };
+  if (!mined) facts.push('The transaction is known to the network but has no receipt yet. It may still be pending.');
+  else if (!receipt) facts.push('The transaction was mined, but its receipt could not be read, so whether it succeeded is unknown.');
   else if (receipt.status === 'reverted') facts.push('The transaction was mined and reverted. Its effects did not apply.');
   else if (receipt.status === 'success') facts.push('The transaction was mined and succeeded.');
-  else facts.push('The receipt carries no readable status.');
+  else facts.push('The transaction was mined. Its receipt is from before status codes existed, so whether it succeeded is unknown.');
   if (tx.to === null) {
     facts.push('Creates a contract. It has no target address.');
     return { ...out, decoded: null, facts, confirmed };

@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "@/components/ui/icon";
-import { docHref } from "@/lib/docs";
 import { FEATURES } from "@/lib/features";
 
 // Absolute links, so they work from the Docs pages too.
@@ -18,7 +17,7 @@ function FeatureList({ onPick, compact = false }) {
     <ul className={compact ? "space-y-1" : "grid grid-cols-2 gap-1"}>
       {FEATURES.map((f) => (
         <li key={f.slug}>
-          <Link href={docHref(f.slug)} onClick={onPick} className="group flex gap-3 rounded-lg p-2.5 transition-colors hover:bg-brand-soft">
+          <Link href={f.href} onClick={onPick} className="group flex gap-3 rounded-lg p-2.5 transition-colors hover:bg-brand-soft">
             <Icon name={f.icon} className="mt-0.5 size-5 shrink-0 text-brand" />
             <span className="min-w-0">
               <span className="block text-[14px] font-medium text-[var(--landing-ink)] group-hover:text-brand">{f.name}</span>

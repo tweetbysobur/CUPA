@@ -1,7 +1,11 @@
+import Link from "next/link";
 import { NetworkMark } from "@/components/landing/network-mark";
 import { SUPPORTED_NETWORKS } from "@/lib/networks";
 
-// The networks a wallet can be added on, from the same list the app offers. No partner or customer logos.
+// The providers CUPA reads onchain data from. Named in text until their official logo files are added.
+const PROVIDERS = ["CoinGecko", "GoPlus", "Alchemy"];
+
+// The networks a wallet can be added on, from the same list the app offers. 
 export function Networks() {
   return (
     <section id="networks" aria-labelledby="networks-title" className="scroll-mt-6 border-y border-border bg-surface">
@@ -21,9 +25,21 @@ export function Networks() {
           </li>
         ))}
       </ul>
-      <p className="mx-auto max-w-[1200px] px-4 py-6 text-center text-[13px] text-fg-3 sm:px-6">
-        Connect a wallet you control, or add any public address to watch.
-      </p>
+      <div className="mx-auto flex max-w-[1200px] flex-col items-center gap-3 px-4 py-6 text-center sm:px-6">
+        <p className="text-[13px] text-fg-3">Connect a wallet you control, or add any public address to watch.</p>
+        <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[13px] text-fg-2">
+          <span>Onchain data from</span>
+          {PROVIDERS.map((p, i) => (
+            <span key={p} className="font-display font-semibold tracking-tight text-fg">
+              {p}
+              {i < PROVIDERS.length - 1 ? <span className="font-sans font-normal text-fg-3">{i === PROVIDERS.length - 2 ? " and" : ","}</span> : null}
+            </span>
+          ))}
+          <Link href="/docs/data-providers" className="font-medium text-brand-strong underline decoration-[var(--landing-line)] underline-offset-4 hover:decoration-brand">
+            What each one does
+          </Link>
+        </p>
+      </div>
     </section>
   );
 }

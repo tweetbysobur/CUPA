@@ -9,7 +9,10 @@ export function buildReport({ entities, calls }) {
   const unavailable = [];
   const scores = [];
   const steps = calls.map((c) => ({ seq: c.seq, tool: c.tool, input: c.input, status: c.status, error: c.error }));
+  // The account record can be read twice (before and after missing checks run). Only the latest read counts.
+  const lastOverview = calls.filter((c) => c.tool === 'account_overview' && c.status === 'completed').at(-1)?.seq ?? null;
   for (const c of calls) {
+    if (c.tool === 'account_overview' && c.status === 'completed' && c.seq !== lastOverview) continue;
     if (c.status !== 'completed') {
       unavailable.push({ source: `${c.tool}#${c.seq}`, title: `${c.tool} did not complete.`, reason: c.error ?? c.status });
       continue;
@@ -20,7 +23,7 @@ export function buildReport({ entities, calls }) {
       for (const w of r?.wallets ?? []) {
         for (const n of w.networks ?? []) {
           if (n.assessment) scores.push({ source: ref, walletAddress: w.address, networkId: n.networkId, score: n.assessment.score, category: n.assessment.category, provisional: n.assessment.provisional, scoringVersion: n.assessment.scoringVersion, calculatedAt: n.assessment.calculatedAt ?? null, activeScoringVersion: n.assessment.activeScoringVersion ?? null, isCurrentVersion: n.assessment.isCurrentVersion ?? null, supersededByActiveVersion: n.assessment.supersededByActiveVersion ?? null, state: n.assessment.state ?? null, atLeast: n.assessment.atLeast ?? null });
-          else if (n.monitoring !== 'not_selected') unavailable.push({ source: ref, networkId: n.networkId, title: `No risk assessment yet for ${w.label ?? w.address} on ${n.name ?? n.networkId}.`, reason: 'no_completed_check' });
+          else if (n.monitoring !== 'not_selected') unavailable.push({ source: ref, walletId: w.walletId ?? null, networkId: n.networkId, title: `No risk assessment yet for ${w.label ?? w.address} on ${n.name ?? n.networkId}.`, reason: 'no_completed_check' });
         }
       }
       for (const f of r?.openFindings ?? []) {
@@ -28,14 +31,15 @@ export function buildReport({ entities, calls }) {
         (f.classification === 'confirmed_finding' ? confirmed : potential).push(item);
       }
     } else if (c.tool === 'wallet_security') {
+      const walletId = r?.walletId ?? c.input?.walletId ?? null;
       for (const n of r?.networks ?? []) {
         if (n.assessment) scores.push({ source: ref, networkId: n.networkId, score: n.assessment.score, category: n.assessment.category, provisional: n.assessment.provisional, scoringVersion: n.assessment.scoringVersion, calculatedAt: n.assessment.calculatedAt ?? null, activeScoringVersion: n.assessment.activeScoringVersion ?? null, isCurrentVersion: n.assessment.isCurrentVersion ?? null, supersededByActiveVersion: n.assessment.supersededByActiveVersion ?? null, state: n.assessment.state ?? null, atLeast: n.assessment.atLeast ?? null });
         for (const f of n.findings ?? []) {
           const item = { source: ref, networkId: n.networkId, severity: f.severity, title: f.title, findingId: f.id, checkId: f.checkId ?? null, targetRef: f.targetRef ?? null, uncertaintyNote: f.uncertaintyNote ?? null };
           (f.classification === 'confirmed_finding' ? confirmed : potential).push(item);
         }
-        for (const u of n.unavailableChecks ?? []) unavailable.push({ source: ref, networkId: n.networkId, title: u.checkId, reason: u.unavailableReason ?? 'unavailable' });
-        if (!n.assessment) unavailable.push({ source: ref, networkId: n.networkId, title: 'No risk assessment exists for this network.', reason: 'no_completed_check' });
+        for (const u of n.unavailableChecks ?? []) unavailable.push({ source: ref, walletId, networkId: n.networkId, title: u.checkId, reason: u.unavailableReason ?? 'unavailable' });
+        if (!n.assessment) unavailable.push({ source: ref, walletId, networkId: n.networkId, title: `No risk assessment yet on ${n.name ?? n.networkId}.`, reason: 'no_completed_check' });
       }
     } else if (c.tool === 'token_lookup') {
       for (const k of r?.checks ?? []) {
@@ -64,7 +68,8 @@ export function buildReport({ entities, calls }) {
     steps,
     confirmed: once(confirmed.sort(bySev), byFinding),
     potential: once(potential.sort(bySev), byFinding),
-    unavailable,
+    // One row per wallet, network and gap. A wallet read and the account read name the same gap.
+    unavailable: once(unavailable, (x) => (x.networkId && (x.walletId || x.reason === 'no_completed_check') ? `${x.walletId ?? ''}|${x.networkId}|${x.reason === 'no_completed_check' ? 'none' : x.title}` : null)),
     scores: once(scores, (x) => `${x.networkId}|${x.score}|${x.calculatedAt}|${x.scoringVersion}`),
   };
 }

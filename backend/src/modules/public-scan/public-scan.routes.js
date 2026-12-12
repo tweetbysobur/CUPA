@@ -4,6 +4,7 @@ import { createProviderRegistry } from '../wallets/providers/registry.js';
 import { createWalletDataRetrieval } from '../wallets/providers/retrieval.js';
 import * as v from '../wallets/wallet.validation.js';
 import { createPublicScanService } from './public-scan.service.js';
+import { clientIpOf } from '../../utils/client-ip.js';
 
 // /api/v1/scan/:networkId/:input. The input is an address (wallet, token or contract) or a transaction
 // hash; the service works out which. Public: no account needed. Each scan spends provider calls (a few
@@ -14,7 +15,7 @@ export function createPublicScanRouter(deps) {
     prisma: deps.prisma,
     retrieval: deps.retrieval ?? createWalletDataRetrieval({ registry: createProviderRegistry(deps.providerAdapters ?? []) }),
   });
-  const clientIp = (req) => (deps.config?.clientIpHeader && String(req.headers[deps.config.clientIpHeader] ?? '').split(',')[0].trim()) || req.ip || 'unknown';
+  const clientIp = (req) => clientIpOf(req, { header: deps.config?.clientIpHeader ?? null });
   const router = Router();
   router.get('/:networkId/:address', async (req, res) => {
     v.noQuery(req.query);

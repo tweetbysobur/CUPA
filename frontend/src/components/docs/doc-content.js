@@ -170,12 +170,46 @@ function KeysAndData() {
   );
 }
 
+const PROVIDERS = [
+  { name: "CoinGecko", use: "Balances, token holdings, USD prices, token transfers and DEX trades on all six networks. Also token market data in Token lookup." },
+  { name: "Alchemy", use: "Native coin transfers on EVM networks, Solana RPC (SOL balance changes, token delegates and mint authority) and transaction simulation in Safe Trade." },
+  { name: "GoPlus", use: "Address reputation, token security flags and EVM token approvals. Its flags are shown as external evidence, never as a CUPA finding on their own." },
+  { name: "Sourcify", use: "Verified contract source code for contract analysis." },
+  { name: "Neon", use: "The Postgres database that stores your account, wallets, findings and alerts." },
+  { name: "Vercel", use: "Hosts the CUPA app, its API and the background worker that runs checks." },
+  { name: "Google", use: "Sign-in with Google. CUPA gets your account identifier, email and name, and nothing from Gmail or Drive." },
+  { name: "Reown (WalletConnect)", use: "Connects an EVM wallet on your phone or another device so you can sign in or sign a revoke there." },
+  { name: "Telegram", use: "Delivers alerts and runs the CUPA bot in a chat you link." },
+  { name: "A language model", use: "Writes the AI Investigator's answer from facts CUPA's own checks return. It is never the source of a fact or a score." },
+];
+
+function DataProviders() {
+  return (
+    <>
+      <p>CUPA reads public blockchain data from outside providers and checks it with its own rules. Each one does a single job:</p>
+      <dl className="space-y-3">
+        {PROVIDERS.map((p) => (
+          <div key={p.name} className="rounded-xl border border-[var(--landing-line)] bg-surface p-4">
+            <dt className="font-medium text-[var(--landing-ink)]">{p.name}</dt>
+            <dd className="mt-1 text-[14px]">{p.use}</dd>
+          </div>
+        ))}
+      </dl>
+      <H2>When a provider fails</H2>
+      <p>The check it serves shows as unavailable, with the reason. An unavailable check is never counted as clean, and CUPA tries again on the next run or when you press Check now.</p>
+      <H2>What providers receive</H2>
+      <p>Public wallet addresses, token and contract addresses, and network names. Never your keys, and never your email, except Google at sign-in.</p>
+    </>
+  );
+}
+
 export const DOC_CONTENT = {
   "getting-started": GettingStarted,
   "adding-wallets": AddingWallets,
   networks: Networks,
   "risk-score": RiskScore,
   "findings-and-checks": FindingsAndChecks,
+  "data-providers": DataProviders,
   "account-and-sign-in": AccountAndSignIn,
   "keys-and-data": KeysAndData,
 };
@@ -207,11 +241,14 @@ export const FEATURE_DETAILS = {
   notifications: (
     <>
       <H2>Choosing what reaches you</H2>
-      <p>In Notifications, turn on email or Telegram and set the lowest severity each should send. For Telegram, press Link Telegram, open the CUPA bot and press Start, then turn Telegram alerts on.</p>
+      <p>In Notifications, turn on Telegram and set the lowest severity it should send: press Link Telegram, open the CUPA bot and press Start, then turn Telegram alerts on. Email alerts are coming soon and are not sent yet.</p>
       <H2>Using the Telegram bot</H2>
       <p>Once your chat is linked, the CUPA bot reads your account the same way the app does. Send it a command:</p>
       <ul className="list-disc space-y-2 pl-5 marker:text-brand">
         <li>/wallets shows your saved wallets with the score on each network.</li>
+        <li>/portfolio shows your total value and largest holdings, read live.</li>
+        <li>/approvals and a wallet number lists its approvals or token delegates. Revoking is done in Approval Guardian, signed in your own wallet.</li>
+        <li>/check and a wallet number runs its security checks now. /add and an address starts watching it.</li>
         <li>/findings lists open findings, worst first.</li>
         <li>/alerts shows your latest alerts. /alerts_on and /alerts_off start and stop alerts in that chat.</li>
         <li>/ask and a question asks the AI Investigator. The answer arrives in the chat, /answer shows it again and /report sends it as a PDF.</li>

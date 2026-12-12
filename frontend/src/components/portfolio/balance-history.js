@@ -7,6 +7,7 @@ import { apiGet } from "@/lib/api";
 import { coverageText, excludedText, formatSignedAmount, formatSignedPct, formatSignedUsd, holdingsText, notComparableText, PERIODS, STATUS_LABEL, valueReason } from "@/lib/history";
 import { formatDateTime, formatUsd, walletFailure } from "@/lib/wallets";
 import { useSession } from "@/components/session-provider";
+import { networkName } from "@/lib/networks";
 
 const th = "py-2 pr-4 text-left text-xs font-normal text-fg-3";
 const td = "py-2 pr-4 align-top";
@@ -100,7 +101,7 @@ export function BalanceHistory({ walletId, labelOf }) {
                 <tbody>
                   {visibleAssets(c.assets, showAll).map((a) => (
                     <tr key={a.key} className="border-t border-border" data-testid="pf-history-asset">
-                      <td className={td}><span className="text-fg">{a.symbol ?? "Unnamed token"}</span> <span className="text-fg-3">on {a.networkId}</span><br /><span className="text-xs text-fg-3">{STATUS_LABEL[a.status]}</span></td>
+                      <td className={td}><span className="text-fg">{a.symbol ?? "Unnamed token"}</span> <span className="text-fg-3">on {networkName(a.networkId)}</span><br /><span className="text-xs text-fg-3">{STATUS_LABEL[a.status]}</span></td>
                       {a.status !== "not_comparable" && <td className={`${td} tabular-nums`}>{a.balance.start ?? "-"} to {a.balance.end ?? "-"}</td>}
                       {a.status !== "not_comparable" && <td className={`${td} tabular-nums`}>{formatSignedAmount(a.balance.change) ?? "-"}{formatSignedPct(a.balance.changePct) ? ` (${formatSignedPct(a.balance.changePct)})` : ""}</td>}
                       {a.status === "not_comparable" ? (
@@ -136,7 +137,7 @@ export function BalanceHistory({ walletId, labelOf }) {
               const excluded = c.networks.find((n) => n.walletId === cv.walletId && n.networkId === cv.networkId && !n.included);
               return (
                 <li key={`${cv.walletId}|${cv.networkId}`}>
-                  {labelOf(cv.walletId)} on {cv.networkId}: {coverageText(cv)}
+                  {labelOf(cv.walletId)} on {networkName(cv.networkId)}: {coverageText(cv)}
                   {cv.last ? ` Latest ${formatDateTime(cv.last)}.` : ""}
                   {cv.latest?.completeness === "partial" && <span data-testid="pf-history-coverage-partial"> {holdingsText(cv.latest)}</span>}
                   {cv.partialSnapshots > 0 && cv.latest?.completeness !== "partial" ? ` ${cv.partialSnapshots} earlier snapshot${cv.partialSnapshots === 1 ? " is" : "s are"} partial.` : ""}

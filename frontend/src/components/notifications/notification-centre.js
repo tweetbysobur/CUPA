@@ -88,7 +88,7 @@ function Delivery({ session }) {
     <section aria-labelledby="delivery-heading" className={`${CARD} xl:sticky xl:top-0`}>
       <div className="px-5 pb-4 pt-5">
         <h2 id="delivery-heading" className="font-display text-[17px] font-semibold tracking-tight text-fg">Delivery</h2>
-        <p className="mt-1 text-[13px] leading-relaxed text-fg-3">Where CUPA sends alerts. Email and Telegram stay off until you turn them on.</p>
+        <p className="mt-1 text-[13px] leading-relaxed text-fg-3">Where CUPA sends alerts. Telegram stays off until you turn it on. Email alerts are coming soon.</p>
       </div>
       {error && (
         <div className="px-5 pb-3">

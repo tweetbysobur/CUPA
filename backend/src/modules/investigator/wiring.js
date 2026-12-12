@@ -32,7 +32,7 @@ export function readOnlyApprovals(prisma) {
   return new Proxy(prisma, { get: (t, k) => (k === 'approval' ? approval : t[k]) });
 }
 
-export function createInvestigatorTools({ prisma, retrieval, queue }) {
+export function createInvestigatorTools({ prisma, retrieval, queue, assessor = null }) {
   return createToolRegistry({
     prisma,
     portfolio: createPortfolioService({ prisma, retrieval }),
@@ -41,5 +41,6 @@ export function createInvestigatorTools({ prisma, retrieval, queue }) {
     tokenIntel: createTokenIntelService({ prisma, retrieval }),
     safeTrade: createSafeTradeService({ prisma, retrieval }),
     txLookup: createTxLookupService({ prisma, retrieval }),
+    assessor,
   });
 }
