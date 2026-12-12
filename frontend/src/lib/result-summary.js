@@ -184,3 +184,69 @@ export function tokenSummary(r, headline) {
   if (r.status === "partial" || o.unavailable) return { tone: "unavailable", title: "No risks found in the checks that ran", meaning: "Nothing was flagged, but some checks could not run, so this is not a full result.", steps: [{ key: "retry", text: "Look it up again later for a full result." }], counts };
   return { tone: "success", title: "No risks found", meaning: "Every check came back clear. This is not a guarantee, only what CUPA could read today.", steps: [], counts };
 }
+
+// Approval Guardian, one network: who can move tokens from this wallet, in plain words.
+// `connected` is whether the wallet proved ownership, so it can revoke here.
+export function guardianSummary(n, { connected = false, walletId = null } = {}) {
+  const solana = n.ecosystem === "solana";
+  const items = n.items ?? [];
+  const active = items.filter((a) => a.state === "active");
+  const unknown = items.filter((a) => a.state === "unknown").length;
+  const full = active.filter((a) => a.isUnlimited).length;
+  const counts = [
+    { label: solana ? "Delegates" : "Open approvals", value: active.length },
+    { label: solana ? "Full balance" : "Unlimited", value: full },
+    { label: "Could not read", value: unknown },
+  ];
+  const retry = { key: "retry", text: "Read the approvals again in a minute.", action: "check" };
+
+  if (n.list?.status === "unavailable" && !items.length) {
+    return {
+      tone: "unavailable",
+      title: "Approvals could not be checked",
+      meaning: solana ? "CUPA could not read this wallet's token accounts, so nothing is shown as safe." : "The approval list did not load, so nothing is shown as safe.",
+      steps: [retry],
+      counts,
+    };
+  }
+
+  if (!active.length) {
+    const steps = unknown ? [retry] : [];
+    if (unknown) {
+      return { tone: "unavailable", title: "No open approvals in what CUPA could read", meaning: `${plural(unknown, "approval")} could not be read on-chain, so this is not a full result.`, steps, counts };
+    }
+    if (solana) {
+      return { tone: "success", title: "No delegates", meaning: "No other address can move tokens from this wallet's token accounts. CUPA read this on-chain.", steps, counts };
+    }
+    return {
+      tone: "unavailable",
+      title: "No open approvals listed",
+      meaning: "GoPlus lists no token approval that is still active. Its list may miss some, so this is not proof there are none.",
+      steps,
+      counts,
+    };
+  }
+
+  const who = solana ? plural(active.length, "delegate") : plural(active.length, "app");
+  const steps = [];
+  if (connected) {
+    steps.push({ key: "revoke", text: solana ? "Remove any delegate you don't recognise. Press Revoke next to it." : "Revoke any approval you no longer use or don't recognise. Press Revoke next to it." });
+  } else {
+    steps.push({
+      key: "connect",
+      text: "This wallet is watch-only. Connect it to revoke from here.",
+      href: walletId ? `/wallets/${walletId}` : "/wallets",
+      action: "Connect the wallet",
+    });
+  }
+  if (unknown) steps.push(retry);
+  return {
+    tone: full ? "warning" : "info",
+    title: `${who} can move tokens from this wallet`,
+    meaning: full
+      ? `${solana ? "A delegate" : "An app"} with ${solana ? "the full balance" : "an unlimited approval"} can take all of that token without asking you again. Keep only the ones you trust and still use.`
+      : "Each one can move tokens up to its limit without asking you again. Keep only the ones you trust and still use.",
+    steps,
+    counts,
+  };
+}

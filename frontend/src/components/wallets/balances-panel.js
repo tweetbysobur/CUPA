@@ -43,7 +43,7 @@ function TokenTable({ tokens }) {
   return (
     <>
       <div className="-mx-5 overflow-x-auto px-5">
-        <table className="w-full min-w-[28rem] text-sm">
+        <table className="w-full min-w-[18rem] text-sm">
           <caption className="sr-only">Token holdings</caption>
           <thead>
             <tr className="text-left text-xs text-fg-2">
