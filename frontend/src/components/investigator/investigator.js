@@ -14,6 +14,16 @@ import { formatDateTime } from "@/lib/wallets";
 const POLL_MS = 700;
 const SAFETY_LINE = "CUPA never signs or sends anything. Never paste a seed phrase or private key.";
 
+// The line under the question box: small print with a shield, so it never reads like an answer.
+function SafetyLine({ className = "" }) {
+  return (
+    <p className={`flex items-center justify-center gap-1.5 text-[11.5px] text-fg-3 ${className}`}>
+      <Icon name="guardian" className="size-3.5 shrink-0" />
+      {SAFETY_LINE}
+    </p>
+  );
+}
+
 function Mark({ size = 28 }) {
   // eslint-disable-next-line @next/next/no-img-element -- local brand SVG at a fixed size
   return <img src="/brand/cupa-mark.svg" alt="" width={size} height={size} style={{ width: size, height: size }} className="shrink-0" />;
@@ -26,7 +36,7 @@ function Runs({ runs }) {
 // The written answer: paragraphs and lists, nothing else.
 function Answer({ text }) {
   return (
-    <div className="space-y-3 break-words text-[15px] leading-relaxed text-fg" data-testid="inv-explanation">
+    <div className="space-y-3 break-words text-[15px] leading-7 text-fg" data-testid="inv-explanation">
       {answerBlocks(text).map((b, i) => {
         if (b.type === "p") return <p key={i}>{b.lines.map((l, n) => <span key={n} className="block"><Runs runs={l} /></span>)}</p>;
         const List = b.type === "ol" ? "ol" : "ul";
@@ -44,7 +54,7 @@ function Items({ title, items, tone }) {
   if (!items.length) return null;
   return (
     <div>
-      <h4 className="text-[13px] font-medium text-fg">{title}</h4>
+      <h4 className="text-[12px] font-semibold text-fg">{title}</h4>
       <ul className="mt-1 space-y-1.5">
         {items.map((i, n) => (
           <li key={`${i.source}-${n}`} className="text-[13px] text-fg-2" data-testid="inv-item">
@@ -70,7 +80,7 @@ function Details({ inv, openByDefault }) {
   if (!s && !calls.length) return null;
   return (
     <div className="mt-3">
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="inline-flex items-center gap-1.5 rounded-md text-left text-[13px] text-fg-2 hover:text-fg">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-left text-[12.5px] font-medium text-brand-strong hover:border-brand/40 hover:bg-brand-soft">
         <Icon name="chevron" className={`size-3.5 transition-transform ${open ? "rotate-90" : ""}`} />
         {s ? `Evidence: ${s.confirmed}, ${s.potential}, ${s.unavailable}` : "What was checked"}
       </button>
@@ -78,13 +88,13 @@ function Details({ inv, openByDefault }) {
         <div className="mt-2 space-y-3 rounded-xl border border-border-soft bg-surface-2 p-3.5" data-testid="inv-evidence">
           {s && (
             <>
-              <p className="text-[12px] text-fg-3">Built by CUPA from the checks below, not by the written answer.{s.note ? ` ${s.note}` : ""}</p>
+              <p className="text-[12px] leading-relaxed text-fg-3">Built by CUPA from the checks below, not by the written answer.{s.note ? ` ${s.note}` : ""}</p>
               <Items title="Confirmed findings" items={inv.report.confirmed} tone="danger" />
               <Items title="Potential risks" items={inv.report.potential} tone="warning" />
               <Items title="Unavailable checks" items={inv.report.unavailable} tone="unavailable" />
               {inv.report.scores.length > 0 && (
                 <div>
-                  <h4 className="text-[13px] font-medium text-fg">Risk scores</h4>
+                  <h4 className="text-[12px] font-semibold text-fg">Risk scores</h4>
                   <ul className="mt-1 space-y-1 text-[13px] text-fg-2">
                     {inv.report.scores.map((x, n) => (
                       <li key={`${x.source}-${x.networkId}-${n}`} className="break-words">
@@ -103,7 +113,7 @@ function Details({ inv, openByDefault }) {
           )}
           {calls.length > 0 && (
             <div>
-              <h4 className="text-[13px] font-medium text-fg">Checks run</h4>
+              <h4 className="text-[12px] font-semibold text-fg">Checks run</h4>
               <ol className="mt-1 space-y-1">
                 {calls.map((c) => (
                   <li key={c.seq} className="flex flex-wrap items-center justify-between gap-2 text-[13px]" data-testid="inv-call">
@@ -155,7 +165,7 @@ function Turn({ inv, onRetry, busy }) {
           )}
           {inv.guardNotes.map((n) => <p key={n.code} className="mt-2 text-[12px] text-fg-3" data-testid="inv-note">{n.text}</p>)}
           {!active && <Details inv={inv} openByDefault={inv.status === "completed" && !inv.explanation} />}
-          {inv.status === "completed" && inv.explanation && <p className="mt-2 text-[12px] text-fg-3">Written by {inv.modelName ?? "the configured model"} from CUPA&apos;s evidence. It is not a source of facts.</p>}
+          {inv.status === "completed" && inv.explanation && <p className="mt-3 text-[11.5px] text-fg-3">Written by {inv.modelName ?? "the configured model"} from CUPA&apos;s evidence. It is not a source of facts.</p>}
         </div>
       </div>
     </div>
@@ -386,10 +396,10 @@ export function Investigator() {
             <Mark size={64} />
           </span>
           <h2 className="mt-6 text-center font-display text-[24px] font-semibold tracking-tight text-fg sm:text-[26px]">What should CUPA look into?</h2>
-          <p className="mt-2 max-w-[520px] text-center text-[14px] text-fg-2">CUPA reads your wallets, findings, risk scores, balances and recent activity, then answers from that record.</p>
+          <p className="mt-2.5 max-w-[520px] text-center text-[14.5px] leading-6 text-fg-2">CUPA reads your wallets, findings, risk scores, balances and recent activity, then answers from that record.</p>
           <div className="mt-8 w-full max-w-[680px]">
             <Composer value={question} onChange={setQuestion} onSend={ask} disabled={sending} autoFocus />
-            <p className="mt-2.5 text-center text-[12px] text-fg-3">{SAFETY_LINE}</p>
+            <SafetyLine className="mt-3" />
             {error && <p role="alert" className="mt-2 text-center text-[13px] text-danger" data-testid="inv-error">{error}</p>}
           </div>
         </div>
@@ -407,7 +417,7 @@ export function Investigator() {
             <div className="mx-auto max-w-[720px]">
               {error && <p role="alert" className="mb-2 text-[13px] text-danger" data-testid="inv-error">{error}</p>}
               <Composer value={question} onChange={setQuestion} onSend={ask} disabled={sending || running} />
-              <p className="mt-2 text-center text-[12px] text-fg-3">{SAFETY_LINE}</p>
+              <SafetyLine className="mt-2.5" />
             </div>
           </div>
         </>
