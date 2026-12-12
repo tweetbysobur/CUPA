@@ -69,7 +69,7 @@ function SolanaDecoded({ d }) {
 
 export function SafeTrade() {
   const session = useSession();
-  const verified = session.user?.emailVerified === true;
+  const verified = session.user?.verified === true;
   const [networks, setNetworks] = useState([]);
   const [form, setForm] = useState({ networkId: "solana-mainnet", to: "", value: "", data: "", transaction: "", wallet: "", from: "" });
   const [pending, setPending] = useState(false);

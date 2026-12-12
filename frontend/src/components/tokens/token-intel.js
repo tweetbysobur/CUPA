@@ -96,7 +96,7 @@ export function TokenIntel() {
   const session = useSession();
   const router = useRouter();
   const params = useSearchParams();
-  const verified = session.user?.emailVerified === true;
+  const verified = session.user?.verified === true;
   const [networks, setNetworks] = useState([]);
   const [networkId, setNetworkId] = useState(params.get("network") ?? "solana-mainnet");
   const [address, setAddress] = useState(params.get("address") ?? "");

@@ -14,7 +14,7 @@ import { VerifyEmailNotice } from "./verify-email-notice";
 
 export function WalletList() {
   const session = useSession();
-  const verified = session.user?.emailVerified === true;
+  const verified = session.user?.verified === true;
   const [networks, setNetworks] = useState(null);
   const [wallets, setWallets] = useState(null);
   const [nextCursor, setNextCursor] = useState(null);

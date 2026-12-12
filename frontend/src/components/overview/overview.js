@@ -140,7 +140,7 @@ const Unit = ({ children }) => <span className="text-sm font-normal text-fg-3">{
 
 export function Overview() {
   const session = useSession();
-  const verified = session.user?.emailVerified === true;
+  const verified = session.user?.verified === true;
   const [range, setRange] = useState(7);
   const [monitoring, setMonitoring] = useState(null);
   const [open, setOpen] = useState(null); // { origin, current, dir }

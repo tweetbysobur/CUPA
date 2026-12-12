@@ -55,9 +55,10 @@ export function createNotificationsService({ prisma, now = () => new Date(), con
   const telegramReady = () => Boolean(config?.telegram.botToken && config.telegram.botUsername && config.telegram.webhookSecret);
 
   async function external(userId) {
-    const [prefs, link] = await Promise.all([
+    const [prefs, link, user] = await Promise.all([
       prisma.notificationPreference.findMany({ where: { userId, channel: { in: ['email', 'telegram'] } } }),
       prisma.telegramLink.findUnique({ where: { userId } }),
+      prisma.user.findUnique({ where: { id: userId }, select: { emailVerifiedAt: true } }),
     ]);
     const by = Object.fromEntries(prefs.map((p) => [p.channel, p]));
     const row = (channel, available, linked) => ({
@@ -65,7 +66,8 @@ export function createNotificationsService({ prisma, now = () => new Date(), con
       enabled: Boolean(by[channel]?.enabled) && available && linked,
       minSeverity: by[channel]?.settings?.minSeverity ?? 'medium',
     });
-    return [row('email', emailReady(), true), row('telegram', telegramReady(), Boolean(link))];
+    // An account opened with a wallet has no email, so email alerts have nowhere to go.
+    return [row('email', emailReady(), Boolean(user?.emailVerifiedAt)), row('telegram', telegramReady(), Boolean(link))];
   }
 
   async function preferences(userId) {
@@ -117,7 +119,7 @@ export function createNotificationsService({ prisma, now = () => new Date(), con
       const cur = channel === 'in_app' ? current : current.externalChannels.find((c) => c.channel === channel);
       if (channel !== 'in_app' && body.enabled === true) {
         if (!cur.available) throw new ServiceUnavailableError(`${channel === 'email' ? 'Email' : 'Telegram'} is not set up on this CUPA instance.`);
-        if (!cur.linked) throw new ValidationError('Link Telegram before turning it on.', [{ field: 'channel', code: 'NOT_LINKED' }]);
+        if (!cur.linked) throw new ValidationError(channel === 'email' ? 'This account has no verified email to send alerts to.' : 'Link Telegram before turning it on.', [{ field: 'channel', code: 'NOT_LINKED' }]);
       }
       const stored = channel === 'in_app' ? current.enabled : (await prisma.notificationPreference.findUnique({ where: { userId_channel: { userId, channel } } }))?.enabled ?? false;
       const enabled = body.enabled ?? stored;
