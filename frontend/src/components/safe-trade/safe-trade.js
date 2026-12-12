@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
 import { Field, FormMessage } from "@/components/ui/field";
 import { Panel } from "@/components/ui/panel";
+import { ResultSummary } from "@/components/ui/result-summary";
 import { Status } from "@/components/ui/status";
 import { VerifyEmailNotice } from "@/components/wallets/verify-email-notice";
 import { apiGet, apiRequest } from "@/lib/api";
+import { tradeSummary } from "@/lib/result-summary";
 import { SEVERITY_LABEL } from "@/lib/security";
 import { reasonText, walletFailure } from "@/lib/wallets";
 import { changeText, simulationHeadline, simulationUnavailableText } from "@/lib/simulation";
@@ -74,6 +76,8 @@ export function SafeTrade() {
   const [form, setForm] = useState({ networkId: "solana-mainnet", to: "", value: "", data: "", transaction: "", wallet: "", from: "" });
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState(null);
+  const [checks, setChecks] = useState(0);
+  const resultRef = useRef(null);
   const [error, setError] = useState(null);
 
   useEffect(() => {
@@ -82,6 +86,14 @@ export function SafeTrade() {
       if (r.kind === "ok") setNetworks(r.data.items.filter((n) => ["evm", "solana"].includes(n.ecosystem)));
     })();
   }, []);
+
+  // Bring a new result into view, so it is clear the page changed below the form.
+  useEffect(() => {
+    if (!checks || !resultRef.current) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    resultRef.current.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    resultRef.current.focus({ preventScroll: true });
+  }, [checks]);
 
   if (!session.user) return null;
   if (!verified) return <VerifyEmailNotice />;
@@ -104,9 +116,12 @@ export function SafeTrade() {
     }
     const r = await apiRequest("POST", "/v1/safe-trade/check", { body, csrfToken: session.csrfToken, timeoutMs: 30000 });
     setPending(false);
-    if (r.kind === "ok") setResult(r.data);
-    else setError(walletFailure(r, session, "The transaction could not be checked."));
+    if (r.kind === "ok") {
+      setResult(r.data);
+      setChecks((n) => n + 1);
+    } else setError(walletFailure(r, session, "The transaction could not be checked."));
   }
+
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   return (
@@ -156,8 +171,11 @@ export function SafeTrade() {
       </Panel>
 
       {result && (
+        <div ref={resultRef} tabIndex={-1} className="scroll-mt-6 outline-none">
         <Panel id="safe-trade-result" title={`What this transaction does on ${result.network.name}`} description={result.note}>
           <div className="space-y-4 text-sm">
+            <ResultSummary summary={tradeSummary(result)} change={checks > 1 ? "Result updated for the transaction you just checked." : null} testId="st-summary" />
+            <h3 className="border-t border-border-soft pt-4 text-[13px] font-semibold text-fg">The details</h3>
             {result.decoded.kind === "solana_transaction" ? (
               <SolanaDecoded d={result.decoded} />
             ) : (
@@ -231,6 +249,7 @@ export function SafeTrade() {
             </section>
           </div>
         </Panel>
+        </div>
       )}
     </div>
   );

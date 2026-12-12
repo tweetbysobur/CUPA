@@ -6,12 +6,14 @@ import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Panel } from "@/components/ui/panel";
+import { ResultSummary } from "@/components/ui/result-summary";
 import { Status } from "@/components/ui/status";
 import { VerifyEmailNotice } from "@/components/wallets/verify-email-notice";
 import { apiGet, apiRequest } from "@/lib/api";
 import { ANALYSIS_STATUS_LABEL, ANALYSIS_STATUS_TONE, analysisHeadline, isActive } from "@/lib/contract-analysis";
 import { capabilityText, capabilityTone, formatSupply, lookupHeadline, OUTCOME_LABEL, OUTCOME_TONE, outcomeNote, SOURCE_LABEL } from "@/lib/token-intel";
 import { BASIS_NOTE, formatCap, formatPrice, marketReason, marketSourceNote, marketTimes } from "@/lib/market";
+import { tokenSummary } from "@/lib/result-summary";
 import { SEVERITY_LABEL } from "@/lib/security";
 import { formatDateTime, formatUsd, reasonText, shortAddress, walletFailure } from "@/lib/wallets";
 
@@ -104,6 +106,14 @@ export function TokenIntel() {
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
   const latest = useRef(0);
+  const resultRef = useRef(null);
+
+  // Bring a new result into view, so it is clear the page changed below the form.
+  useEffect(() => {
+    if (!result || !resultRef.current) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    resultRef.current.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  }, [result]);
 
   useEffect(() => {
     (async () => {
@@ -191,9 +201,10 @@ export function TokenIntel() {
 
       {result && (
         <>
+          <div ref={resultRef} className="scroll-mt-6" />
           <Panel id="tk-summary" title={result.identity.symbol ? `${result.identity.symbol}${result.identity.name ? `, ${result.identity.name}` : ""}` : "Token"} description={`${result.networkId} · ${result.address}`}>
-            <p data-testid="tk-headline"><Status tone={head.tone}>{head.text}</Status></p>
-            <p className="mt-2 text-xs text-fg-3">
+            <ResultSummary summary={tokenSummary(result, head)} testId="tk-headline" />
+            <p className="mt-4 text-xs text-fg-3">
               Read {formatDateTime(result.asOf)}. Sources: {result.providers.security ?? "GoPlus unavailable"}, {result.providers.chain ? `${result.providers.chain} on-chain read` : "on-chain read unavailable"}.
             </p>
             <dl className="mt-3 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
