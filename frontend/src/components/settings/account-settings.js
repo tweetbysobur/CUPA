@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useSession } from "@/components/session-provider";
+import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { FormMessage } from "@/components/ui/field";
 import { SettingsRow, SettingsSection } from "@/components/ui/settings-section";
@@ -14,11 +15,6 @@ import { ECOSYSTEM_LABEL, shortAddress, walletAuth } from "@/lib/wallet-sign-in"
 
 const LINK = "inline-flex min-h-8 items-center rounded-md border border-border bg-surface-2 px-3 text-[13px] text-fg transition-colors hover:bg-surface-3";
 
-function initials(user) {
-  const source = (user.name || user.email || "").trim();
-  const parts = source.split(/[\s@._-]+/).filter(Boolean);
-  return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase() || "?";
-}
 
 export function AccountSettings() {
   const session = useSession();
@@ -89,9 +85,7 @@ export function AccountSettings() {
       )}
       <SettingsSection id="profile" title="Profile" description="Who this CUPA account belongs to.">
         <div className="flex items-center gap-4 px-5 py-5">
-          <span aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center rounded-full bg-brand-soft font-display text-base font-semibold text-brand-strong">
-            {initials(user)}
-          </span>
+          <Avatar user={user} size={48} />
           <div className="min-w-0">
             <p className="truncate font-display text-[19px] font-semibold tracking-tight text-fg">{user.name || "No name set"}</p>
             <p className="truncate text-sm text-fg-2">{user.email ?? "No email. This account signs in with a wallet."}</p>

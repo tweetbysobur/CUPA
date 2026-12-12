@@ -3,19 +3,16 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useSession } from "@/components/session-provider";
+import { Avatar } from "@/components/ui/avatar";
 import { Icon } from "@/components/ui/icon";
 
-function initialOf(user) {
-  return (user.name || user.email || "?").trim().charAt(0).toUpperCase();
-}
-
-// The signed-in person at the foot of the sidebar: their initial, name and email, and a way to sign out.
+// The signed-in person at the foot of the sidebar: their avatar, name and email, and a way to sign out.
 export function AccountCard({ user, collapsed = false, onSignOut, pending = false, failed = false }) {
   if (collapsed) {
     return (
       <div className="flex justify-center">
-        <span title={`${user.name ?? ""} ${user.email ?? ""}`.trim()} className="inline-flex size-8 items-center justify-center rounded-full bg-brand-soft text-xs font-medium text-brand-strong">
-          {initialOf(user)}
+        <span title={`${user.name ?? ""} ${user.email ?? ""}`.trim()} className="inline-flex">
+          <Avatar user={user} size={32} />
           <span className="sr-only">Signed in as {user.email ?? user.name}. Expand the sidebar to sign out.</span>
         </span>
       </div>
@@ -24,9 +21,7 @@ export function AccountCard({ user, collapsed = false, onSignOut, pending = fals
   return (
     <div>
       <div className="flex items-center gap-2.5 rounded-xl border border-border-soft bg-surface-2 p-2">
-        <span aria-hidden="true" className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-medium text-on-brand">
-          {initialOf(user)}
-        </span>
+        <Avatar user={user} size={32} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-[13px] font-medium text-fg">{user.name || user.email}</p>
           {user.name && <p className="truncate text-xs text-fg-3">{user.email}</p>}
