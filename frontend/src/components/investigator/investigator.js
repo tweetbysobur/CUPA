@@ -12,6 +12,7 @@ import { apiGet, apiRequest, errorMessage } from "@/lib/api";
 import { answerBlocks, classSummary, conversations, exampleQuestions, failureText, investigatorSummary, isActive, progressText, STATUS_LABEL, STATUS_TONE, TOOL_LABEL, TOOL_STATUS_LABEL, TOOL_STATUS_TONE } from "@/lib/investigator";
 import { SEVERITY_LABEL } from "@/lib/security";
 import { formatDateTime } from "@/lib/wallets";
+import { networkName } from "@/lib/networks";
 
 const POLL_MS = 700;
 const SAFETY_LINE = "CUPA never signs or sends anything. Never paste a seed phrase or private key.";
@@ -63,7 +64,7 @@ function Items({ title, items, tone }) {
             <Status tone={tone}>
               {i.title}
               {i.severity ? `, ${SEVERITY_LABEL[i.severity] ?? i.severity}` : ""}
-              {i.networkId ? ` (${i.networkId})` : ""}
+              {i.networkId ? ` (${networkName(i.networkId)})` : ""}
             </Status>
             {i.reason && <p className="ml-4 text-fg-3">Reason: {String(i.reason).replaceAll("_", " ")}</p>}
             {i.uncertaintyNote && <p className="ml-4 text-fg-3">{i.uncertaintyNote}</p>}
@@ -101,7 +102,7 @@ function Details({ inv, openByDefault, label = null }) {
                     {inv.report.scores.map((x, n) => (
                       <li key={`${x.source}-${x.networkId}-${n}`} className="break-words">
                         {x.walletAddress ? <><span className="font-mono text-[12px]">{x.walletAddress}</span> on </> : null}
-                        {x.networkId}: {x.atLeast ? "at least " : ""}
+                        {networkName(x.networkId)}: {x.atLeast ? "at least " : ""}
                         <span className="tabular-nums">{x.score}</span> ({String(x.category).replaceAll("_", " ")})
                         {x.supersededByActiveVersion ? ", older scoring version" : ""}
                         {x.provisional ? ", provisional" : ""}
@@ -400,9 +401,16 @@ export function Investigator() {
         <h1 className="truncate pl-1 font-display text-[15px] font-semibold text-fg">AI Investigator</h1>
         <div className="flex items-center gap-1">
           {!empty && (
-            <button type="button" onClick={download} disabled={downloading || running} className={headerButton} data-testid="inv-download">
+            <button
+              type="button"
+              onClick={download}
+              disabled={downloading || running}
+              title={running ? "The PDF report is ready to download once this answer is finished" : "Download this conversation as a PDF report"}
+              className={headerButton}
+              data-testid="inv-download"
+            >
               <Icon name="download" />
-              <span>{downloading ? "Preparing" : "PDF"}</span>
+              <span>{downloading ? "Preparing PDF" : running ? "PDF after the answer" : "Download PDF"}</span>
             </button>
           )}
           <button type="button" onClick={() => setHistoryOpen(true)} className={headerButton}>

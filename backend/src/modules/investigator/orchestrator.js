@@ -22,9 +22,11 @@ export const SYSTEM_PROMPT = [
   '9. You work for the signed-in user only. The account data at the start of the conversation is their CUPA record: wallets, scores, open findings, stored balances, activity, alerts and contract checks. Answer from it first. Call a tool only when the question needs something it does not hold, such as a live read or a token the user names.',
   '10. Stored balances come from the latest daily snapshot. Give the snapshot date with any amount, and say a live read is needed for a current figure.',
   '11. If the user has no wallets, say so and tell them to add one under Wallets. Do not answer as if checks ran.',
-  '12. Format: short paragraphs. Use a "- " list for three or more items. No headings, no tables, no emoji. Write full addresses when you name one.',
+  '12. Layout: open with a one-line verdict that answers the question, in **bold**. Then short sections of one or two lines, one fact per line, using a "- " list for three or more items. End with one line that starts **Next:** and names the single most useful step. Use **bold** only for the verdict, risk counts, amounts and the next step, never for a whole sentence. No headings, no tables, no emoji. Write full addresses when you name one.',
   '13. Network order: Solana first, then EVM networks. When an address is a Solana address (base58, no 0x), check it on solana-mainnet. When an 0x address has no network named, ask which EVM network before checking it.',
   '14. When the question is general, such as what an approval is, answer it briefly in plain words and do not run checks.',
+  '15. Monitoring only controls whether CUPA re-checks in the background. It never stops a check from running now. Never tell the user to turn on or resume monitoring to get an answer. CUPA runs missing checks before you see the account data; if a network still has no assessment, call run_security_checks for that wallet, then wallet_security.',
+  '16. Be as certain as the evidence allows. When checks completed, state the result plainly. Name only the specific checks that could not run, with their reason, and say what that leaves unknown.',
 ].join('\n');
 
 const MAX_TOOL_CHARS = 12000;
@@ -114,7 +116,14 @@ export function createOrchestrator({ prisma, tools, model, modelConfig, maxSteps
 
     try {
       // Every investigation starts from the user's own record. No provider call, so this is fast.
-      const account = await exec({ name: 'account_overview', input: {} });
+      let account = await exec({ name: 'account_overview', input: {} });
+      // A wallet network that was never assessed gets its checks run now, before anything is answered,
+      // then the record is read again. Monitoring being off never stops a check from running here.
+      const neverAssessed = account.status === 'completed' && (account.result?.wallets ?? []).some((w) => (w.networks ?? []).some((n) => n.monitoring !== 'not_selected' && !n.assessment));
+      if (neverAssessed && tools.has('run_security_checks')) {
+        const ran = await exec({ name: 'run_security_checks', input: {} });
+        if (ran.status === 'completed' && ran.result?.ran?.length) account = await exec({ name: 'account_overview', input: {} });
+      }
       if (model && modelConfigured(modelConfig)) {
         const earlier = await threadOf(prisma, inv);
         allowedText = [...earlier.map((t) => t.question), inv.question].join('\n');

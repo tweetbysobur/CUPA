@@ -13,7 +13,7 @@ import { ACTIVE_WALLETS, isVerifiedAccount } from '../auth/wallet-auth.js';
 
 // The order every network list follows: Solana first, then the EVM chains as the app shows them.
 const NETWORK_ORDER = ['solana-mainnet', 'ethereum', 'base', 'arbitrum', 'bnb-smart-chain', 'polygon'];
-const MONITORING_OFF_REASON = 'Monitoring is off. Turn it on to start checking this network.';
+const MONITORING_OFF_REASON = 'Background monitoring is off. Security checks still run when the wallet is added and when you press Check now.';
 const INCLUDE = {
   walletNetworks: { include: { network: true }, orderBy: { createdAt: 'asc' } },
   connections: { where: { status: 'connected' } },

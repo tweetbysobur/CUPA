@@ -9,3 +9,6 @@ export const SUPPORTED_NETWORKS = [
   { id: "bnb-smart-chain", name: "BNB Smart Chain", ecosystem: "evm", currency: "BNB", explorer: { name: "BscScan", url: "https://bscscan.com" } },
   { id: "polygon", name: "Polygon PoS", ecosystem: "evm", currency: "POL", explorer: { name: "PolygonScan", url: "https://polygonscan.com" } },
 ];
+
+// The display name for a network id, such as "Solana Mainnet" for solana-mainnet. Unknown ids show as given.
+export const networkName = (id) => SUPPORTED_NETWORKS.find((n) => n.id === id)?.name ?? id;

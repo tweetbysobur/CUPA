@@ -19,7 +19,47 @@ function check(schema, input) {
   }
 }
 
-export function createToolRegistry({ prisma, portfolio, security, tokenIntel, safeTrade, txLookup, protection }) {
+// A check runs live for at most this long inside a question. A slower one keeps running and stores its result later.
+export const LIVE_CHECK_MS = 75000;
+
+// Runs the security checks for the user's selected wallet networks that have no completed assessment yet,
+// so a new wallet gets a real answer without waiting for background monitoring. Never forced: a network
+// assessed within the minimum interval is skipped by the assessor itself.
+export async function runMissingChecks({ prisma, assessor, userId, walletId = null, timeoutMs = LIVE_CHECK_MS }) {
+  const wns = await prisma.walletNetwork.findMany({
+    where: { monitoringSelected: true, wallet: { userId, removedAt: null, ...(walletId ? { id: walletId } : {}) } },
+    include: { wallet: { select: { id: true, label: true, address: true } } },
+    take: 20,
+  });
+  if (walletId && !wns.length) {
+    const owned = await prisma.wallet.findFirst({ where: { id: walletId, userId, removedAt: null }, select: { id: true } });
+    if (!owned) throw new NotFoundError('Wallet not found.');
+  }
+  const assessed = new Set(
+    wns.length
+      ? (await prisma.riskAssessment.findMany({ where: { walletNetworkId: { in: wns.map((w) => w.id) } }, select: { walletNetworkId: true }, distinct: ['walletNetworkId'] })).map((r) => r.walletNetworkId)
+      : [],
+  );
+  const missing = wns.filter((w) => !assessed.has(w.id)).slice(0, 10);
+  const results = await Promise.all(missing.map(async (wn) => {
+    const base = { walletId: wn.wallet.id, walletLabel: wn.wallet.label, walletAddress: wn.wallet.address, networkId: wn.networkId };
+    let timer;
+    try {
+      const timeout = new Promise((resolve) => { timer = setTimeout(() => resolve({ timedOut: true }), timeoutMs); });
+      const r = await Promise.race([assessor.assess({ walletNetworkId: wn.id }), timeout]);
+      if (r?.timedOut) return { ...base, outcome: 'still_running' };
+      if (r?.skipped) return { ...base, outcome: 'skipped' };
+      return { ...base, outcome: r?.assessed ? 'assessed' : 'checks_unavailable', checks: r?.checks ?? 0 };
+    } catch {
+      return { ...base, outcome: 'failed' };
+    } finally {
+      clearTimeout(timer);
+    }
+  }));
+  return { alreadyAssessed: wns.length - missing.length, ran: results };
+}
+
+export function createToolRegistry({ prisma, portfolio, security, tokenIntel, safeTrade, txLookup, protection, assessor = null }) {
   const tools = [
     {
       name: 'account_overview',
@@ -47,6 +87,12 @@ export function createToolRegistry({ prisma, portfolio, security, tokenIntel, sa
       schema: { type: 'object', properties: { walletId: { type: 'string', uuid: true } }, required: ['walletId'] },
       run: ({ auth }, i) => security.walletSecurity(auth, i.walletId),
     },
+    ...(assessor ? [{
+      name: 'run_security_checks',
+      description: 'Runs the security checks now for the user\'s wallet networks that have never been assessed (all wallets, or one walletId). Use it when a wallet network has no assessment, instead of telling the user to turn on monitoring. Results are stored and then readable with wallet_security.',
+      schema: { type: 'object', properties: { walletId: { type: 'string', uuid: true } }, required: [] },
+      run: ({ userId }, i) => runMissingChecks({ prisma, assessor, userId, walletId: i.walletId ?? null }),
+    }] : []),
     {
       name: 'wallet_portfolio',
       description: 'Valued holdings and concentration for one of the user\'s wallets, read from providers now.',

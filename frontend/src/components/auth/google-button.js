@@ -1,8 +1,15 @@
-// A full-page navigation: the API runs the OAuth flow and redirects back.
+"use client";
+
+import { useSearchParams } from "next/navigation";
+import { safeNext } from "@/lib/auth-messages";
+
+// A full-page navigation: the API runs the OAuth flow and redirects back, to the page the
+// visitor was opening when there is one (the API checks it is a same-site path again).
 export function GoogleButton({ children = "Continue with Google" }) {
+  const next = safeNext(useSearchParams().get("next"));
   return (
     <a
-      href="/api/v1/auth/google"
+      href={next === "/" ? "/api/v1/auth/google" : `/api/v1/auth/google?next=${encodeURIComponent(next)}`}
       className="inline-flex min-h-10 w-full items-center justify-center gap-2.5 rounded-md border border-border bg-surface-2 px-3 text-sm text-fg transition-colors hover:bg-surface-3"
     >
       <svg viewBox="0 0 18 18" className="size-4" aria-hidden="true" focusable="false">

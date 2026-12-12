@@ -199,7 +199,8 @@ function TransactionResult({ r }) {
   const currency = networkOf(r.network.id)?.currency ?? "";
   const failed = r.executionStatus === "reverted" || r.executionStatus === "failed";
   const pending = r.executionStatus === "pending";
-  const status = pending ? <span className="font-sans">Pending, no receipt yet</span> : <Status ok={!failed} text={failed ? (solana ? "Failed" : "Reverted") : "Succeeded"} />;
+  const unknownStatus = r.executionStatus === "unknown";
+  const status = pending ? <span className="font-sans">Pending, no receipt yet</span> : unknownStatus ? <span className="font-sans">Mined, result unknown</span> : <Status ok={!failed} text={failed ? (solana ? "Failed" : "Reverted") : "Succeeded"} />;
   const amount = !solana && r.valueWei && r.valueWei !== "0" ? units(r.valueWei, 18) : null;
   const rows = solana
     ? [
@@ -415,9 +416,14 @@ export function QuickScan() {
       return;
     }
     setState({ status: "loading" });
+    // One automatic retry when the server or a provider fails for a moment. A slow read stops after 50 seconds.
+    const attempt = async () => {
+      const res = await fetch(`/api/v1/scan/${network}/${a}`, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(50000) });
+      return { res, body: await res.json().catch(() => null) };
+    };
     try {
-      const res = await fetch(`/api/v1/scan/${network}/${a}`, { headers: { Accept: "application/json" } });
-      const body = await res.json().catch(() => null);
+      let { res, body } = await attempt().catch(() => ({ res: null, body: null }));
+      if (!res || res.status >= 500) ({ res, body } = await attempt());
       if (res.ok && body?.data) return setState({ status: "done", result: body.data });
       if (res.status === 429) {
         const mins = Math.max(1, Math.ceil((body?.error?.details?.retryAfterSeconds ?? 600) / 60));
@@ -425,8 +431,11 @@ export function QuickScan() {
       }
       const own = res.status < 500 ? body?.error?.message : null;
       setState({ status: "error", message: own ?? "The scan could not run just now. Try again in a minute." });
-    } catch {
-      setState({ status: "error", message: "The scan could not run just now. Check your connection and try again." });
+    } catch (err) {
+      setState({
+        status: "error",
+        message: err?.name === "TimeoutError" ? "The providers took too long to answer. Nothing was found or cleared. Try again in a minute." : "The scan could not run just now. Check your connection and try again.",
+      });
     }
   }
 

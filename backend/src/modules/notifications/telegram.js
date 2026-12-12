@@ -3,8 +3,10 @@
 //   createTelegramLinks:  API side, links a chat to a user with a single-use code, and
 //                          handles the bot's webhook. Commands go to telegram-bot.js.
 // A chat is linked only by the user opening a link CUPA gave them while signed in. The webhook
-// is accepted only with the secret Telegram echoes back. Messages are plain text.
+// is accepted only with the secret Telegram echoes back. Messages go out in HTML mode, escaped in
+// telegram-format.js, so only CUPA's own bold marks become tags.
 import { noopAudit } from '../audit/audit.js';
+import { toTelegramHtml } from './telegram-format.js';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { AuthenticationRequiredError, ServiceUnavailableError } from '../../utils/errors.js';
 
@@ -27,7 +29,7 @@ export function createTelegramSender({ botToken, fetchImpl = fetch, timeoutMs = 
         res = await fetchImpl(`https://api.telegram.org/bot${botToken}/sendMessage`, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ chat_id: String(chatId), text: text.slice(0, 4000), disable_web_page_preview: true }),
+          body: JSON.stringify({ chat_id: String(chatId), text: toTelegramHtml(String(text).slice(0, 4000)), parse_mode: 'HTML', disable_web_page_preview: true }),
           signal: ctl.signal,
         });
       } catch {
@@ -45,7 +47,7 @@ export function createTelegramSender({ botToken, fetchImpl = fetch, timeoutMs = 
       if (!botToken) throw new TelegramDeliveryError('Telegram is not configured.', { permanent: true });
       const form = new FormData();
       form.set('chat_id', String(chatId));
-      if (caption) form.set('caption', caption.slice(0, 1000));
+      if (caption) { form.set('caption', toTelegramHtml(caption.slice(0, 1000))); form.set('parse_mode', 'HTML'); }
       form.set('document', new Blob([buffer], { type: contentType }), filename);
       const ctl = new AbortController();
       const timer = setTimeout(() => ctl.abort(), timeoutMs);
@@ -118,7 +120,7 @@ export function createTelegramLinks({ prisma, config, audit = noopAudit, bot = n
       const chatId = msg.chat.id;
       const out = (messages) => {
         const first = messages.find((x) => x.text);
-        return { status: 200, chatId, messages, reply: first ? { method: 'sendMessage', chat_id: chatId, text: first.text } : null };
+        return { status: 200, chatId, messages, reply: first ? { method: 'sendMessage', chat_id: chatId, text: toTelegramHtml(first.text), parse_mode: 'HTML' } : null };
       };
       const send = (text) => out([{ text }]);
       const m = START_RE.exec(msg.text.trim());

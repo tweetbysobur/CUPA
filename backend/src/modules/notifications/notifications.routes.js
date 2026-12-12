@@ -13,6 +13,8 @@ import { apiQueue } from '../security/security.routes.js';
 import { createPublicScanService } from '../public-scan/public-scan.service.js';
 import { createInvestigatorService } from '../investigator/investigator.service.js';
 import { createNotificationsService, parseListQuery, parsePreferences } from './notifications.service.js';
+import { createPortfolioService } from '../portfolio/portfolio.service.js';
+import { createProtectionService } from '../protection/protection.service.js';
 
 const noBody = (b) => {
   if (b && Object.keys(b).length) throw new ValidationError('No body is accepted.', [{ field: 'body', code: 'UNEXPECTED_FIELD' }]);
@@ -47,8 +49,11 @@ export function createNotificationsRouter(deps) {
 // The bot's commands read the account through the same services as the app.
 function botFor(deps) {
   const { prisma, audit } = deps;
+  const appUrl = deps.config?.appUrl ?? null;
+  const retrieval = () => deps.retrieval ?? createWalletDataRetrieval({ registry: createProviderRegistry(deps.providerAdapters ?? []) });
   return createTelegramBot({
     prisma,
+    appUrl,
     limiter: deps.limiter,
     log: deps.logger?.child?.({ module: 'telegram' }) ?? deps.logger,
     services: {
@@ -57,6 +62,8 @@ function botFor(deps) {
       publicScan: deps.publicScanService ?? createPublicScanService({ prisma, retrieval: createWalletDataRetrieval({ registry: createProviderRegistry(deps.providerAdapters ?? []) }) }),
       investigator: deps.investigatorService ?? createInvestigatorService({ prisma, queue: deps.queue ?? apiQueue(prisma) }),
       notifications: deps.notificationsService ?? createNotificationsService({ prisma, config: deps.config, audit }),
+      portfolio: deps.portfolioService ?? createPortfolioService({ prisma, retrieval: retrieval() }),
+      protection: deps.protectionService ?? createProtectionService({ prisma, retrieval: retrieval(), queue: deps.queue ?? apiQueue(prisma), audit, appUrl: appUrl ?? 'http://localhost:3000' }),
     },
   });
 }

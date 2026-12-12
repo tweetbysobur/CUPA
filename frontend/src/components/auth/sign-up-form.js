@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { AuthCard, linkClass } from "@/components/auth/auth-card";
 import { GoogleButton, OrDivider } from "@/components/auth/google-button";
@@ -9,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FormMessage } from "@/components/ui/field";
 import { apiRequest, errorMessage } from "@/lib/api";
 import { useAuthMethods } from "@/lib/auth-methods";
+import { safeNext } from "@/lib/auth-messages";
 
 const MIN = 12;
 
@@ -23,6 +25,8 @@ function validate({ name, email, password, confirm }) {
 }
 
 export function SignUpForm() {
+  const nextPath = safeNext(useSearchParams().get("next"));
+  const nextQuery = nextPath === "/" ? "" : `?next=${encodeURIComponent(nextPath)}`;
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState(null);
   const [pending, setPending] = useState(false);
@@ -81,7 +85,7 @@ export function SignUpForm() {
       footer={
         <>
           Already have an account?{" "}
-          <Link href="/sign-in" className={linkClass}>
+          <Link href={`/sign-in${nextQuery}`} className={linkClass}>
             Sign in
           </Link>
         </>

@@ -87,7 +87,8 @@ async function main() {
   });
   registerProtectionJobs(registry, { verifier });
   // AI Security Investigator (D-4 reversed). Runs with no model when none is configured.
-  const investigatorTools = createInvestigatorTools({ prisma, retrieval: createWalletDataRetrieval({ registry: providers, timeoutMs: 60000 }), queue });
+  // The Investigator runs a wallet's missing security checks live with the same assessor, so a new wallet gets an answer.
+  const investigatorTools = createInvestigatorTools({ prisma, retrieval: createWalletDataRetrieval({ registry: providers, timeoutMs: 60000 }), queue, assessor });
   const model = createModel({ ...config.investigator });
   // A question asked from Telegram gets its answer sent back to the user's linked chat.
   const investigationTelegram = createTelegramSender({ botToken: config.telegram.botToken });

@@ -7,12 +7,19 @@ import { randomToken, safeEqual, seal, unseal } from './crypto.js';
 import { GoogleAuthError } from './google.js';
 import * as v from './auth.validation.js';
 import { noopAudit } from '../audit/audit.js';
+import { clientIpOf } from '../../utils/client-ip.js';
 
 // /api/v1/auth
+// A return path after sign-in: a same-site path of plain segments such as /portfolio or /docs/approval-guardian.
+// Anything else (another host, //, a backslash, a query) is dropped, so sign-in can never send someone off CUPA.
+export function safeReturnPath(value) {
+  return typeof value === 'string' && /^\/(?:[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*)?$/.test(value) && value.length <= 200 ? value : null;
+}
+
 export function createAuthRouter({ config, auth, sessions, google, limiter, logger, audit = noopAudit }) {
   const router = Router();
   const names = cookieNames(config);
-  const clientIp = (req) => (config.clientIpHeader && String(req.headers[config.clientIpHeader] ?? '').split(',')[0].trim()) || req.ip || 'unknown';
+  const clientIp = (req) => clientIpOf(req, { header: config.clientIpHeader ?? null });
 
   const setSession = (res, session) => res.cookie(names.session, session.token, sessionCookieOptions(config, sessions.ttlMs));
   const clearSession = (res) => res.clearCookie(names.session, { ...sessionCookieOptions(config, 0), maxAge: undefined });
@@ -127,7 +134,9 @@ export function createAuthRouter({ config, auth, sessions, google, limiter, logg
   router.get('/google', async (req, res) => {
     if (!google.configured) return res.redirect(303, `${config.appUrl}/sign-in?error=google_unavailable`);
     await limiter.hit('google_ip', clientIp(req));
-    return res.redirect(303, startGoogle(res, 'signin'));
+    // The page the visitor was opening, kept in the sealed cookie. A plain same-site path only.
+    const next = safeReturnPath(req.query.next);
+    return res.redirect(303, startGoogle(res, 'signin', next ? { next } : {}));
   });
 
   // Linking starts from an authenticated, CSRF-protected request and is bound to this session.
@@ -163,7 +172,7 @@ export function createAuthRouter({ config, auth, sessions, google, limiter, logg
       }
       const { session } = await auth.googleSignIn(identity, { replacing: req.sessionToken });
       setSession(res, session);
-      return res.redirect(303, `${config.appUrl}/`);
+      return res.redirect(303, `${config.appUrl}${safeReturnPath(flow.next) ?? '/'}`);
     } catch (err) {
       if (err instanceof GoogleAuthError) {
         logger?.warn({ module: 'auth', event: 'google_rejected', reason: err.reason, googleError: err.detail }, 'Google authentication rejected');

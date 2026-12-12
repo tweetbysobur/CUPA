@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Panel } from "@/components/ui/panel";
 import { apiGet } from "@/lib/api";
 import { formatDate, walletFailure, WALLET_DATA_TIMEOUT_MS } from "@/lib/wallets";
+import { NetworkMark } from "@/components/landing/network-mark";
 import { AddWalletForm } from "./add-wallet-form";
 import { VerifyEmailNotice } from "./verify-email-notice";
 
@@ -88,8 +89,15 @@ export function WalletList() {
                     <span className="block truncate text-sm text-fg">{w.label ?? "Unlabelled wallet"}</span>
                     <span className="block truncate font-mono text-xs text-fg-2 tabular-nums">{w.address}</span>
                   </span>
-                  <span className="shrink-0 text-xs text-fg-2">
-                    {w.networks.map((n) => n.name).join(", ")} · Added {formatDate(w.createdAt)}
+                  <span className="flex shrink-0 items-center gap-3 text-xs text-fg-2">
+                    <span className="flex items-center gap-1.5" title={w.networks.map((n) => n.name).join(", ")}>
+                      {w.networks.map((n) => (
+                        <NetworkMark key={n.networkId} id={n.networkId} className="size-4 text-fg-2" />
+                      ))}
+                      <span className="sr-only">{w.networks.map((n) => n.name).join(", ")}</span>
+                      {w.networks.length === 1 && <span aria-hidden="true">{w.networks[0].name}</span>}
+                    </span>
+                    <span>Added {formatDate(w.createdAt)}</span>
                   </span>
                 </Link>
               </li>

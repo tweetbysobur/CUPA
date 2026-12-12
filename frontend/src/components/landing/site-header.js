@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { DesktopNav, MobileNav } from "@/components/landing/header-nav";
+import { HeaderAccount } from "@/components/landing/header-account";
 
 // Small corner ticks on the bar, as on a cropped frame.
 function Ticks() {
@@ -26,9 +27,7 @@ export function SiteHeader() {
         </Link>
         <DesktopNav />
         <div className="flex items-center gap-1">
-          <Link href="/sign-in" className="inline-flex h-10 items-center rounded-md bg-brand px-4 text-[14px] font-medium text-on-brand transition-colors hover:bg-brand-strong">
-            Sign in
-          </Link>
+          <HeaderAccount />
           <MobileNav />
         </div>
       </div>

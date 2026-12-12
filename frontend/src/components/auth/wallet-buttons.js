@@ -25,7 +25,8 @@ export function WalletButtons({ verb = "Continue" }) {
     const r = await walletAuth(ecosystem, { onStep: setStep });
     if (!r.ok) return setError(r.text);
     session.signedIn(r.data.user, r.data.csrfToken);
-    router.replace(r.data.created ? "/" : safeNext(params.get("next")));
+    // A new account also lands on the page the visitor was opening, when there is one.
+    router.replace(safeNext(params.get("next")));
   }
 
   return (

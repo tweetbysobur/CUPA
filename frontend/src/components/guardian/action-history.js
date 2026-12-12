@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
@@ -64,7 +65,19 @@ export function ActionHistory() {
   if (state.error) return <FormMessage>{state.error}</FormMessage>;
   if (state.loading) return <p role="status" className="text-sm text-fg-2">Loading actions</p>;
   if (!state.items.length)
-    return <EmptyState title="No protective actions yet">Revocations you prepare in Approval Guardian appear here with their on-chain verification.</EmptyState>;
+    return (
+      <div className="rounded-lg border border-border bg-surface p-5">
+        <EmptyState title="No protective actions yet">
+          Each revoke you sign appears here with its status, transaction and on-chain check.
+        </EmptyState>
+        <ol className="mt-4 space-y-2 text-sm text-fg-2">
+          <li><span className="mr-2 font-medium text-fg tabular-nums">1</span>Connect the wallet you own on its wallet page.</li>
+          <li><span className="mr-2 font-medium text-fg tabular-nums">2</span>Open Approval Guardian and press Revoke on an approval or delegate.</li>
+          <li><span className="mr-2 font-medium text-fg tabular-nums">3</span>Sign the revoke in your own wallet. CUPA then checks the chain to confirm it.</li>
+        </ol>
+        <Link href="/guardian" className="mt-4 inline-block text-sm font-medium text-accent hover:underline">Open Approval Guardian</Link>
+      </div>
+    );
   return (
     <ul className="divide-y divide-border rounded-lg border border-border bg-surface px-5">
       {state.items.map((a) => {
