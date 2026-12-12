@@ -56,8 +56,8 @@ export function SiteFooter() {
 
         <div className="mt-16 overflow-hidden rounded-t-[24px] border border-b-0 border-white/40 bg-surface sm:mt-24">
           <div className="px-6 pt-10 sm:px-10 sm:pt-12">
-            <div className="grid gap-10 md:grid-cols-[minmax(0,1.5fr)_repeat(3,minmax(0,1fr))]">
-              <div>
+            <div className="grid grid-cols-2 gap-x-6 gap-y-10 md:grid-cols-[minmax(0,1.5fr)_repeat(3,minmax(0,1fr))]">
+              <div className="col-span-2 md:col-span-1">
                 <Link href="/" className="inline-flex w-fit items-center gap-2 rounded-md">
                   {/* eslint-disable-next-line @next/next/no-img-element -- local brand SVG at a fixed size */}
                   <img src="/brand/cupa-mark.svg" alt="" width={28} height={28} className="size-7" />
