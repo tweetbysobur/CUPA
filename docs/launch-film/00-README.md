@@ -22,6 +22,7 @@ Status: for review. Nothing has been rendered. No product code, logo file or liv
 | 11 | [11-sound-design.md](11-sound-design.md) | Sound palette and audio timeline |
 | 12 | [12-production-prompts.md](12-production-prompts.md) | Prompts for the Motion app |
 | 13 | [13-qc-checklist.md](13-qc-checklist.md) | Quality check, with what is still open |
+| 14 | [14-render-notes.md](14-render-notes.md) | How the film was rendered, and where the videos are |
 
 Folders:
 - `frames/`: one 1280x720 reference frame per panel, and a contact sheet per board (`board-A.png` to `board-G.png`).
