@@ -1,21 +1,16 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { usePathname } from "next/navigation";
 import { useSession } from "@/components/session-provider";
+import { SignInPrompt } from "@/components/errors/sign-in-prompt";
 import { Button } from "@/components/ui/button";
 
-// Second layer of route protection: the API decides whether the session is valid.
+// Route protection: the API decides whether the session is valid. Without one, the page
+// shows a sign-in prompt in place of its content (no redirect), so the visitor keeps the
+// address they opened and comes back to it after signing in.
 export function RequireSession({ children }) {
   const session = useSession();
-  const router = useRouter();
   const pathname = usePathname();
-
-  useEffect(() => {
-    if (session.status === "anonymous") {
-      router.replace(pathname === "/" ? "/sign-in" : `/sign-in?next=${encodeURIComponent(pathname)}`);
-    }
-  }, [session.status, pathname, router]);
 
   // children are always rendered (Cache Components validates every segment) but
   // stay hidden until the API confirms the session. Components that need the
@@ -23,13 +18,14 @@ export function RequireSession({ children }) {
   const authed = session.status === "authenticated";
   return (
     <>
-      {!authed && <Gate session={session} />}
+      {!authed && <Gate session={session} pathname={pathname} />}
       <div hidden={!authed}>{children}</div>
     </>
   );
 }
 
-function Gate({ session }) {
+function Gate({ session, pathname }) {
+  if (session.status === "anonymous") return <SignInPrompt pathname={pathname} />;
   if (session.status === "unavailable") {
     return (
       <div role="alert" className="mx-auto mt-24 max-w-sm px-4 text-center">

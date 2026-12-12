@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 const root = new URL("../src/app/", import.meta.url);
@@ -34,11 +34,16 @@ test("error copy has no em dashes and shows no raw error message", () => {
   }
 });
 
-test("signed-out visitors on an unknown address get Page not found, not sign-in", () => {
+test("signed-out visitors get a sign-in prompt on app pages, not a redirect", () => {
   const proxy = readFileSync(new URL("../src/proxy.js", import.meta.url), "utf8");
-  assert.ok(proxy.includes("APP_PATHS"), "only app pages redirect to sign-in");
-  const appDirs = readdirSync(new URL("(app)/", root), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
-  for (const dir of appDirs) {
-    assert.ok(proxy.includes(`"/${dir}"`), `/${dir} still needs a session`);
-  }
+  assert.ok(!proxy.includes("NextResponse.redirect"), "the proxy sends nobody to sign-in");
+  assert.ok(proxy.includes("NextResponse.rewrite"), "signed-out visitors to / still see the landing page");
+  const gate = readFileSync(new URL("../src/components/require-session.js", import.meta.url), "utf8");
+  assert.ok(gate.includes("<SignInPrompt"), "app pages show the prompt when nobody is signed in");
+  assert.ok(!gate.includes("router.replace"), "no redirect from app pages");
+  assert.ok(gate.includes("hidden={!authed}"), "page content stays hidden until the session is confirmed");
+  const prompt = readFileSync(new URL("../src/components/errors/sign-in-prompt.js", import.meta.url), "utf8");
+  assert.ok(prompt.includes("/sign-in${next}") && prompt.includes("encodeURIComponent(pathname)"), "Sign in brings the visitor back to the page");
+  assert.ok(prompt.includes('"/sign-up"'), "Create account is offered");
+  assert.ok(!prompt.includes("—"), "no em dashes");
 });
