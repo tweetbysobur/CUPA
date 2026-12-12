@@ -34,9 +34,8 @@ function GettingStarted() {
           <Link href="/sign-up" className={linkClass}>
             Create an account
           </Link>{" "}
-          with your email, or continue with Google.
+          with Google, a Solana wallet or an EVM wallet.
         </li>
-        <li>If you signed up with email, open the link CUPA sends you to verify it.</li>
         <li>Open Wallet Intelligence and add your first wallet.</li>
         <li>Read its risk score and findings, then review its approvals in Approval Guardian.</li>
       </ol>
@@ -140,11 +139,13 @@ function AccountAndSignIn() {
   return (
     <>
       <H2>Signing up</H2>
-      <p>Sign up with your email and a password, or continue with Google. With Google, CUPA receives your Google account identifier, email address and name. It gets no access to your Gmail, Drive or contacts.</p>
-      <H2>Email links</H2>
-      <p>A verification link expires after 24 hours. A password reset link expires after 30 minutes. Each works once.</p>
+      <p>Sign up with Google, a Solana wallet or an EVM wallet. With Google, CUPA receives your Google account identifier, email address and name. It gets no access to your Gmail, Drive or contacts.</p>
+      <p>With a wallet, you sign one message that names CUPA and expires after 10 minutes. It sends no transaction and costs no fee. CUPA stores the wallet address and nothing else from the wallet.</p>
+      <H2>One account per identity</H2>
+      <p>A Google account or a wallet opens only one CUPA account. To use both, sign in with one and link the other in Settings. A sign-in wallet is separate from the wallets you watch, and an account opened with a wallet has no email, so its alerts go to Telegram and the in-app inbox.</p>
+      <p>Email and password sign-in is off for now. If you made an account with a password, continue with Google using the same email to open it.</p>
       <H2>Sessions</H2>
-      <p>A session lasts up to 7 days. It ends when you sign out or reset your password. You can link or unlink Google in Settings.</p>
+      <p>A session lasts up to 7 days. It ends when you sign out. You can link or unlink Google and wallets in Settings, as long as one way to sign in stays.</p>
     </>
   );
 }

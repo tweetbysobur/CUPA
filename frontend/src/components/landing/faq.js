@@ -60,7 +60,7 @@ const QUESTIONS = [
   },
   {
     q: "How do I sign up?",
-    a: <p>With your email and a password, or with Google. If you use email, CUPA sends a link to verify it, which works once within 24 hours.</p>,
+    a: <p>With Google, a Solana wallet or an EVM wallet. A wallet signs one message to prove it is yours. It sends nothing and costs no fee. Each way opens its own account, and you can link a wallet to a Google account later in Settings.</p>,
   },
   {
     q: "Can I remove a wallet or my data?",
