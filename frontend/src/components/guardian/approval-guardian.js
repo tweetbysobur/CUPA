@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormMessage } from "@/components/ui/field";
 import { Panel } from "@/components/ui/panel";
+import { ResultSummary } from "@/components/ui/result-summary";
 import { Status } from "@/components/ui/status";
 import { VerifyEmailNotice } from "@/components/wallets/verify-email-notice";
 import { apiGet, apiRequest } from "@/lib/api";
@@ -14,6 +15,7 @@ import { currentWalletConnect } from "@/lib/appkit";
 import { connectedAccounts, ensureChain, isUserRejection, provider, sendTransaction, setWalletConnectProvider } from "@/lib/evm-wallet";
 import * as sol from "@/lib/solana-wallet";
 import { actionStatus, allowanceText, APPROVAL_STATE, newIdempotencyKey, TERMINAL, unitsText } from "@/lib/guardian";
+import { guardianSummary } from "@/lib/result-summary";
 import { formatDateTime, reasonText, shortAddress, walletFailure } from "@/lib/wallets";
 
 const SLOW = 30000;
@@ -367,17 +369,24 @@ export function ApprovalGuardian() {
               : `Approvals listed by GoPlus${n.list.retrievedAt ? ` at ${formatDateTime(n.list.retrievedAt)}` : ""}. Each allowance is read on-chain${n.allowanceRead.status === "unavailable" ? `, but that read failed: ${reasonText(n.allowanceRead.reason)}` : ""}.`
           }
         >
-          {n.items.length === 0 ? (
-            <p className="text-sm text-fg-2">
-              {n.list.status === "unavailable" ? "No approvals could be checked." : n.ecosystem === "solana" ? "No token account of this wallet has a delegate." : "No ERC-20 approvals were listed for this wallet on this network."}
-            </p>
-          ) : (
-            <ul className="divide-y divide-border">
-              {n.items.map((a) => (
-                <ApprovalItem key={a.id} a={a} connected={d.connected} walletAddress={current?.address} connector={current?.connection?.connector} onDone={load} />
-              ))}
-            </ul>
-          )}
+          <div className="space-y-4">
+            <ResultSummary
+              summary={guardianSummary(n, { connected: d.connected, walletId: d.walletId })}
+              onAction={state.loading ? null : load}
+              actionLabel="Read again"
+              testId="guardian-summary"
+            />
+            {n.items.length > 0 && (
+              <div>
+                <h3 className="text-[13px] font-semibold text-fg">{n.ecosystem === "solana" ? "Token accounts with a delegate" : "Approvals"}</h3>
+                <ul className="mt-1 divide-y divide-border">
+                  {n.items.map((a) => (
+                    <ApprovalItem key={a.id} a={a} connected={d.connected} walletAddress={current?.address} connector={current?.connection?.connector} onDone={load} />
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
         </Panel>
       ))}
     </div>

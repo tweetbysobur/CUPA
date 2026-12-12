@@ -70,3 +70,33 @@ test("no em dashes in summary copy", () => {
   const all = JSON.stringify([walletSummary(net({ assessment: null })), walletSummary(net()), tradeSummary({ confirmed: [], potentialRisks: [{}], noIssueDetected: [], unavailableChecks: [] })]);
   assert.ok(!all.includes("—"));
 });
+
+import { guardianSummary } from "../src/lib/result-summary.js";
+
+test("guardian: an unreadable list is never shown as clean", () => {
+  const s = guardianSummary({ ecosystem: "evm", list: { status: "unavailable" }, items: [] });
+  assert.equal(s.tone, "unavailable");
+  assert.equal(s.steps[0].action, "check");
+});
+
+test("guardian: no delegates on Solana is a clean on-chain read", () => {
+  const s = guardianSummary({ ecosystem: "solana", list: { status: "available" }, items: [] });
+  assert.equal(s.tone, "success");
+});
+
+test("guardian: no EVM approvals listed is not proof there are none", () => {
+  const s = guardianSummary({ ecosystem: "evm", list: { status: "available" }, items: [] });
+  assert.equal(s.tone, "unavailable");
+  assert.match(s.meaning, /not proof/);
+});
+
+test("guardian: unlimited approvals warn, watch-only wallets are sent to connect", () => {
+  const items = [{ state: "active", isUnlimited: true }, { state: "active", isUnlimited: false }, { state: "revoked" }];
+  const s = guardianSummary({ ecosystem: "evm", list: { status: "available" }, items }, { connected: false, walletId: "w1" });
+  assert.equal(s.tone, "warning");
+  assert.equal(s.title, "2 apps can move tokens from this wallet");
+  assert.equal(s.steps[0].href, "/wallets/w1");
+  assert.deepEqual(s.counts.map((c) => c.value), [2, 1, 0]);
+  const c = guardianSummary({ ecosystem: "evm", list: { status: "available" }, items }, { connected: true });
+  assert.equal(c.steps[0].key, "revoke");
+});

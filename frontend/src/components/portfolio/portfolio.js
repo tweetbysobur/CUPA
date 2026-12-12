@@ -121,7 +121,40 @@ export function Portfolio() {
             {data.assets.length === 0 ? (
               <EmptyState title="No balances were read.">Every network read failed or the wallets are empty. See the status below.</EmptyState>
             ) : (
-              <div className="overflow-x-auto">
+              <>
+              {/* On a phone each asset is a short card: name and value on top, amount and share under it. */}
+              <ul className="divide-y divide-border sm:hidden" data-testid="pf-asset-list">
+                {data.assets.map((a) => {
+                  const href = investigateHref(a);
+                  return (
+                    <li key={a.key} className="py-3 text-sm">
+                      <div className="flex items-start justify-between gap-3">
+                        <span className="flex min-w-0 items-start gap-2">
+                          <TokenLogo url={a.logoUrl} symbol={a.symbol} size={24} className="mt-0.5" />
+                          <span className="min-w-0">
+                            <span className="block truncate text-fg">{a.symbol ?? "Unnamed token"}</span>
+                            <span className="block text-xs text-fg-3">{a.networkId}{a.contract ? <> · <span className="font-mono">{shortAddress(a.contract)}</span></> : null}</span>
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-right">
+                          <span className="block tabular-nums text-fg">{a.valued ? formatUsd(a.valueUsd) : "No value"}</span>
+                          <span className="block text-xs tabular-nums text-fg-3">{formatShare(a.share)}</span>
+                        </span>
+                      </div>
+                      <p className="mt-1 break-all pl-8 text-xs tabular-nums text-fg-2">{a.amount ?? "Unknown"}</p>
+                      {(a.issues.length > 0 || href) && (
+                        <div className="mt-1 pl-8 text-xs text-fg-2">
+                          {a.issues.map((i) => (
+                            <span key={i} className="block">{issueText(i)}</span>
+                          ))}
+                          {href && <Link href={href} className="underline">Investigate token</Link>}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="hidden overflow-x-auto sm:block">
                 <table className="w-full min-w-[40rem] text-sm">
                   <thead>
                     <tr>
@@ -167,6 +200,7 @@ export function Portfolio() {
                   </tbody>
                 </table>
               </div>
+              </>
             )}
           </Panel>
 

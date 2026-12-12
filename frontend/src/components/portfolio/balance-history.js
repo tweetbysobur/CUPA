@@ -93,7 +93,7 @@ export function BalanceHistory({ walletId, labelOf }) {
 
           {c.assets.length > 0 && (
             <div className="mt-3 overflow-x-auto">
-              <table className="w-full text-sm" data-testid="pf-history-assets">
+              <table className="w-full min-w-[44rem] text-sm" data-testid="pf-history-assets">
                 <thead>
                   <tr><th className={th}>Asset</th><th className={th}>Balance</th><th className={th}>Balance change</th><th className={th}>Value change</th><th className={th}>Balance effect</th><th className={th}>Price effect</th></tr>
                 </thead>
