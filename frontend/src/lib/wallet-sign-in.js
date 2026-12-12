@@ -21,7 +21,7 @@ export function availableWallets() {
 }
 
 export const NO_WALLET = {
-  solana: "No Solana wallet was found in this browser. Install Phantom, Solflare or Backpack, then try again.",
+  solana: "No Solana wallet was found in this browser. On a computer, install Phantom, Solflare or Backpack. On a phone, open CUPA in your wallet app's own browser.",
   evm: "No EVM wallet was found in this browser. Install a browser wallet such as MetaMask, then try again.",
 };
 
@@ -74,11 +74,11 @@ function walletFailure(err) {
 export async function walletAuth(ecosystem, { intent = "sign_in", csrfToken, onStep = () => {} } = {}) {
   let wallet;
   try {
-    wallet = await openWallet(ecosystem, onStep);
-  } catch (err) {
-    return { ok: false, text: walletFailure(err) };
-  }
-  try {
+    try {
+      wallet = await openWallet(ecosystem, onStep);
+    } catch (err) {
+      return { ok: false, text: walletFailure(err) };
+    }
     onStep("Preparing the message");
     const base = intent === "link" ? "/v1/auth/wallet/link" : "/v1/auth/wallet";
     const c = await apiRequest("POST", `${base}/challenge`, { body: { ecosystem, address: wallet.address }, csrfToken });
@@ -95,8 +95,9 @@ export async function walletAuth(ecosystem, { intent = "sign_in", csrfToken, onS
     if (v.kind !== "ok") return { ok: false, text: SERVER_MESSAGES[v.error?.code] ?? errorMessage(v, "The signature could not be checked.") };
     return { ok: true, data: v.data };
   } finally {
-    // A WalletConnect session is only needed for this one signature.
-    await wallet.close();
+    // A WalletConnect session is only needed for this one signature. The step always clears, so the
+    // buttons work again after a closed window or a declined prompt.
+    await wallet?.close();
     onStep(null);
   }
 }

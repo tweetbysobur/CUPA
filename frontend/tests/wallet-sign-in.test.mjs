@@ -44,3 +44,15 @@ test("no em dashes in the wallet sign-in files", () => {
     assert.ok(!read(p).includes("—"), p);
   }
 });
+
+test("closing the wallet window or declining clears the step, so the buttons work again", () => {
+  const s = read("lib/wallet-sign-in.js");
+  const body = s.slice(s.indexOf("export async function walletAuth"));
+  // openWallet sits inside the try whose finally clears the step.
+  const outerTry = body.indexOf("try {");
+  const open = body.indexOf("await openWallet(");
+  const fin = body.lastIndexOf("finally {");
+  assert.ok(outerTry > -1 && outerTry < open && open < fin, "openWallet runs inside the try that clears the step");
+  assert.ok(body.slice(fin).includes("onStep(null)"));
+  assert.ok(body.slice(fin).includes("wallet?.close()"));
+});
