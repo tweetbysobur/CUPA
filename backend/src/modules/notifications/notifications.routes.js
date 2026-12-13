@@ -85,7 +85,7 @@ export function createTelegramWebhookRouter(deps) {
     try {
       for (const m of out.messages) {
         if (m.document) await sender.sendDocument(out.chatId, m.document, m.caption);
-        else await sender.sendMessage(out.chatId, m.text);
+        else await sender.sendMessage(out.chatId, m.text, { buttons: m.buttons ?? null });
         sent += 1;
       }
     } catch (err) {

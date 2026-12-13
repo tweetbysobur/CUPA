@@ -8,6 +8,7 @@
 // address beyond what the finding title already shows, no secrets.
 
 import { planDeliveries } from './delivery.js';
+import { guardianPathForFinding } from './guardian-link.js';
 
 const RANK = { informational: 0, low: 1, medium: 2, high: 3, critical: 4 };
 const LABEL = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low', informational: 'Informational' };
@@ -19,12 +20,14 @@ export function buildNotifications({ userId, walletId, networkName, opened = [],
   const link = `/wallets/${walletId}`;
   const where = networkName ? ` on ${networkName}` : '';
   const out = [];
+  // A finding about one approval or delegate opens Approval Guardian on it; the rest open the wallet.
+  const linkFor = (f) => guardianPathForFinding(f, walletId) ?? link;
   for (const f of opened) {
-    out.push({ userId, findingId: f.id, kind: 'finding_opened', severity: f.severity, link, dedupKey: `finding:${f.id}:opened`,
+    out.push({ userId, findingId: f.id, kind: 'finding_opened', severity: f.severity, link: linkFor(f), dedupKey: `finding:${f.id}:opened`,
       title: `${LABEL[f.severity]} ${CLASS[f.classification].toLowerCase()}${where}`, body: `${f.title}${f.uncertaintyNote ? ` ${f.uncertaintyNote}` : ''}` });
   }
   for (const f of escalated) {
-    out.push({ userId, findingId: f.id, kind: 'finding_escalated', severity: f.severity, link, dedupKey: `finding:${f.id}:severity:${f.severity}`,
+    out.push({ userId, findingId: f.id, kind: 'finding_escalated', severity: f.severity, link: linkFor(f), dedupKey: `finding:${f.id}:severity:${f.severity}`,
       title: `Now ${LABEL[f.severity].toLowerCase()}${where}`, body: f.title });
   }
   for (const f of resolved) {

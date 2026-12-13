@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useParams } from "next/navigation";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -14,7 +15,7 @@ import { apiGet, apiRequest } from "@/lib/api";
 import { currentWalletConnect } from "@/lib/appkit";
 import { connectedAccounts, ensureChain, isUserRejection, provider, sendTransaction, setWalletConnectProvider } from "@/lib/evm-wallet";
 import * as sol from "@/lib/solana-wallet";
-import { actionStatus, allowanceText, APPROVAL_STATE, newIdempotencyKey, TERMINAL, unitsText } from "@/lib/guardian";
+import { actionStatus, allowanceText, APPROVAL_STATE, findTarget, newIdempotencyKey, targetFromSegments, TERMINAL, unitsText } from "@/lib/guardian";
 import { guardianSummary } from "@/lib/result-summary";
 import { formatDateTime, reasonText, shortAddress, walletFailure } from "@/lib/wallets";
 
@@ -244,13 +245,18 @@ function Field({ label, children }) {
   );
 }
 
-function ApprovalItem({ a, connected, walletId, walletAddress, connector, onDone }) {
+function ApprovalItem({ a, connected, walletId, walletAddress, connector, onDone, highlight = false }) {
   const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  // Opened from an alert: bring this approval into view once.
+  useEffect(() => {
+    if (highlight) ref.current?.scrollIntoView({ block: "center" });
+  }, [highlight]);
   const s = APPROVAL_STATE[a.state];
   const delegate = a.kind === "delegate";
   const risky = a.state === "active" && (a.isUnlimited || delegate);
   return (
-    <li className={`rounded-lg border bg-surface p-4 ${risky ? "border-warning/40" : "border-border"}`}>
+    <li ref={ref} data-testid={highlight ? "guardian-target" : undefined} className={`scroll-mt-24 rounded-lg border bg-surface p-4 ${highlight ? "border-brand ring-2 ring-brand/20" : risky ? "border-warning/40" : "border-border"}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-[15px] font-semibold text-fg">{delegate ? "Token account delegate" : `${a.token.symbol ?? "Token"} approval`}</p>
@@ -288,12 +294,51 @@ function ApprovalItem({ a, connected, walletId, walletAddress, connector, onDone
   );
 }
 
+function approvalName(a) {
+  if (a.kind === "delegate") return `Delegate ${shortAddress(a.spender.address)} on token account ${shortAddress(a.token.address)}`;
+  return `${a.token.symbol ?? shortAddress(a.token.address)} approval to ${a.spender.name ?? shortAddress(a.spender.address)}`;
+}
+
+// What happened to the approval an alert pointed at, in one line, read from the chain just now.
+function TargetNote({ found, target, connected, walletId }) {
+  const name = found.item ? approvalName(found.item) : `${shortAddress(target.token)}${target.spender ? ` to ${shortAddress(target.spender)}` : ""}`;
+  const text = {
+    found: connected
+      ? "Still active on-chain. Press Revoke on it below, then approve in your own wallet. CUPA never signs for you."
+      : "Still active on-chain. This wallet is watch-only, so connect it first, then revoke it here.",
+    not_active: "It reads zero on-chain now, so there is nothing to revoke.",
+    unknown: "Its allowance could not be read on-chain just now. Read again before you decide.",
+    gone: "CUPA no longer finds it among this wallet's approvals. It may already be revoked.",
+    unreadable: `CUPA could not read ${found.network?.name ?? "this network"} just now, so it cannot tell whether this is still active. Read again in a minute.`,
+    no_network: "This wallet does not watch that network in CUPA, so Approval Guardian cannot read it.",
+  }[found.status];
+  if (!text) return null;
+  const tone = { found: "warning", not_active: "success" }[found.status] ?? "unavailable";
+  return (
+    <div role="status" data-testid="guardian-target-note" className="rounded-lg border border-border bg-surface px-4 py-3">
+      <p className="text-[13px] text-fg-2">From your alert</p>
+      <p className="mt-0.5 text-sm font-medium text-fg">{name}</p>
+      <p className="mt-1 text-sm text-fg-2">
+        <Status tone={tone}>{text}</Status>
+      </p>
+      {found.status === "found" && !connected && walletId && (
+        <Link href={`/wallets/${walletId}`} className="mt-2 inline-flex text-[13px] font-medium text-accent hover:underline">
+          Connect wallet to revoke
+        </Link>
+      )}
+    </div>
+  );
+}
+
 export function ApprovalGuardian() {
   const session = useSession();
   const verified = session.user?.verified === true;
   const [wallets, setWallets] = useState(null);
   const [walletId, setWalletId] = useState(null);
   const [state, setState] = useState({ loading: false, data: null, error: null });
+  const params = useParams();
+  const target = useMemo(() => targetFromSegments(params?.target), [params]);
+  const [missingWallet, setMissingWallet] = useState(false);
 
   useEffect(() => {
     if (!verified) return;
@@ -301,9 +346,13 @@ export function ApprovalGuardian() {
       const r = await apiGet("/v1/wallets?limit=100");
       const list = r.kind === "ok" ? r.data.items.filter((w) => ["evm", "solana"].includes(w.ecosystem)) : [];
       setWallets(list);
-      if (list.length) setWalletId(list[0].id);
+      // Opened from an alert: start on that wallet when it is still in this account.
+      const fromAlert = target && list.find((w) => w.id === target.walletId);
+      setMissingWallet(Boolean(target && r.kind === "ok" && !fromAlert));
+      if (fromAlert) setWalletId(fromAlert.id);
+      else if (list.length) setWalletId(list[0].id);
     })();
-  }, [verified]);
+  }, [verified, target]);
 
   const latest = useRef(0);
   const load = useCallback(async () => {
@@ -335,8 +384,18 @@ export function ApprovalGuardian() {
 
   const d = state.data;
   const current = wallets.find((w) => w.id === walletId);
+  // The approval from the alert, once this wallet's read is in. Only on the alert's wallet.
+  const onTarget = Boolean(target && d && d.walletId === target.walletId);
+  const found = onTarget && target.token ? findTarget(d, target) : null;
+  const targetId = found?.item?.id ?? null;
   return (
     <div className="space-y-4">
+      {missingWallet && (
+        <p role="status" data-testid="guardian-target-missing" className="rounded-lg border border-border bg-surface px-4 py-3 text-sm text-fg-2">
+          The wallet from your alert is not in this CUPA account. Check that you signed in to the account that got the alert.
+        </p>
+      )}
+      {found && !state.loading && <TargetNote found={found} target={target} connected={d.connected} walletId={d.walletId} />}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div role="group" aria-label="Wallet" className="flex flex-wrap gap-2">
           {wallets.map((w) => (
@@ -386,7 +445,7 @@ export function ApprovalGuardian() {
                 <h3 className="text-[13px] font-semibold text-fg">{n.ecosystem === "solana" ? "Token accounts with a delegate" : "Approvals"}</h3>
                 <ul className="mt-2 space-y-3">
                   {n.items.map((a) => (
-                    <ApprovalItem key={a.id} a={a} connected={d.connected} walletId={d.walletId} walletAddress={current?.address} connector={current?.connection?.connector} onDone={load} />
+                    <ApprovalItem key={a.id} a={a} connected={d.connected} walletId={d.walletId} walletAddress={current?.address} connector={current?.connection?.connector} onDone={load} highlight={a.id === targetId} />
                   ))}
                 </ul>
               </div>

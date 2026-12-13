@@ -18,6 +18,7 @@
 
 import { heldTokenSecurity, walletAddressReputation } from '../security/rules.js';
 import { planDeliveries } from './delivery.js';
+import { guardianPath } from './guardian-link.js';
 
 export const MAX_ACTIVITY_ALERTS = 10;
 export const MAX_RISK_LOOKUPS = 5;
@@ -149,7 +150,7 @@ export function activityItems(events, { ecosystem, nativeSymbol }) {
     } else if (e.eventType === 'approval_removed') {
       items.push({ kind: 'approval_removed', at: null, ids: [e.id], token: v.token ?? {}, spender: v.spender ?? {}, txHash: null });
     } else if (e.eventType === 'delegate_observed') {
-      items.push({ kind: 'delegate', at: null, ids: [e.id], mint: v.mint ?? null, delegate: v.delegate ?? null, amount: formatUnits(v.delegatedAmount, v.decimals), txHash: null });
+      items.push({ kind: 'delegate', at: null, ids: [e.id], tokenAccount: v.tokenAccount ?? null, mint: v.mint ?? null, delegate: v.delegate ?? null, amount: formatUnits(v.delegatedAmount, v.decimals), txHash: null });
     } else if (e.eventType === 'delegate_removed') {
       items.push({ kind: 'delegate_removed', at: null, ids: [e.id], delegate: v.delegate ?? null, txHash: null });
     }
@@ -205,6 +206,13 @@ function partsText(parts) {
   return `${amountOf(parts[0])} and ${parts.length - 1} more token${parts.length > 2 ? 's' : ''}`;
 }
 
+// A new approval or delegate opens Approval Guardian on it, so the user can revoke it there.
+function linkFor(item, { walletId, networkId }) {
+  if (item.kind === 'approval') return guardianPath({ walletId, networkId, token: item.token?.address, spender: item.spender?.address }) ?? `/wallets/${walletId}`;
+  if (item.kind === 'delegate') return guardianPath({ walletId, networkId, token: item.tokenAccount, spender: item.delegate }) ?? `/wallets/${walletId}`;
+  return `/wallets/${walletId}`;
+}
+
 /** The notification row for one item. Text comes from provider fields and fixed wording only. */
 export function activityNotification(item, risk, { userId, walletId, walletName, networkId, networkName, ecosystem }) {
   const where = ` on ${networkName}`;
@@ -252,7 +260,7 @@ export function activityNotification(item, risk, { userId, walletId, walletName,
 
   const severity = risk?.risky ? risk.severity : 'informational';
   return {
-    userId, findingId: null, kind: 'activity', severity, link: `/wallets/${walletId}`,
+    userId, findingId: null, kind: 'activity', severity, link: linkFor(item, { walletId, networkId }),
     dedupKey: `activity:${item.ids.slice().sort()[0]}`,
     title: title.slice(0, 300), body: lines.join('\n').slice(0, 2000),
   };

@@ -12,6 +12,7 @@ import { investigationDto } from '../investigator/investigator.service.js';
 import { ACTIVE_WALLETS, isVerifiedAccount } from '../auth/wallet-auth.js';
 import { registerBody } from '../wallets/wallet.validation.js';
 import { b } from './telegram-format.js';
+import { buttonUrl, guardianPath } from './guardian-link.js';
 
 const SEVERITY_LABEL = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low', informational: 'Informational' };
 const CATEGORY_LABEL = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low', informational: 'No indicators' };
@@ -314,12 +315,24 @@ export function createTelegramBot({ prisma, limiter = null, services, log = null
       if (active.length > 8) lines.push(`${active.length - 8} more in Approval Guardian.`);
     }
     for (const n of unread) lines.push('', `${n.name}: could not be read just now. That is not a sign there are none.`);
+    const buttons = [];
     if (active.length) {
+      const shown = active.slice(0, 8);
       lines.push('', g.connected
-        ? `${b('To revoke:')} open ${inApp('/guardian', 'Approval Guardian in CUPA')} and press Revoke. You sign it in your own wallet. CUPA never signs for you.`
+        ? `${b('To revoke:')} ${buttonUrl(appUrl, '/guardian') ? 'tap a button below, or open' : 'open'} ${inApp(guardianPath({ walletId: pick.wallet.id }), 'Approval Guardian in CUPA')} and press Revoke. You sign it in your own wallet. CUPA never signs for you.`
         : `${b('To revoke:')} this wallet is watch-only. Connect it on its page in CUPA first${appUrl ? ` (${appUrl}/wallets/${pick.wallet.id})` : ''}, then press Revoke in Approval Guardian.`);
+      if (g.connected) {
+        for (const a of shown) {
+          const url = buttonUrl(appUrl, guardianPath({ walletId: pick.wallet.id, networkId: a.networkId, token: a.token.address, spender: a.spender.address }));
+          const what = a.kind === 'delegate' ? `delegate ${short(a.spender.address)}` : `${a.token.symbol ?? short(a.token.address)} · ${a.spender.name ?? short(a.spender.address)}`;
+          if (url) buttons.push([{ text: `Revoke ${what}`.slice(0, 60), url }]);
+        }
+      } else {
+        const url = buttonUrl(appUrl, `/wallets/${pick.wallet.id}`);
+        if (url) buttons.push([{ text: 'Connect wallet to revoke', url }]);
+      }
     }
-    return lines.join('\n');
+    return { text: lines.join('\n'), buttons: buttons.length ? buttons : null };
   }
 
   const EVM_RE = /^0x[0-9a-fA-F]{40}$/;
@@ -547,7 +560,13 @@ export function createTelegramBot({ prisma, limiter = null, services, log = null
           case 'wallets': return chunkText(await walletsText(auth)).map((t) => ({ text: t }));
           case 'portfolio': return [{ text: await portfolioText(auth) }];
           case 'findings': return [{ text: await findingsText(auth) }];
-          case 'approvals': return chunkText(await approvalsText(auth, cmd.args)).map((t) => ({ text: t }));
+          case 'approvals': {
+            const r = await approvalsText(auth, cmd.args);
+            if (typeof r === 'string') return chunkText(r).map((t) => ({ text: t }));
+            // The buttons go under the last part, after the list they act on.
+            const parts = chunkText(r.text);
+            return parts.map((t, i) => (i === parts.length - 1 && r.buttons ? { text: t, buttons: r.buttons } : { text: t }));
+          }
           case 'check': return [{ text: await checkText(auth, cmd.args) }];
           case 'add': return [{ text: await addText(auth, cmd.args) }];
           case 'monitor': return [{ text: await monitorText(auth, cmd.args) }];

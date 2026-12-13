@@ -11,7 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { VerifyEmailNotice } from "@/components/wallets/verify-email-notice";
 import { apiGet, apiRequest } from "@/lib/api";
 import { channelBlocker, channelSummary, CHANNEL_LABEL } from "@/lib/channels";
-import { alertLabel, bodyLines, formatTime, groupByDay } from "@/lib/notifications";
+import { alertActions, alertLabel, bodyLines, formatTime, groupByDay } from "@/lib/notifications";
 import { SEVERITY_LABEL } from "@/lib/security";
 import { walletFailure } from "@/lib/wallets";
 
@@ -156,6 +156,7 @@ function Delivery({ session }) {
 
 function AlertRow({ n, onRead }) {
   const label = alertLabel(n, SEVERITY_LABEL);
+  const actions = alertActions(n);
   return (
     <li className="relative flex gap-4 px-5 py-4">
       {!n.read && <span aria-hidden="true" className="absolute inset-y-4 left-0 w-0.5 rounded-full bg-brand" />}
@@ -178,12 +179,18 @@ function AlertRow({ n, onRead }) {
             )}
           </div>
         )}
-        {(n.link || !n.read) && (
-          <div className="mt-2.5 flex flex-wrap gap-4 text-[13px]">
-            {n.link && (
-              <Link href={n.link} className="font-medium text-brand-strong hover:underline">
-                Open wallet
-              </Link>
+        {(actions.length > 0 || !n.read) && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-4 text-[13px]">
+            {actions.map((a) =>
+              a.primary ? (
+                <Link key={a.href} href={a.href} data-testid="alert-revoke" className="inline-flex min-h-8 items-center rounded-md bg-accent px-3 font-medium text-on-brand transition-colors hover:bg-brand-strong">
+                  {a.label}
+                </Link>
+              ) : (
+                <Link key={a.href} href={a.href} className="font-medium text-brand-strong hover:underline">
+                  {a.label}
+                </Link>
+              ),
             )}
             {!n.read && (
               <button type="button" onClick={() => onRead(n.id)} className="text-fg-2 hover:text-fg">

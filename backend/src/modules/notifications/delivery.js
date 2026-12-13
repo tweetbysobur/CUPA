@@ -4,6 +4,7 @@
 // and records the outcome. A delivery failure never changes the notification or the finding.
 // Messages are built from the stored notification only, plus a link to the app.
 import { b } from './telegram-format.js';
+import { alertButtons } from './guardian-link.js';
 
 const RANK = { informational: 0, low: 1, medium: 2, high: 3, critical: 4 };
 export const MAX_ATTEMPTS = 3;
@@ -67,7 +68,7 @@ export function createDeliverer({ prisma, email, telegram, appUrl, from, now = (
             if (!telegram?.configured) { await settle(d.id, attempts, 'telegram_not_configured', true); failed += 1; continue; }
             const link = await prisma.telegramLink.findUnique({ where: { userId: n.userId } });
             if (!link) { await settle(d.id, attempts, 'telegram_not_linked', true); failed += 1; continue; }
-            await telegram.sendMessage(link.chatId.toString(), telegramAlertText(n, appUrl));
+            await telegram.sendMessage(link.chatId.toString(), telegramAlertText(n, appUrl), { buttons: alertButtons(n, appUrl) });
           }
           await settle(d.id, attempts, null, false);
           sent += 1;

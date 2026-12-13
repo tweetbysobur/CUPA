@@ -51,3 +51,25 @@ export function formatTime(iso) {
   if (Number.isNaN(d.getTime())) return null;
   return d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 }
+
+const GUARDIAN_APPROVAL = /^\/guardian\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)?$/;
+const GUARDIAN_WALLET = /^\/guardian\/([A-Za-z0-9_-]+)/;
+const WALLET_LINK = /^\/wallets\/([A-Za-z0-9_-]+)$/;
+
+// The links under an alert row, the main one first. Same rules as the Telegram button:
+// an alert about one approval opens it in Approval Guardian; a risky transaction adds
+// Check approvals beside Open wallet; everything else opens the wallet.
+export function alertActions(n) {
+  const link = String(n?.link ?? "");
+  if (GUARDIAN_APPROVAL.test(link)) {
+    const walletId = GUARDIAN_WALLET.exec(link)[1];
+    return [{ label: "Revoke in Approval Guardian", href: link, primary: true }, { label: "Open wallet", href: `/wallets/${walletId}` }];
+  }
+  const g = GUARDIAN_WALLET.exec(link);
+  if (g) return [{ label: "Open Approval Guardian", href: link, primary: true }, { label: "Open wallet", href: `/wallets/${g[1]}` }];
+  const w = WALLET_LINK.exec(link);
+  if (w && n.kind === "activity" && (n.severity === "high" || n.severity === "critical")) {
+    return [{ label: "Open wallet", href: link }, { label: "Check approvals", href: `/guardian/${w[1]}` }];
+  }
+  return link.startsWith("/") && !link.startsWith("//") ? [{ label: "Open wallet", href: link }] : [];
+}
