@@ -31,6 +31,7 @@ import { enqueueDelivery, registerNotificationJobs } from './modules/notificatio
 import { createTelegramSender } from './modules/notifications/telegram.js';
 import { sendInvestigationToTelegram } from './modules/notifications/telegram-bot.js';
 import { notifyFindingChanges } from './modules/notifications/notifier.js';
+import { notifyActivity } from './modules/notifications/activity.js';
 
 async function main() {
   let config;
@@ -49,13 +50,17 @@ async function main() {
   const registry = createJobRegistry();
   const queue = createJobQueue({ prisma, registry });
   const providers = createProviderRegistry(createProviderAdapters(config));
+  const monitorRetrieval = createWalletDataRetrieval({ registry: providers });
+  const activityLog = logger.child({ module: 'activity' });
   const monitor = createMonitor({
     prisma,
-    retrieval: createWalletDataRetrieval({ registry: providers }),
+    retrieval: monitorRetrieval,
     registry: providers,
     queue,
     options: config.monitoring,
     log: logger.child({ module: 'monitoring' }),
+    // Live alerts for what a monitored address just did: received, sent, swapped, approved.
+    onActivity: ({ walletNetwork, runId }) => notifyActivity({ prisma, retrieval: monitorRetrieval, walletNetwork, runId, log: activityLog }),
   });
   const { scheduleIntervalMs } = config.monitoring;
   // Background assessments wait in the GoPlus request queue, so they get a longer timeout than live API calls.

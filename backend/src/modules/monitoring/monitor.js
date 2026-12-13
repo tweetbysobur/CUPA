@@ -53,7 +53,9 @@ export function statusFor({ lastSuccessAt, outcome, nowMs, expectedDelayMs }) {
   return 'active';
 }
 
-export function createMonitor({ prisma, retrieval, registry, queue, options = {}, now = () => new Date(), log }) {
+// onActivity: optional, called with { walletNetwork, runId } after a run stored new events.
+// It sends live activity alerts. Its failure is logged and never fails the monitoring run.
+export function createMonitor({ prisma, retrieval, registry, queue, options = {}, now = () => new Date(), log, onActivity = null }) {
   const o = { ...MONITORING_DEFAULTS, ...options };
   const expectedDelayMs = o.intervalMs * 3;
 
@@ -307,6 +309,13 @@ export function createMonitor({ prisma, retrieval, registry, queue, options = {}
       return inserted.count;
     });
     log?.info({ walletNetworkId: wn.id, networkId: wn.networkId, runStatus, status, events: events.length, stored }, 'monitoring check');
+    if (onActivity && stored > 0) {
+      try {
+        await onActivity({ walletNetwork: wn, runId });
+      } catch (err) {
+        log?.warn?.({ walletNetworkId: wn.id, err: err?.message }, 'activity alerts failed');
+      }
+    }
     return { status: runStatus, monitoringStatus: status, eventsSeen: events.length, eventsStored: stored };
   }
 

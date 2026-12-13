@@ -13,13 +13,17 @@ export async function planDeliveries(tx, { userId, dedupKeys }) {
   if (!dedupKeys.length) return 0;
   const prefs = await tx.notificationPreference.findMany({ where: { userId, channel: { in: ['email', 'telegram'] }, enabled: true } });
   if (!prefs.length) return 0;
-  const notes = await tx.notification.findMany({ where: { userId, dedupKey: { in: dedupKeys } }, select: { id: true, severity: true } });
+  const notes = await tx.notification.findMany({ where: { userId, dedupKey: { in: dedupKeys } }, select: { id: true, severity: true, kind: true } });
   const link = prefs.some((p) => p.channel === 'telegram') ? await tx.telegramLink.findUnique({ where: { userId } }) : null;
   const rows = [];
   for (const p of prefs) {
     if (p.channel === 'telegram' && !link) continue;
     const min = RANK[p.settings?.minSeverity] ?? RANK.medium;
-    for (const n of notes) if ((RANK[n.severity] ?? 0) >= min) rows.push({ notificationId: n.id, channel: p.channel });
+    // Routine wallet activity has no risk level: the user chose it with the activity switch, so
+    // Telegram gets it whatever the minimum severity. Risky activity is high and passes anyway.
+    for (const n of notes) {
+      if ((RANK[n.severity] ?? 0) >= min || (n.kind === 'activity' && p.channel === 'telegram')) rows.push({ notificationId: n.id, channel: p.channel });
+    }
   }
   if (!rows.length) return 0;
   return (await tx.notificationDelivery.createMany({ data: rows, skipDuplicates: true })).count;

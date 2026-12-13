@@ -16,7 +16,8 @@ Live app: https://usecupa.vercel.app
 - Threat Centre. Open and resolved findings across all your wallets, worst first.
 - Continuous monitoring. A background worker polls your wallets and records new activity.
 - Notifications. In the app and on Telegram. Email alerts are coming soon: they wait for an email provider.
-- Telegram bot. Link a chat in Settings, then use /scan, /wallets, /portfolio, /findings, /approvals, /check, /add, /alerts, /alerts_on, /alerts_off, /ask, /answer, /report and /help. Replies lead with the verdict in bold.
+- Live activity alerts. With monitoring on, each send, receive, swap and approval of a wallet becomes an alert in Notifications and Telegram. The token received or bought and, on EVM, the other address are checked with GoPlus; a high result marks the alert as risky.
+- Telegram bot. Link a chat in Settings, then use /scan, /wallets, /portfolio, /findings, /approvals, /check, /add, /monitor, /alerts, /alerts_on, /alerts_off, /ask, /answer, /report and /help. Replies lead with the verdict in bold.
 - AI Security Investigator. Ask a question in plain language. A language model plans the checks, calls read-only tools and writes an evidence report. It never replaces the deterministic checks.
 - Approval Guardian. Prepare an approve(0) revoke for an EVM token approval or an SPL Revoke on Solana. You sign it.
 - Safe Trade. Decode a transaction before you sign. See address and token checks and a simulation result next to the evidence.
