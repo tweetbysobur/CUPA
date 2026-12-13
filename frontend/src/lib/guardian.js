@@ -44,3 +44,40 @@ export function unitsText(raw, decimals) {
 export function newIdempotencyKey() {
   return typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}-key`;
 }
+
+// The approval an alert points at, from the /guardian/<wallet>[/<network>/<token>[/<spender>]]
+// path segments. Null parts stay null. Anything that is not a plain segment is ignored.
+const SEG = /^[A-Za-z0-9_-]{1,100}$/;
+export function targetFromSegments(segments) {
+  const s = (Array.isArray(segments) ? segments : []).map((x) => decodeURIComponent(String(x)));
+  if (!s.length || !SEG.test(s[0])) return null;
+  const ok = (i) => (s[i] && SEG.test(s[i]) ? s[i] : null);
+  const networkId = ok(1);
+  const token = networkId ? ok(2) : null;
+  return { walletId: s[0], networkId: token ? networkId : null, token, spender: token ? ok(3) : null };
+}
+
+const same = (a, b, evm) => (evm ? String(a).toLowerCase() === String(b).toLowerCase() : String(a) === String(b));
+
+// Where the approval named by an alert stands in what Approval Guardian read just now:
+//   wallet:      the link names only the wallet
+//   found:       the approval, active, with or without an open action
+//   not_active:  read on-chain at zero, so already revoked
+//   unknown:     listed but its allowance could not be read now
+//   gone:        a complete read no longer lists it
+//   unreadable:  the network could not be read, so CUPA cannot tell
+//   no_network:  the wallet does not watch that network
+export function findTarget(data, target) {
+  if (!target?.token || !data) return { status: "wallet" };
+  const n = data.networks?.find((x) => x.networkId === target.networkId);
+  if (!n) return { status: "no_network" };
+  const evm = n.ecosystem !== "solana";
+  const item = n.items.find((a) => same(a.token.address, target.token, evm) && (!target.spender || same(a.spender.address, target.spender, evm)));
+  if (item) {
+    if (item.state === "active") return { status: "found", item, network: n };
+    if (item.state === "revoked") return { status: "not_active", item, network: n };
+    return { status: "unknown", item, network: n };
+  }
+  if (n.list?.status === "unavailable") return { status: "unreadable", network: n };
+  return { status: "gone", network: n };
+}

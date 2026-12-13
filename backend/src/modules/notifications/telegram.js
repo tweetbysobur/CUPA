@@ -17,28 +17,49 @@ export class TelegramDeliveryError extends Error {
   }
 }
 
+// Telegram's reply_markup for rows of { text, url } buttons, or null. Only http(s) URLs pass.
+export function inlineKeyboard(rows) {
+  if (!Array.isArray(rows)) return null;
+  const clean = rows
+    .map((row) => (Array.isArray(row) ? row : []).filter((x) => x && typeof x.text === 'string' && x.text.trim() && typeof x.url === 'string' && /^https?:\/\//.test(x.url)).map((x) => ({ text: x.text.slice(0, 64), url: x.url })))
+    .filter((row) => row.length);
+  return clean.length ? { inline_keyboard: clean.slice(0, 20) } : null;
+}
+
 export function createTelegramSender({ botToken, fetchImpl = fetch, timeoutMs = 15000 }) {
+  async function post(method, body) {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), timeoutMs);
+    try {
+      return await fetchImpl(`https://api.telegram.org/bot${botToken}/${method}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: ctl.signal,
+      });
+    } catch {
+      // The URL holds the token. The error text is never passed on.
+      throw new TelegramDeliveryError('Telegram could not be reached.');
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   return {
     configured: Boolean(botToken),
-    async sendMessage(chatId, text) {
+    // buttons: optional inline keyboard rows of { text, url }. Telegram refuses a whole message
+    // when one button URL is invalid, so a 400 with buttons is sent once more without them:
+    // the link is in the text too, and the alert must not be lost over a button.
+    async sendMessage(chatId, text, { buttons = null } = {}) {
       if (!botToken) throw new TelegramDeliveryError('Telegram is not configured.', { permanent: true });
-      const ctl = new AbortController();
-      const timer = setTimeout(() => ctl.abort(), timeoutMs);
-      let res;
-      try {
-        res = await fetchImpl(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ chat_id: String(chatId), text: toTelegramHtml(String(text).slice(0, 4000)), parse_mode: 'HTML', disable_web_page_preview: true }),
-          signal: ctl.signal,
-        });
-      } catch {
-        // The URL holds the token. The error text is never passed on.
-        throw new TelegramDeliveryError('Telegram could not be reached.');
-      } finally {
-        clearTimeout(timer);
-      }
+      const payload = { chat_id: String(chatId), text: toTelegramHtml(String(text).slice(0, 4000)), parse_mode: 'HTML', disable_web_page_preview: true };
+      const markup = inlineKeyboard(buttons);
+      const res = await post('sendMessage', markup ? { ...payload, reply_markup: markup } : payload);
       if (res.ok) return;
+      if (markup && res.status === 400) {
+        const again = await post('sendMessage', payload);
+        if (again.ok) return;
+        throw new TelegramDeliveryError(`Telegram answered HTTP ${again.status}.`, { permanent: again.status === 400 || again.status === 403 || again.status === 404 });
+      }
       // 400 and 403: the chat is gone or the user blocked the bot. Retrying will not help.
       throw new TelegramDeliveryError(`Telegram answered HTTP ${res.status}.`, { permanent: res.status === 400 || res.status === 403 || res.status === 404 });
     },
@@ -120,7 +141,8 @@ export function createTelegramLinks({ prisma, config, audit = noopAudit, bot = n
       const chatId = msg.chat.id;
       const out = (messages) => {
         const first = messages.find((x) => x.text);
-        return { status: 200, chatId, messages, reply: first ? { method: 'sendMessage', chat_id: chatId, text: toTelegramHtml(first.text), parse_mode: 'HTML' } : null };
+        const markup = first ? inlineKeyboard(first.buttons) : null;
+        return { status: 200, chatId, messages, reply: first ? { method: 'sendMessage', chat_id: chatId, text: toTelegramHtml(first.text), parse_mode: 'HTML', ...(markup ? { reply_markup: markup } : {}) } : null };
       };
       const send = (text) => out([{ text }]);
       const m = START_RE.exec(msg.text.trim());

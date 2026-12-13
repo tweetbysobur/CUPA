@@ -246,12 +246,13 @@ export const FEATURE_DETAILS = {
       <p>Turn on monitoring for a wallet and CUPA looks about every 5 minutes. Each time the wallet receives, sends or swaps, or grants or removes an approval, you get an alert in Notifications and, when it is on, in Telegram.</p>
       <p>Each new transfer or swap gets a quick check: the token received or bought is checked with GoPlus for scam flags such as a honeypot, and on EVM networks the other address is checked for reports such as phishing. A high result marks the alert as risky. These are reports from GoPlus, which CUPA has not confirmed itself. When a check cannot run, the alert says so.</p>
       <p>The Wallet activity switch in Notifications turns off routine activity alerts. Risky transactions still alert you.</p>
+      <p>An alert about one approval or token delegate has a Revoke in Approval Guardian button, in Telegram and in Notifications. It opens Approval Guardian on that wallet and that approval, read on-chain again. If it is already zero or no longer listed, the page says so. A watch-only wallet must be connected first. A risky transaction has a Check approvals button for the same wallet. The button only opens the page: you still press Revoke and approve the transaction in your own wallet.</p>
       <H2>Using the Telegram bot</H2>
       <p>Once your chat is linked, the CUPA bot reads your account the same way the app does. Send it a command:</p>
       <ul className="list-disc space-y-2 pl-5 marker:text-brand">
         <li>/wallets shows your saved wallets with the score on each network.</li>
         <li>/portfolio shows your total value and largest holdings, read live.</li>
-        <li>/approvals and a wallet number lists its approvals or token delegates. Revoking is done in Approval Guardian, signed in your own wallet.</li>
+        <li>/approvals and a wallet number lists its approvals or token delegates, with a Revoke button under each that opens it in Approval Guardian. You sign the revoke in your own wallet.</li>
         <li>/check and a wallet number runs its security checks now. /add and an address starts watching it, with live monitoring on.</li>
         <li>/monitor and a wallet number turns live activity alerts on for it. Add off to stop them.</li>
         <li>/findings lists open findings, worst first.</li>
