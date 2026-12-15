@@ -1,10 +1,35 @@
 # CUPA
 
-CUPA is an autonomous security and intelligence agent for digital assets. It watches your wallets, investigates suspicious tokens and contracts, flags dangerous permissions, and checks a transaction before you sign it.
+CUPA checks a crypto wallet or token for danger before you lose money. It is built Solana first, and it also covers Ethereum, Base, Arbitrum One, BNB Smart Chain and Polygon PoS.
 
 CUPA never holds keys. It never signs or sends anything. You approve and sign every protective action in your own wallet.
 
 Live app: https://usecupa.vercel.app
+
+## Try it in 5 minutes (for judges)
+
+You do not need to install anything.
+
+1. Free scan, no account. Open the live app and paste an address in the scan box on the home page. Try the USDC token on Solana: `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`. CUPA reads the mint on-chain and adds the GoPlus report. You see a plain verdict and the evidence behind it. Nothing is saved. Scans are limited to 10 an hour per visitor.
+2. Sign in. Use Google, a Solana wallet (Phantom, Solflare, Backpack) or an EVM wallet. A wallet signs one message and never a transaction. Email and password sign-in is switched off.
+3. Add a wallet watch-only. Go to Wallets and paste any public address. CUPA reads balances, prices and activity. It never asks for a seed phrase or a private key.
+4. Look at the results. Overview shows value and open findings. Portfolio shows holdings and concentration. Threat Centre lists findings worst first, each with its evidence, source and time.
+5. Look up a token. Open Tokens and contracts and paste a Solana mint. You get security data, on-chain reads, price and market cap.
+6. Ask the Investigator. Open AI Security Investigator and ask, for example, "What is the market cap of USDC on Solana?" or "Why is my Solana score High?". It runs read-only checks and writes a report with its evidence. You can download it as a PDF.
+7. Check a transaction. Open Safe Trade and paste a transaction before you sign it. CUPA decodes it, checks the addresses and shows a simulation result.
+8. Revoke a risky approval. Open Approval Guardian. For an active approval or delegate, Revoke prepares the transaction. You sign it in your own wallet, and CUPA then verifies the result on-chain. This step needs a connected wallet with a real approval, so it can only be tried on your own wallet.
+
+Real data only. If a provider has no data, CUPA says so and shows no number. Missing data is never shown as safe.
+
+## Where the data comes from
+
+CoinGecko is the primary data source. Alchemy and GoPlus fill the gaps. Solana is the first network everywhere.
+
+- CoinGecko (primary): balances, token prices, market cap and rank, activity and DEX trades, on all six networks.
+- Alchemy (secondary): Solana token accounts, delegates, mint authorities, transaction lookup and simulation. EVM allowances and simulation.
+- GoPlus (secondary): token security signals on Solana and EVM, plus EVM approvals and address reputation.
+
+A language model writes the Investigator report. It does not decide what counts as a finding. The deterministic checks do.
 
 ## What it does
 
