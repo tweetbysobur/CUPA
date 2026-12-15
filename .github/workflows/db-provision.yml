@@ -39,6 +39,6 @@ jobs:
         env:
           PROVISION_ADMIN_URL: ${{ secrets.NEON_PROD_ADMIN_URL }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_PROJECT_ID: prj_PgC95EEFOba7NH9WHSevUbbMqmeQ
-          VERCEL_TEAM_ID: team_ZTwWQfjs4riJvuDBJ3VOTi61
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_TEAM_ID: ${{ secrets.VERCEL_TEAM_ID }}
         run: node scripts/provision-roles.js

@@ -6,7 +6,7 @@ Status: deployed to production at usecupa.vercel.app (frontend and API). The pro
 
 | Item | Value |
 |---|---|
-| Vercel project | `cupa` (prj_PgC95EEFOba7NH9WHSevUbbMqmeQ) |
+| Vercel project | `cupa` |
 | Production domain | usecupa.vercel.app (verified). cupa-sandy.vercel.app also attached. |
 | Vercel team | gentle s' projects (omnichatdev) |
 | Git connection | Connected to tweetbysobur/CUPA. Production branch `main`. Preview: all other branches. |
@@ -179,7 +179,7 @@ Rollback for this release:
 
 The `cupa_migrate` password is never stored. Each run sets a new one. Re-running also rotates the runtime passwords.
 
-Secrets: `NEON_PROD_ADMIN_URL` (Neon `main` branch, owner role, direct) and `VERCEL_TOKEN`.
+Secrets: `NEON_PROD_ADMIN_URL` (Neon `main` branch, owner role, direct), `VERCEL_TOKEN`, `VERCEL_PROJECT_ID` and `VERCEL_TEAM_ID`. Set all four as secrets of the `production` environment.
 
 The Neon integration keeps its own `DATABASE_URL` (owner role). On Vercel the API never reads it: `src/index.js` reads only `API_DATABASE_URL` and fails to start without it. Local development still uses `DATABASE_URL`.
 
