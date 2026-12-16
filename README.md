@@ -12,6 +12,7 @@ You do not need to install anything.
 
 1. Free scan, no account. Open the live app and paste an address in the scan box on the home page. Try the USDC token on Solana: `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`. CUPA reads the mint on-chain and adds the GoPlus report. You see a plain verdict and the evidence behind it. Nothing is saved. Scans are limited to 10 an hour per visitor.
 2. Sign in. Use Google, a Solana wallet (Phantom, Solflare, Backpack) or an EVM wallet. A wallet signs one message and never a transaction. Email and password sign-in is switched off.
+   A short product tour opens on your first visit. Replay it any time with Take the tour in the sidebar.
 3. Add a wallet watch-only. Go to Wallets and paste any public address. CUPA reads balances, prices and activity. It never asks for a seed phrase or a private key.
 4. Look at the results. Overview shows value and open findings. Portfolio shows holdings and concentration. Threat Centre lists findings worst first, each with its evidence, source and time.
 5. Look up a token. Open Tokens and contracts and paste a Solana mint. You get security data, on-chain reads, price and market cap.
