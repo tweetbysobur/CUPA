@@ -6,6 +6,7 @@ import { MotionConfig } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { AccountMenu } from "@/components/account-menu";
+import { TourLauncher } from "@/components/tour";
 import { NavFooter, NavList } from "@/components/nav-list";
 
 const COLLAPSE_KEY = "cupa:sidebar-collapsed";
@@ -135,6 +136,7 @@ export function AppShell({ children }) {
       </main>
     </div>
     </div>
+    <TourLauncher />
     </MotionConfig>
   );
 }

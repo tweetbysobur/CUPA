@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { useSession } from "@/components/session-provider";
 import { apiGet } from "@/lib/api";
 import { Icon } from "@/components/ui/icon";
+import { startTour } from "@/components/tour";
 import { NAV_BOTTOM, NAV_GROUPS, NAV_TOP, isActive } from "@/lib/navigation";
 
 const ROW = "flex min-h-9 items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px]";
@@ -95,6 +96,7 @@ function NavLink({ item, pathname, collapsed, onNavigate, unread = 0 }) {
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
       title={collapsed ? item.label : undefined}
+      data-tour={item.href === "/" ? "overview" : item.href === "/notifications" ? "notifications" : undefined}
       className={`${ROW} relative transition-colors ${collapsed ? "justify-center" : ""} ${active ? ON : IDLE}`}
     >
       <Icon name={item.icon} className="size-4" />
@@ -146,7 +148,7 @@ function Group({ group, pathname, onNavigate, folded, onToggle, animate }) {
   const holdsActive = group.items.some((i) => i.available && isActive(i.href, pathname));
   const listId = `nav-group-${group.id}`;
   return (
-    <li>
+    <li data-tour={group.id}>
       <button
         type="button"
         onClick={onToggle}
@@ -196,7 +198,7 @@ export function NavList({ onNavigate, collapsed = false }) {
           </li>
         ))}
         {NAV_GROUPS.map((group) => (
-          <li key={group.id} className="border-t border-border-soft pt-1.5 mt-1.5">
+          <li key={group.id} data-tour={group.id} className="border-t border-border-soft pt-1.5 mt-1.5">
             <ul aria-label={group.label} className="space-y-0.5">
               {group.items.map((item) => (
                 <li key={item.href}>
@@ -236,6 +238,20 @@ export function NavFooter({ onNavigate, collapsed = false }) {
       ))}
       <li>
         <NavLink item={{ label: "Help and docs", href: "/docs", icon: "help", available: true }} pathname={pathname} collapsed={collapsed} onNavigate={onNavigate} />
+      </li>
+      <li>
+        <button
+          type="button"
+          onClick={() => {
+            onNavigate?.();
+            startTour();
+          }}
+          title={collapsed ? "Take the tour" : undefined}
+          className={`${ROW} w-full text-left transition-colors ${IDLE} ${collapsed ? "justify-center" : ""}`}
+        >
+          <Icon name="sidebar" className="size-4" />
+          <span className={collapsed ? "sr-only" : "min-w-0 flex-1 leading-snug"}>Take the tour</span>
+        </button>
       </li>
     </ul>
   );
