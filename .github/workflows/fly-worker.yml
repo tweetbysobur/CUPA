@@ -17,7 +17,7 @@ permissions:
 concurrency: fly-worker
 
 env:
-  FLY_APP: ${{ vars.FLY_APP_NAME || 'cupa-worker-tweetbysobur' }}
+  FLY_APP: ${{ vars.FLY_APP_NAME || 'cupa' }}
   FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
 
 jobs:
