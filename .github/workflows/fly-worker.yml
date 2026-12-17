@@ -17,7 +17,7 @@ permissions:
 concurrency: fly-worker
 
 env:
-  FLY_APP: ${{ vars.FLY_APP_NAME || 'cupa-worker' }}
+  FLY_APP: ${{ vars.FLY_APP_NAME || 'cupa-worker-tweetbysobur' }}
   FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
 
 jobs:
@@ -46,7 +46,9 @@ jobs:
           fi
 
       - name: Create the app if missing
-        run: flyctl status --app "$FLY_APP" >/dev/null 2>&1 || flyctl apps create "$FLY_APP" --org personal
+        run: |
+          flyctl auth whoami >/dev/null 2>&1 || { echo "::error::Fly rejected FLY_API_TOKEN. Make a new token under Account, Access Tokens and copy all of it, including FlyV1 at the start."; exit 1; }
+          flyctl status --app "$FLY_APP" >/dev/null 2>&1 || flyctl apps create "$FLY_APP" --org personal
 
       - name: Stage worker secrets
         env:
