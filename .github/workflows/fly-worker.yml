@@ -80,6 +80,9 @@ jobs:
       - name: Show the worker machine's state
         # State, restarts and exit codes only. No app logs: this repository's Actions output is public.
         run: |
+          for id in $(flyctl machine list --app "$FLY_APP" --json | jq -r '.[] | select(.state != "started") | .id'); do
+            flyctl machine start "$id" --app "$FLY_APP" || true
+          done
           sleep 45
           flyctl status --app "$FLY_APP"
           for id in $(flyctl machine list --app "$FLY_APP" --json | jq -r '.[].id'); do
