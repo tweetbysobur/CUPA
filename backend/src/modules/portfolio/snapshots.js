@@ -4,7 +4,8 @@
 //     networks that have no snapshot for today and enqueues one job each, spread out so a large
 //     number of wallets does not burst the provider limit. A wallet network that already has today's
 //     snapshot costs no provider call.
-//   portfolio.snapshot: reads native and token balances for one wallet network. It stores a snapshot
+//   portfolio.snapshot: reads native and token balances for one wallet network. A wallet network the
+//     provider reports as holding nothing is skipped for the day (no snapshot, no retry). It stores a snapshot
 //     only when both reads are complete, or when the token read is partial only because the wallet has
 //     more holdings than one read pages (stored as PARTIAL, see history.js). Otherwise the job fails and is retried a few times. If it
 //     still fails the day has a gap. A gap is never filled.
@@ -45,6 +46,16 @@ export function snapshotDiag(n, t) {
     `duplicates=${d.duplicateRows ?? '-'}`,
     `freshness=${d.freshness ?? '-'}`,
   ].join(';');
+}
+
+// True only when the native read found no native row and the token read is complete, timestamped
+// and reports zero holdings: the wallet holds nothing on this network as far as the provider knows.
+export function holdsNothing(n, t) {
+  const d = t?.data;
+  return n?.status === 'unavailable' && n.reason === 'missing_data'
+    && t?.status === 'available' && !!d && d.holdingsReported === 0
+    && Array.isArray(d.items) && d.items.length === 0
+    && d.malformedRows === 0 && d.duplicateRows === 0 && d.freshness === 'provider_timestamp';
 }
 
 export function createSnapshotter({ prisma, retrieval, queue, now = () => new Date(), options = {}, log = null }) {
@@ -91,6 +102,13 @@ export function createSnapshotter({ prisma, retrieval, queue, now = () => new Da
     const n = native.networks[0];
     const t = tokens.networks[0];
     const verdict = snapshotVerdict(n, t);
+    if (!verdict.ok && holdsNothing(n, t)) {
+      // The provider answered, with a timestamp, that this wallet holds no tokens on this network and
+      // has no native balance row. There is nothing to store. No zero snapshot is written, because a
+      // missing native row is not proof of a zero balance, and retrying would only get the same answer.
+      log?.info?.({ snapshotDiag: snapshotDiag(n, t) }, 'balance snapshot skipped: no holdings');
+      return { stored: false, reason: 'no_holdings' };
+    }
     if (!verdict.ok) {
       log?.warn?.({ reason: verdict.reason, snapshotDiag: snapshotDiag(n, t) }, 'balance snapshot not stored');
       if (PERMANENT.has(verdict.reason)) throw new PermanentJobError(`snapshot not possible: ${verdict.reason}`);
