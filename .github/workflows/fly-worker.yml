@@ -47,7 +47,7 @@ jobs:
 
       - name: Create the app if missing
         run: |
-          flyctl auth whoami >/dev/null 2>&1 || { echo "::error::Fly rejected FLY_API_TOKEN. Make a new token under Account, Access Tokens and copy all of it, including FlyV1 at the start."; exit 1; }
+          flyctl auth whoami >/dev/null 2>&1 || echo "::warning::Fly did not accept FLY_API_TOKEN as a personal token. If the next step says unauthorized, make a new token under Account, Access Tokens and copy all of it, including FlyV1 at the start."
           flyctl status --app "$FLY_APP" >/dev/null 2>&1 || flyctl apps create "$FLY_APP" --org personal
 
       - name: Stage worker secrets
