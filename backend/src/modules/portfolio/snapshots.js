@@ -32,6 +32,21 @@ const targetOf = (wn) => ({
   address: wn.wallet.address,
 });
 
+// Counts and reasons only (no addresses, amounts or provider text), so a failed snapshot can be
+// explained from the worker log.
+export function snapshotDiag(n, t) {
+  const d = t?.data ?? {};
+  return [
+    `native=${n?.status ?? 'none'}/${n?.reason ?? '-'}`,
+    `tokens=${t?.status ?? 'none'}/${t?.reason ?? '-'}`,
+    `reported=${d.holdingsReported ?? '-'}`,
+    `returned=${Array.isArray(d.items) ? d.items.length : '-'}`,
+    `malformed=${d.malformedRows ?? '-'}`,
+    `duplicates=${d.duplicateRows ?? '-'}`,
+    `freshness=${d.freshness ?? '-'}`,
+  ].join(';');
+}
+
 export function createSnapshotter({ prisma, retrieval, queue, now = () => new Date(), options = {}, log = null }) {
   const o = { ...SNAPSHOT_DEFAULTS, ...options };
 
@@ -77,7 +92,7 @@ export function createSnapshotter({ prisma, retrieval, queue, now = () => new Da
     const t = tokens.networks[0];
     const verdict = snapshotVerdict(n, t);
     if (!verdict.ok) {
-      log?.warn?.({ reason: verdict.reason }, 'balance snapshot not stored');
+      log?.warn?.({ reason: verdict.reason, snapshotDiag: snapshotDiag(n, t) }, 'balance snapshot not stored');
       if (PERMANENT.has(verdict.reason)) throw new PermanentJobError(`snapshot not possible: ${verdict.reason}`);
       throw new Error(`snapshot read incomplete: ${verdict.reason}`);
     }
