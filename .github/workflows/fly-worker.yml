@@ -76,3 +76,12 @@ jobs:
 
       - name: Deploy one worker machine
         run: flyctl deploy --app "$FLY_APP" --remote-only --ha=false
+
+      - name: Show the worker machine's state
+        # State, restarts and exit codes only. No app logs: this repository's Actions output is public.
+        run: |
+          sleep 45
+          flyctl status --app "$FLY_APP"
+          for id in $(flyctl machine list --app "$FLY_APP" --json | jq -r '.[].id'); do
+            flyctl machine status "$id" --app "$FLY_APP" | sed -n '/Event Logs/,$p' | head -20
+          done
