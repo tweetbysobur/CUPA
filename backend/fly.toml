@@ -1,0 +1,22 @@
+# CUPA background worker on Fly.io. Same image as the Vercel daemon (backend/Dockerfile).
+# No [http_service]: the worker takes no web traffic, it polls the job table in Postgres.
+# Deployed by .github/workflows/fly-worker.yml. The app name comes from that workflow.
+primary_region = "iad" # next to Neon (aws-us-east-1)
+kill_signal = "SIGTERM"
+kill_timeout = 60
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  NODE_ENV = "production"
+  APP_URL = "https://usecupa.vercel.app"
+
+[[vm]]
+  memory = "1gb"
+  cpu_kind = "shared"
+  cpus = 1
+
+[[restart]]
+  policy = "always"
+  retries = 10

@@ -1,0 +1,75 @@
+name: Deploy worker to Fly.io
+
+# Runs the background worker (backend/Dockerfile, node src/worker.js) on Fly.io.
+# Needs the repository secret FLY_API_TOKEN and the worker secrets listed below.
+# One machine only (--ha=false). Job locks keep a second worker safe, but it would double the cost.
+on:
+  push:
+    branches: [fly-worker]
+    paths:
+      - backend/**
+      - .github/workflows/fly-worker.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: fly-worker
+
+env:
+  FLY_APP: ${{ vars.FLY_APP_NAME || 'cupa-worker' }}
+  FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Check required secrets
+        env:
+          WORKER_DATABASE_URL: ${{ secrets.WORKER_DATABASE_URL }}
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+        run: |
+          missing=""
+          [ -n "$FLY_API_TOKEN" ] || missing="$missing FLY_API_TOKEN"
+          [ -n "$WORKER_DATABASE_URL" ] || missing="$missing WORKER_DATABASE_URL"
+          [ -n "$SESSION_SECRET" ] || missing="$missing SESSION_SECRET"
+          if [ -n "$missing" ]; then
+            echo "::error::Add these repository secrets, then re-run:$missing"
+            exit 1
+          fi
+
+      - name: Create the app if missing
+        run: flyctl status --app "$FLY_APP" >/dev/null 2>&1 || flyctl apps create "$FLY_APP" --org personal
+
+      - name: Stage worker secrets
+        env:
+          WORKER_DATABASE_URL: ${{ secrets.WORKER_DATABASE_URL }}
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+          ALCHEMY_API_KEY: ${{ secrets.ALCHEMY_API_KEY }}
+          COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
+          GOPLUS_APP_KEY: ${{ secrets.GOPLUS_APP_KEY }}
+          GOPLUS_APP_SECRET: ${{ secrets.GOPLUS_APP_SECRET }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_BOT_USERNAME: ${{ secrets.TELEGRAM_BOT_USERNAME }}
+          INVESTIGATOR_MODEL_PROVIDER: ${{ secrets.INVESTIGATOR_MODEL_PROVIDER }}
+          INVESTIGATOR_MODEL: ${{ secrets.INVESTIGATOR_MODEL }}
+          INVESTIGATOR_API_KEY: ${{ secrets.INVESTIGATOR_API_KEY }}
+          INVESTIGATOR_BASE_URL: ${{ secrets.INVESTIGATOR_BASE_URL }}
+        run: |
+          # Only non-empty values are sent. Nothing is printed.
+          for name in WORKER_DATABASE_URL SESSION_SECRET ALCHEMY_API_KEY COINGECKO_API_KEY \
+            GOPLUS_APP_KEY GOPLUS_APP_SECRET TELEGRAM_BOT_TOKEN TELEGRAM_BOT_USERNAME \
+            INVESTIGATOR_MODEL_PROVIDER INVESTIGATOR_MODEL INVESTIGATOR_API_KEY INVESTIGATOR_BASE_URL; do
+            value="${!name}"
+            if [ -n "$value" ]; then printf '%s=%s\n' "$name" "$value"; fi
+          done | flyctl secrets import --stage --app "$FLY_APP" >/dev/null
+
+      - name: Deploy one worker machine
+        run: flyctl deploy --app "$FLY_APP" --remote-only --ha=false
