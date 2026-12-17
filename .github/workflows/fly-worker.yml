@@ -69,7 +69,8 @@ jobs:
           for name in WORKER_DATABASE_URL SESSION_SECRET ALCHEMY_API_KEY COINGECKO_API_KEY \
             GOPLUS_APP_KEY GOPLUS_APP_SECRET TELEGRAM_BOT_TOKEN TELEGRAM_BOT_USERNAME \
             INVESTIGATOR_MODEL_PROVIDER INVESTIGATOR_MODEL INVESTIGATOR_API_KEY INVESTIGATOR_BASE_URL; do
-            value="${!name}"
+            # Drop line breaks and outer spaces that come in when a key is pasted on a phone.
+            value="$(printf '%s' "${!name}" | tr -d '\r\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
             if [ -n "$value" ]; then printf '%s=%s\n' "$name" "$value"; fi
           done | flyctl secrets import --stage --app "$FLY_APP" >/dev/null
 
