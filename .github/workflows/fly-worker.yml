@@ -88,3 +88,7 @@ jobs:
           for id in $(flyctl machine list --app "$FLY_APP" --json | jq -r '.[].id'); do
             flyctl machine status "$id" --app "$FLY_APP" | sed -n '/Event Logs/,$p' | head -20
           done
+          # Startup problems by name only (no values, no app output), since this output is public.
+          flyctl logs --app "$FLY_APP" --no-tail 2>/dev/null \
+            | grep -oE '"component":"[a-z]+","status":"[a-z_]+"|[A-Z_]+ (must be|is required|is malformed|is not a valid)[A-Za-z ,]*|P10[0-9]{2}|Authentication failed|Can.t reach database server|ECONNREFUSED|ENOTFOUND' \
+            | sort | uniq -c || true
