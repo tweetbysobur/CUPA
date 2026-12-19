@@ -16,6 +16,9 @@ const CLASS = { confirmed_finding: 'Confirmed finding', potential_risk: 'Potenti
 
 export const DEFAULT_MIN_SEVERITY = 'medium';
 
+// A finding title has no full stop of its own, so one is added before the note that follows it.
+const sentence = (t) => (/[.!?]$/.test(t) ? t : `${t}.`);
+
 export function buildNotifications({ userId, walletId, networkName, opened = [], escalated = [], resolved = [] }) {
   const link = `/wallets/${walletId}`;
   const where = networkName ? ` on ${networkName}` : '';
@@ -24,7 +27,7 @@ export function buildNotifications({ userId, walletId, networkName, opened = [],
   const linkFor = (f) => guardianPathForFinding(f, walletId) ?? link;
   for (const f of opened) {
     out.push({ userId, findingId: f.id, kind: 'finding_opened', severity: f.severity, link: linkFor(f), dedupKey: `finding:${f.id}:opened`,
-      title: `${LABEL[f.severity]} ${CLASS[f.classification].toLowerCase()}${where}`, body: `${f.title}${f.uncertaintyNote ? ` ${f.uncertaintyNote}` : ''}` });
+      title: `${LABEL[f.severity]} ${CLASS[f.classification].toLowerCase()}${where}`, body: `${sentence(f.title)}${f.uncertaintyNote ? ` ${f.uncertaintyNote}` : ''}` });
   }
   for (const f of escalated) {
     out.push({ userId, findingId: f.id, kind: 'finding_escalated', severity: f.severity, link: linkFor(f), dedupKey: `finding:${f.id}:severity:${f.severity}`,

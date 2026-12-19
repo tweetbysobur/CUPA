@@ -200,3 +200,11 @@ test('/approvals: no buttons when nothing is active, or when the app address can
   assert.equal(local.some((m) => m.buttons), false);
   assert.doesNotMatch(local.map((m) => m.text).join('\n'), /tap a button/);
 });
+
+test('buildNotifications: a finding title ends with a full stop before its note', () => {
+  const f = { id: 'f1', severity: 'medium', classification: 'potential_risk', title: '$YAPYO: GoPlus reports slippage modifiable', uncertaintyNote: 'Reported by GoPlus from its contract analysis. CUPA has not independently confirmed it.' };
+  const [row] = buildNotifications({ userId: 'u', walletId: 'w', networkName: 'Arbitrum One', opened: [f] });
+  assert.equal(row.body, '$YAPYO: GoPlus reports slippage modifiable. Reported by GoPlus from its contract analysis. CUPA has not independently confirmed it.');
+  const [plain] = buildNotifications({ userId: 'u', walletId: 'w', opened: [{ ...f, title: 'Already ends.', uncertaintyNote: null }] });
+  assert.equal(plain.body, 'Already ends.');
+});
