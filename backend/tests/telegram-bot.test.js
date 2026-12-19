@@ -14,6 +14,16 @@ const USER = '11111111-1111-4111-8111-111111111111';
 const INV = '22222222-2222-4222-8222-222222222222';
 const LINKED_CHAT = 42;
 const ADDR = '0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed';
+// An address that is not saved yet, for /add.
+const NEW_ADDR = '0xfb6916095ca1df60bb79ce92ce3ea74c37c5d359';
+const NETWORKS = [
+  { id: 'solana-mainnet', ecosystem: 'solana', name: 'Solana Mainnet' },
+  { id: 'ethereum', ecosystem: 'evm', name: 'Ethereum' },
+  { id: 'base', ecosystem: 'evm', name: 'Base' },
+  { id: 'arbitrum', ecosystem: 'evm', name: 'Arbitrum One' },
+  { id: 'bnb-smart-chain', ecosystem: 'evm', name: 'BNB Smart Chain' },
+  { id: 'polygon', ecosystem: 'evm', name: 'Polygon PoS' },
+];
 
 function fakePrisma({ verified = true, status = 'active' } = {}) {
   return {
@@ -33,7 +43,10 @@ function fakePrisma({ verified = true, status = 'active' } = {}) {
 function fakeServices(calls = []) {
   const net = (over = {}) => ({ networkId: 'ethereum', name: 'Ethereum', assessment: { score: 12, category: 'low', atLeast: false, state: 'findings' }, findings: [{ id: 'f' }], unavailableChecks: [], assessmentPending: null, ...over });
   return {
-    wallets: { listWallets: async (auth) => { calls.push(['wallets', auth.userId]); return { items: [{ id: 'w1', label: 'Main', address: ADDR }] }; } },
+    wallets: {
+      listWallets: async (auth) => { calls.push(['wallets', auth.userId]); return { items: [{ id: 'w1', label: 'Main', address: ADDR }] }; },
+      listNetworks: async () => NETWORKS,
+    },
     security: {
       walletSecurity: async () => ({ networks: [net(), net({ networkId: 'base', name: 'Base', assessment: null, findings: [] })] }),
       threats: async () => ({ counts: { critical: 0, high: 1, medium: 0, low: 0, informational: 0 }, items: [{ severity: 'high', title: 'Unlimited approval to an unverified contract', walletLabel: 'Main', walletAddress: ADDR, networkName: 'Ethereum' }] }),
@@ -311,10 +324,11 @@ test('a linked chat can run the product: portfolio, approvals, check and add', a
   assert.match(textOf(await say(bot, LINKED_CHAT, '/check')), /Checks started on Main \(0x5aae…eaed\), 2 networks/);
   assert.deepEqual(calls.find((c) => c[0] === 'assess'), ['assess', 'w1']);
 
-  const added = textOf(await say(bot, LINKED_CHAT, `/add ${ADDR} base trading desk`));
-  assert.match(added, /Now watching trading desk \(0x5aae…eaed\) on Base\./);
+  const added = textOf(await say(bot, LINKED_CHAT, `/add ${NEW_ADDR} base trading desk`));
+  assert.match(added, /Now watching trading desk \(0xfb69…d359\) on Base\./);
   assert.match(added, /first security checks are running/);
-  assert.deepEqual(calls.find((c) => c[0] === 'add')[1], { address: ADDR, ecosystem: undefined, accessType: 'watch_only', networks: ['base'], label: 'trading desk' });
+  assert.match(added, /send \/add with the address and that network/);
+  assert.deepEqual(calls.find((c) => c[0] === 'add')[1], { address: NEW_ADDR, ecosystem: undefined, accessType: 'watch_only', networks: ['base'], label: 'trading desk' });
   assert.match(textOf(await say(bot, LINKED_CHAT, '/add hello')), /public Solana or EVM/);
   assert.match(textOf(await say(bot, LINKED_CHAT, `/add ${ADDR} solana`)), /That is an EVM address/);
   assert.deepEqual(limiter.hits.map((h) => h[0]), ['portfolio_user', 'guardian_user']);
@@ -339,8 +353,53 @@ test('/monitor turns live monitoring on or off, and /add starts it', async () =>
   assert.match(textOf(await say(bot, LINKED_CHAT, '/monitor 1 off')), /^Live monitoring is off/);
   assert.deepEqual(calls.at(-1), ['monitor', 'w1', false]);
 
-  const added = textOf(await say(bot, LINKED_CHAT, `/add ${ADDR}`));
+  const added = textOf(await say(bot, LINKED_CHAT, `/add ${NEW_ADDR}`));
   assert.match(added, /Live monitoring is on/);
   assert.deepEqual(calls.at(-1), ['monitor', 'w2', true]);
   assert.match(textOf(await say(bot, 7, '/monitor 1')), /not linked/);
+});
+
+test('/add with no network watches an EVM address on every EVM network and a Solana address on Solana', async () => {
+  const calls = [];
+  const services = fakeServices(calls);
+  services.security.requestAssessment = async () => ({ queued: 5, networks: 5 });
+  services.monitoring = { setEnabled: async (auth, walletId, body) => { calls.push(['monitor', walletId, body]); return {}; } };
+  services.wallets.registerWatchOnly = async (auth, body) => { calls.push(['add', body]); return { id: 'w2', label: body.label ?? null, address: body.address }; };
+  const bot = createTelegramBot({ prisma: fakePrisma(), services });
+
+  const evm = textOf(await say(bot, LINKED_CHAT, `/add ${NEW_ADDR} savings`));
+  assert.deepEqual(calls.find((c) => c[0] === 'add')[1].networks, ['ethereum', 'base', 'arbitrum', 'bnb-smart-chain', 'polygon']);
+  assert.match(evm, /on Ethereum, Base, Arbitrum, BNB Chain, Polygon\./);
+  assert.match(evm, /on every network above/);
+  assert.doesNotMatch(evm, /send \/add/);
+  assert.deepEqual(calls.at(-1), ['monitor', 'w2', { enabled: true }]);
+
+  const SOL = 'DRpbCBMxVnDK7maPM5tGv6MvB3v1sRMC86PZ8okm21hy';
+  const sol = textOf(await say(bot, LINKED_CHAT, `/add ${SOL}`));
+  assert.deepEqual(calls.filter((c) => c[0] === 'add').at(-1)[1].networks, ['solana-mainnet']);
+  assert.match(sol, /on Solana\./);
+});
+
+test('/add on a saved address adds the networks it is missing instead of refusing it', async () => {
+  const calls = [];
+  const services = fakeServices(calls);
+  let selected = ['ethereum'];
+  services.wallets.listWallets = async () => ({ items: [{ id: 'w1', label: 'Main', address: ADDR.toUpperCase().replace('0X', '0x'), networks: selected.map((networkId) => ({ networkId, monitoringSelected: true })) }], nextCursor: null });
+  services.wallets.addNetworks = async (auth, walletId, networks) => { calls.push(['addNetworks', walletId, networks]); selected = [...selected, ...networks]; return {}; };
+  services.wallets.registerWatchOnly = async () => { throw new Error('should not register a saved address again'); };
+  services.security.requestAssessment = async (auth, walletId) => { calls.push(['assess', walletId]); return { queued: 5 }; };
+  services.monitoring = { setEnabled: async (auth, walletId, body) => { calls.push(['monitor', walletId, body]); return {}; } };
+  const bot = createTelegramBot({ prisma: fakePrisma(), services });
+
+  const one = textOf(await say(bot, LINKED_CHAT, `/add ${ADDR} base`));
+  assert.match(one, /^Added Base to Main/);
+  assert.deepEqual(calls.find((c) => c[0] === 'addNetworks'), ['addNetworks', 'w1', ['base']]);
+  assert.deepEqual(calls.find((c) => c[0] === 'monitor'), ['monitor', 'w1', { enabled: true, networks: ['base'] }]);
+
+  const rest = textOf(await say(bot, LINKED_CHAT, `/add ${ADDR}`));
+  assert.match(rest, /^Added Arbitrum, BNB Chain, Polygon to Main/);
+  assert.deepEqual(calls.filter((c) => c[0] === 'addNetworks').at(-1), ['addNetworks', 'w1', ['arbitrum', 'bnb-smart-chain', 'polygon']]);
+
+  assert.match(textOf(await say(bot, LINKED_CHAT, `/add ${ADDR}`)), /^Already watching Main .* on Ethereum, Base, Arbitrum, BNB Chain, Polygon\./);
+  assert.equal(calls.filter((c) => c[0] === 'addNetworks').length, 2);
 });

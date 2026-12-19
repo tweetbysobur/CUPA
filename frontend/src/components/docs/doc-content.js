@@ -253,7 +253,7 @@ export const FEATURE_DETAILS = {
         <li>/wallets shows your saved wallets with the score on each network.</li>
         <li>/portfolio shows your total value and largest holdings, read live.</li>
         <li>/approvals and a wallet number lists its approvals or token delegates, with a Revoke button under each that opens it in Approval Guardian. You sign the revoke in your own wallet.</li>
-        <li>/check and a wallet number runs its security checks now. /add and an address starts watching it, with live monitoring on.</li>
+        <li>/check and a wallet number runs its security checks now. /add and an address starts watching it on every network CUPA has for that address, with live monitoring on. Name a network, such as /add 0x… base, to watch it on that one only.</li>
         <li>/monitor and a wallet number turns live activity alerts on for it. Add off to stop them.</li>
         <li>/findings lists open findings, worst first.</li>
         <li>/alerts shows your latest alerts. /alerts_on and /alerts_off start and stop alerts in that chat.</li>
