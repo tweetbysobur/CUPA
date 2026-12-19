@@ -37,7 +37,23 @@ function decodeCursor(cursor) {
 }
 const encodeCursor = (w) => Buffer.from(`${w.createdAt.toISOString()}|${w.id}`).toString('base64url');
 
-export function createWalletService({ prisma, retrieval, audit = noopAudit, now = () => new Date() }) {
+// A wallet that watches every EVM network gets each EVM network added after it, such as Monad
+// (19 December 2026). It qualifies when every EVM network it lacks was added to CUPA after its own
+// last network change, and every EVM network it has is still selected. A network the owner
+// deselected, or one they never picked while it existed, is never added for them.
+export function networksToAdd(wallet, evmNetworks) {
+  if (wallet?.ecosystem !== 'evm' || wallet.removedAt) return [];
+  const rows = wallet.walletNetworks ?? [];
+  if (rows.length === 0 || rows.some((wn) => !wn.monitoringSelected)) return [];
+  const have = new Set(rows.map((wn) => wn.networkId));
+  const missing = evmNetworks.filter((n) => n.ecosystem === 'evm' && !have.has(n.id));
+  if (missing.length === 0) return [];
+  const lastChange = Math.max(...rows.map((wn) => new Date(wn.createdAt).getTime()));
+  if (!Number.isFinite(lastChange)) return [];
+  return missing.every((n) => new Date(n.createdAt).getTime() > lastChange) ? missing : [];
+}
+
+export function createWalletService({ prisma, retrieval, audit = noopAudit, now = () => new Date(), onNetworksAdded = null }) {
   const rec = (userId, action, walletId, detail) => audit.record({ action, subjectUserId: userId, target: { type: 'wallet', id: walletId }, detail });
   async function loadNetworks(ids, ecosystem) {
     const unique = [...new Set(ids)];
@@ -75,6 +91,41 @@ export function createWalletService({ prisma, retrieval, audit = noopAudit, now 
     coverage: 'unavailable',
     coverageReason: MONITORING_OFF_REASON,
   });
+
+  // Adds new EVM networks to the user's wallets that watch every EVM network (networksToAdd).
+  // Runs when the wallet list is read, so the app and the Telegram bot both show it at once.
+  // Monitoring follows the wallet: on for the new network only if it is on for every other one.
+  // Best effort: a failure here never stops the list from loading.
+  async function extendToNewNetworks(userId) {
+    try {
+      const evm = await prisma.network.findMany({ where: { ecosystem: 'evm' } });
+      if (evm.length === 0) return [];
+      const wallets = await prisma.wallet.findMany({ where: { userId, removedAt: null, ecosystem: 'evm' }, include: { walletNetworks: true } });
+      const added = [];
+      for (const w of wallets) {
+        const toAdd = networksToAdd(w, evm);
+        if (toAdd.length === 0) continue;
+        const monitoringEnabled = w.walletNetworks.every((wn) => wn.monitoringEnabled);
+        const created = await prisma.$transaction(async (tx) => {
+          const ids = [];
+          for (const n of toAdd) {
+            const exists = await tx.walletNetwork.findFirst({ where: { walletId: w.id, networkId: n.id }, select: { id: true } });
+            if (exists) continue; // another request added it first
+            const row = await tx.walletNetwork.create({ data: { ...newWalletNetwork(n), monitoringEnabled, walletId: w.id, ecosystem: w.ecosystem }, select: { id: true } });
+            ids.push(row.id);
+          }
+          return ids;
+        });
+        if (created.length === 0) continue;
+        await rec(userId, 'wallet.networks_added', w.id, { networks: toAdd.map((n) => n.id), automatic: true });
+        added.push(...created);
+      }
+      if (added.length && onNetworksAdded) await onNetworksAdded(added);
+      return added;
+    } catch {
+      return [];
+    }
+  }
 
   return {
     // Token and contract security signals for one token (PRD 7.3). Provider
@@ -156,6 +207,7 @@ export function createWalletService({ prisma, retrieval, audit = noopAudit, now 
     async listWallets(auth, { cursor, limit = 20 } = {}) {
       const userId = requireUser(auth);
       const after = decodeCursor(cursor);
+      if (!after) await extendToNewNetworks(userId);
       const rows = await prisma.wallet.findMany({
         where: {
           userId,

@@ -14,8 +14,20 @@ import { apiQueue } from '../security/security.routes.js';
 import { enqueueAssessment } from '../security/jobs.js';
 
 // /api/v1/wallets. Every route requires a signed-in user with a verified email (D-17).
-const serviceFor = ({ prisma, walletService, providerAdapters = [], audit }) =>
-  walletService ?? createWalletService({ prisma, audit, retrieval: createWalletDataRetrieval({ registry: createProviderRegistry(providerAdapters) }) });
+// A network added to a wallet on its own (a new EVM network) gets its first security check, like any other add.
+export const queueChecksFor = (prisma, queue = null) => async (walletNetworkIds) => {
+  const q = queue ?? apiQueue(prisma);
+  for (const id of walletNetworkIds) await enqueueAssessment(q, id);
+};
+
+const serviceFor = ({ prisma, walletService, providerAdapters = [], audit, queue = null }) =>
+  walletService ??
+  createWalletService({
+    prisma,
+    audit,
+    retrieval: createWalletDataRetrieval({ registry: createProviderRegistry(providerAdapters) }),
+    onNetworksAdded: queueChecksFor(prisma, queue),
+  });
 
 export function createWalletRouter(deps) {
   const service = serviceFor(deps);
