@@ -54,6 +54,8 @@ test('coverage: token checks on six networks; address and approvals on EVM only'
   assert.deepEqual(Object.keys(a.coverage).sort(), Object.keys(GOPLUS_NETWORKS).sort());
   assert.deepEqual(a.coverage['solana-mainnet'], ['token_security']);
   assert.deepEqual(a.coverage.ethereum, ['token_security', 'address_security', 'approvals']);
+  assert.deepEqual(a.coverage.monad, ['token_security', 'address_security', 'approvals']);
+  assert.equal(GOPLUS_NETWORKS.monad.chainId, 143);
 });
 
 test('EVM token security: raw signals, unknown kept unknown, unrecognised fields kept raw', async () => {

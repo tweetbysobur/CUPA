@@ -26,7 +26,7 @@ Real data only. If a provider has no data, CUPA says so and shows no number. Mis
 
 CoinGecko is the primary data source. Alchemy and GoPlus fill the gaps. Solana is the first network everywhere.
 
-- CoinGecko (primary): balances, token prices, market cap and rank, activity and DEX trades, on all six networks.
+- CoinGecko (primary): balances, token prices, market cap and rank, activity and DEX trades, on all seven networks (on Monad, balances and prices only).
 - Alchemy (secondary): Solana token accounts, delegates, mint authorities, transaction lookup and simulation. EVM allowances and simulation.
 - GoPlus (secondary): token security signals on Solana and EVM, plus EVM approvals and address reputation.
 

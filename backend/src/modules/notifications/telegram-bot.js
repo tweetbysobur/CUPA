@@ -21,6 +21,7 @@ const NETWORK_ALIASES = {
   sol: 'solana-mainnet', solana: 'solana-mainnet', 'solana-mainnet': 'solana-mainnet',
   eth: 'ethereum', ethereum: 'ethereum', base: 'base', arbitrum: 'arbitrum', arb: 'arbitrum',
   bnb: 'bnb-smart-chain', bsc: 'bnb-smart-chain', 'bnb-smart-chain': 'bnb-smart-chain', polygon: 'polygon', matic: 'polygon',
+  monad: 'monad', mon: 'monad',
 };
 const REASON = {
   rate_limited: 'the data provider is busy',
@@ -128,7 +129,7 @@ function helpText(linked) {
       '• a token or contract, for flags such as a honeypot or freeze authority',
       '• a transaction, for what it did and any approval it granted',
       '',
-      'Networks: solana, ethereum, base, arbitrum, bnb, polygon. Solana input scans on Solana. A 0x address or hash scans on Ethereum unless you name another network.',
+      'Networks: solana, ethereum, base, arbitrum, bnb, polygon, monad. Solana input scans on Solana. A 0x address or hash scans on Ethereum unless you name another network.',
       '',
       `${b('To use your account here:')} ${LINK_HOW.replace('To see your wallets and alerts here, open', 'open')}`,
     ].join('\n');
@@ -264,7 +265,7 @@ export function createTelegramBot({ prisma, limiter = null, services, log = null
   }
 
   const usd = (v) => `$${Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  const networkLabel = (id) => ({ 'solana-mainnet': 'Solana', ethereum: 'Ethereum', base: 'Base', arbitrum: 'Arbitrum', 'bnb-smart-chain': 'BNB Chain', polygon: 'Polygon' }[id] ?? id);
+  const networkLabel = (id) => ({ 'solana-mainnet': 'Solana', ethereum: 'Ethereum', base: 'Base', arbitrum: 'Arbitrum', 'bnb-smart-chain': 'BNB Chain', polygon: 'Polygon', monad: 'Monad' }[id] ?? id);
 
   async function portfolioText(auth) {
     if (!portfolio) return 'The portfolio cannot be read from this chat yet. Open Portfolio in CUPA.';
@@ -497,12 +498,12 @@ export function createTelegramBot({ prisma, limiter = null, services, log = null
 
   async function scanText(chatId, args, linked) {
     const [rawAddress, rawNetwork] = args.split(/\s+/).filter(Boolean);
-    if (!rawAddress) return 'Add an address or a transaction after /scan, for example: /scan <Solana address>, or /scan 0x… base. Networks: solana, ethereum, base, arbitrum, bnb, polygon.';
+    if (!rawAddress) return 'Add an address or a transaction after /scan, for example: /scan <Solana address>, or /scan 0x… base. Networks: solana, ethereum, base, arbitrum, bnb, polygon, monad.';
     const evmShape = /^0x([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/.test(rawAddress);
     const solShape = /^([1-9A-HJ-NP-Za-km-z]{32,44}|[1-9A-HJ-NP-Za-km-z]{64,88})$/.test(rawAddress);
     if (!evmShape && !solShape) return 'Enter a wallet, token or contract address, or a transaction hash. Solana or EVM (0x…).';
     const networkId = rawNetwork ? NETWORK_ALIASES[rawNetwork.toLowerCase()] : evmShape ? 'ethereum' : 'solana-mainnet';
-    if (!networkId || !SCAN_NETWORKS.includes(networkId)) return 'The quick scan covers solana, ethereum, base, arbitrum, bnb and polygon.';
+    if (!networkId || !SCAN_NETWORKS.includes(networkId)) return 'The quick scan covers solana, ethereum, base, arbitrum, bnb, polygon and monad.';
     if (networkId === 'solana-mainnet' && !solShape) return 'That is an EVM address or hash. Name an EVM network, for example: /scan 0x… base.';
     if (networkId !== 'solana-mainnet' && !evmShape) return 'That is a Solana address or signature. Send it without a network, or add solana.';
     // Same limits as the landing page scan. The chat stands in for the visitor.

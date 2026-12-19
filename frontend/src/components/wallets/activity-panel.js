@@ -333,7 +333,7 @@ export function ActivityPanel({ wallet }) {
         <p className="mb-4 text-xs text-fg-2">Token transfers only. Native coin movements are in the Native coin tab.</p>
       )}
       {query.tab === "native-transfers" && (
-        <p className="mb-4 text-xs text-fg-2">Native coin only, such as ETH, BNB, POL and SOL. On Solana each row is the change in the wallet balance, which includes fees it paid.</p>
+        <p className="mb-4 text-xs text-fg-2">Native coin only, such as ETH, BNB, POL, MON and SOL. On Solana each row is the change in the wallet balance, which includes fees it paid.</p>
       )}
 
       {state.error && <FormMessage>{state.error}</FormMessage>}

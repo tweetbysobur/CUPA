@@ -22,6 +22,7 @@ const NET = {
   arbitrum: { id: 'arbitrum', ecosystem: 'evm', chainId: 42161 },
   polygon: { id: 'polygon', ecosystem: 'evm', chainId: 137 },
   'solana-mainnet': { id: 'solana-mainnet', ecosystem: 'solana', chainId: null },
+  monad: { id: 'monad', ecosystem: 'evm', chainId: 143 },
 };
 const WINDOW = { from: '2026-11-30T00:00:00.000Z', to: '2026-12-07T00:00:00.000Z' };
 
@@ -82,13 +83,31 @@ const trade = (i, over = {}) => ({
   },
 });
 
-test('all six CUPA networks map to the validated CoinGecko network ids', () => {
+test('every CUPA network maps to its documented CoinGecko network id', () => {
   assert.deepEqual(
     Object.fromEntries(Object.entries(COINGECKO_NETWORKS).map(([id, m]) => [id, m.cg])),
-    { ethereum: 'eth', base: 'base', 'bnb-smart-chain': 'bsc', arbitrum: 'arbitrum', polygon: 'polygon_pos', 'solana-mainnet': 'solana' },
+    { ethereum: 'eth', base: 'base', 'bnb-smart-chain': 'bsc', arbitrum: 'arbitrum', polygon: 'polygon_pos', 'solana-mainnet': 'solana', monad: 'monad' },
   );
   const a = adapterWith(mockFetch(() => json(200, {})));
-  for (const id of Object.keys(NET)) assert.deepEqual(a.coverage[id], ['native_balance', 'token_balances', 'activity', 'dex_trades', 'token_market']);
+  for (const id of Object.keys(NET).filter((n) => n !== 'monad')) assert.deepEqual(a.coverage[id], ['native_balance', 'token_balances', 'activity', 'dex_trades', 'token_market']);
+  // CoinGecko documents Monad for wallet balances only: no token transfers, no trades.
+  assert.deepEqual(a.coverage.monad, ['native_balance', 'token_balances', 'token_market']);
+});
+
+test('Monad: transfers and trades are refused before any call, never shown as an empty window', async () => {
+  const f = mockFetch(() => json(200, { data: [], meta: { next_cursor: null } }));
+  const a = adapterWith(f);
+  await assert.rejects(a.activity({ network: NET.monad, address: EVM, window: WINDOW }), (e) => e.errorType === 'unsupported_network');
+  await assert.rejects(a.dexTrades({ network: NET.monad, address: EVM, window: WINDOW }), (e) => e.errorType === 'unsupported_network');
+  assert.equal(f.calls.length, 0);
+});
+
+test('Monad: token market skips the undocumented coin platform and reads the on-chain token', async () => {
+  const f = mockFetch(() => json(200, onchainBody()));
+  const r = await adapterWith(f).tokenMarket({ network: NET.monad, address: USDC });
+  assert.equal(f.calls.length, 1);
+  assert.equal(new URL(f.calls[0].url).pathname, `/api/v3/onchain/networks/monad/tokens/${USDC.toLowerCase()}`);
+  assert.equal(r.source, 'coingecko_onchain');
 });
 
 test('each network is queried with its own CoinGecko id, the key header and nothing else', async () => {

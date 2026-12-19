@@ -75,6 +75,7 @@ function Networks() {
         ))}
       </ul>
       <p>Each wallet is scored on each network it is added on. Some checks, such as token delegates and mint authorities, only apply on Solana.</p>
+      <p>On Monad, CUPA reads balances, native MON transfers, address reputation and token approvals. Token transfers and DEX trades are not available there yet, so activity on Monad is always shown as incomplete.</p>
     </>
   );
 }
@@ -171,7 +172,7 @@ function KeysAndData() {
 }
 
 const PROVIDERS = [
-  { name: "CoinGecko", use: "Balances, token holdings, USD prices, token transfers and DEX trades on all six networks. Also token market data in Token lookup." },
+  { name: "CoinGecko", use: "Balances, token holdings and USD prices on every network. Token transfers and DEX trades on every network except Monad. Also token market data in Token lookup." },
   { name: "Alchemy", use: "Native coin transfers on EVM networks, Solana RPC (SOL balance changes, token delegates and mint authority) and transaction simulation in Safe Trade." },
   { name: "GoPlus", use: "Address reputation, token security flags and EVM token approvals. Its flags are shown as external evidence, never as a CUPA finding on their own." },
   { name: "Sourcify", use: "Verified contract source code for contract analysis." },

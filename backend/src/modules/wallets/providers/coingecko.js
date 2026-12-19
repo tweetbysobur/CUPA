@@ -1,5 +1,5 @@
 // CoinGecko on-chain adapter (Pro API). Serves balances, holdings, USD valuation,
-// token transfers and DEX trades for the six CUPA networks. Validated live on
+// token transfers and DEX trades for the CUPA networks (Monad: balances and market data only). Validated live on
 // 7 December 2026 (API_INTEGRATION.md 5.1).
 //
 // Boundaries:
@@ -25,9 +25,20 @@ export const COINGECKO_NETWORKS = Object.freeze({
   arbitrum: Object.freeze({ cg: 'arbitrum', platform: 'arbitrum-one', ecosystem: 'evm', chainId: 42161, symbol: 'ETH', decimals: 18 }),
   polygon: Object.freeze({ cg: 'polygon_pos', platform: 'polygon-pos', ecosystem: 'evm', chainId: 137, symbol: 'POL', decimals: 18 }),
   'solana-mainnet': Object.freeze({ cg: 'solana', platform: 'solana', ecosystem: 'solana', chainId: null, symbol: 'SOL', decimals: 9 }),
+  // Monad added 19 December 2026 from CoinGecko's docs: the wallet balances endpoint lists
+  // `monad`, the token transfers endpoint does not, and the trades endpoint names no networks.
+  // So only balances and token market data are claimed. No coin platform id for Monad is
+  // documented, so market data goes straight to the on-chain token endpoint (platform null).
+  // Not yet confirmed with a live call.
+  monad: Object.freeze({
+    cg: 'monad', platform: null, ecosystem: 'evm', chainId: 143, symbol: 'MON', decimals: 18,
+    capabilities: Object.freeze(['native_balance', 'token_balances', 'token_market']),
+  }),
 });
 
 export const COINGECKO_CAPABILITIES = Object.freeze(['native_balance', 'token_balances', 'activity', 'dex_trades', 'token_market']);
+// What CoinGecko serves on one network. A network lists its own when it covers less.
+export const coingeckoCapabilities = (id) => [...(COINGECKO_NETWORKS[id]?.capabilities ?? COINGECKO_CAPABILITIES)];
 
 // Token market data cache. One entry per network and token. Keeps repeat lookups off the provider.
 const MARKET_TTL_MS = 60_000;
@@ -41,6 +52,7 @@ export const NATIVE_COIN_IDS = Object.freeze({
   'bnb-smart-chain': 'binancecoin',
   polygon: 'polygon-ecosystem-token',
   'solana-mainnet': 'solana',
+  monad: 'monad',
 });
 // Only CoinGecko's own image hosts are accepted, so a response can never point the app elsewhere.
 const LOGO_HOSTS = new Set(['assets.coingecko.com', 'coin-images.coingecko.com', 'assets.geckoterminal.com']);
@@ -337,6 +349,9 @@ export function createCoinGeckoAdapter({
 
   async function history(kind, { network, address, signal, window, cursor }) {
     const m = target(network);
+    if (!coingeckoCapabilities(network.id).includes(kind === 'trades' ? 'dex_trades' : 'activity')) {
+      throw fail('unsupported_network', 'CoinGecko does not cover this history on this network.');
+    }
     const w = resolveWindow(window, now());
     if (cursor !== undefined && cursor !== null && (typeof cursor !== 'string' || !CURSOR_RE.test(cursor))) {
       throw fail('invalid_response', 'The page cursor is not valid.');
@@ -408,28 +423,31 @@ export function createCoinGeckoAdapter({
   };
   async function fetchMarket(m, network, tokenAddress, signal) {
     const addr = m.ecosystem === 'evm' ? tokenAddress.toLowerCase() : tokenAddress;
-    try {
-      const c = await getJson(`/coins/${m.platform}/contract/${encodeURIComponent(addr)}`, COIN_PARAMS, signal);
-      const md = c?.market_data;
-      if (!md || typeof md !== 'object') throw fail('invalid_response', 'CoinGecko returned an unexpected market response.');
-      const price = positive(md.current_price?.usd);
-      if (price === null) throw fail('missing_data', 'CoinGecko has no USD price for this token.');
-      return {
-        source: 'coingecko_coin',
-        coinId: textOrNull(c.id),
-        symbol: textOrNull(c.symbol),
-        name: textOrNull(c.name),
-        priceUsd: price,
-        marketCapUsd: positive(md.market_cap?.usd),
-        // CoinGecko reports one market cap per coin. A token on several chains shows the same figure on each.
-        marketCapBasis: 'coin_total',
-        fullyDilutedValueUsd: positive(md.fully_diluted_valuation?.usd),
-        marketCapRank: Number.isInteger(c.market_cap_rank) ? c.market_cap_rank : null,
-        lastUpdatedAt: isoOrNull(c.last_updated ?? md.last_updated),
-        complete: true,
-      };
-    } catch (err) {
-      if (!(err instanceof ProviderError) || err.errorType !== 'missing_data') throw err;
+    // A network with no documented coin platform goes straight to the on-chain lookup.
+    if (m.platform) {
+      try {
+        const c = await getJson(`/coins/${m.platform}/contract/${encodeURIComponent(addr)}`, COIN_PARAMS, signal);
+        const md = c?.market_data;
+        if (!md || typeof md !== 'object') throw fail('invalid_response', 'CoinGecko returned an unexpected market response.');
+        const price = positive(md.current_price?.usd);
+        if (price === null) throw fail('missing_data', 'CoinGecko has no USD price for this token.');
+        return {
+          source: 'coingecko_coin',
+          coinId: textOrNull(c.id),
+          symbol: textOrNull(c.symbol),
+          name: textOrNull(c.name),
+          priceUsd: price,
+          marketCapUsd: positive(md.market_cap?.usd),
+          // CoinGecko reports one market cap per coin. A token on several chains shows the same figure on each.
+          marketCapBasis: 'coin_total',
+          fullyDilutedValueUsd: positive(md.fully_diluted_valuation?.usd),
+          marketCapRank: Number.isInteger(c.market_cap_rank) ? c.market_cap_rank : null,
+          lastUpdatedAt: isoOrNull(c.last_updated ?? md.last_updated),
+          complete: true,
+        };
+      } catch (err) {
+        if (!(err instanceof ProviderError) || err.errorType !== 'missing_data') throw err;
+      }
     }
     const o = await getJson(`/onchain/networks/${m.cg}/tokens/${encodeURIComponent(addr)}`, {}, signal);
     const a = o?.data?.attributes;
@@ -495,7 +513,7 @@ export function createCoinGeckoAdapter({
     return out;
   }
 
-  const coverage = Object.fromEntries(Object.keys(COINGECKO_NETWORKS).map((id) => [id, [...COINGECKO_CAPABILITIES]]));
+  const coverage = Object.fromEntries(Object.keys(COINGECKO_NETWORKS).map((id) => [id, coingeckoCapabilities(id)]));
 
   return Object.freeze({
     id: COINGECKO_PROVIDER_ID,

@@ -15,6 +15,7 @@ const NETWORK_WORDS = [
   ['bnb-smart-chain', /\b(bnb|bsc|binance)\b/i],
   ['arbitrum', /\barbitrum\b/i],
   ['polygon', /\b(polygon|matic)\b/i],
+  ['monad', /\bmonad\b/i],
 ];
 
 // Returns a reason string when the text must not be accepted, otherwise null.

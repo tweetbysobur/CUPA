@@ -14,6 +14,7 @@ const NET = {
   ethereum: { id: 'ethereum', ecosystem: 'evm', chainId: 1 },
   arbitrum: { id: 'arbitrum', ecosystem: 'evm', chainId: 42161 },
   bsc: { id: 'bnb-smart-chain', ecosystem: 'evm', chainId: 56 },
+  monad: { id: 'monad', ecosystem: 'evm', chainId: 143 },
 };
 const WINDOW = { from: '2026-11-30T00:00:00.000Z', to: '2026-12-07T00:00:00.000Z' };
 const NOW = Date.parse('2026-12-07T00:00:00.000Z');
@@ -54,10 +55,10 @@ test('config: key optional, malformed key refused', () => {
   assert.throws(() => loadConfig({ ...base, ALCHEMY_API_KEY: 'bad key/../' }), /ALCHEMY_API_KEY is malformed/);
 });
 
-test('coverage: five EVM networks including BNB; wrong chain id refused', async () => {
+test('coverage: six EVM networks including BNB and Monad; wrong chain id refused', async () => {
   const f = mockFetch(() => rpc({ transfers: [] }));
   const a = adapterWith(f);
-  assert.deepEqual(Object.keys(a.coverage).sort(), ['arbitrum', 'base', 'bnb-smart-chain', 'ethereum', 'polygon', 'solana-mainnet']);
+  assert.deepEqual(Object.keys(a.coverage).sort(), ['arbitrum', 'base', 'bnb-smart-chain', 'ethereum', 'monad', 'polygon', 'solana-mainnet']);
   const d = await a.nativeTransfers({ network: NET.bsc, address: WALLET, window: WINDOW });
   assert.equal(f.calls[0].url, 'https://bnb-mainnet.g.alchemy.com/v2');
   assert.equal(d.symbol, 'BNB');
@@ -388,4 +389,16 @@ test('simulation EVM: when asset change simulation fails on the provider, a plai
   // Rate limiting is not retried through the fallback.
   const rl = mockFetch(() => json(200, { jsonrpc: '2.0', id: 1, error: { code: 429, message: 'x' } }));
   await assert.rejects(adapterWith(rl).simulation({ network: NET.ethereum, from: WALLET, to: OTHER }), (e) => e.errorType === 'rate_limited');
+});
+
+test('Monad: monad-mainnet host, MON, external transfers only, so the result is always partial', async () => {
+  const f = mockFetch(() => rpc({ transfers: [] }));
+  const a = adapterWith(f);
+  assert.deepEqual(a.coverage.monad, ['native_transfers', 'allowance', 'tx_receipt', 'evm_contract', 'simulation']);
+  const d = await a.nativeTransfers({ network: NET.monad, address: WALLET, window: WINDOW });
+  assert.equal(f.calls[0].url, 'https://monad-mainnet.g.alchemy.com/v2');
+  for (const c of f.calls) assert.deepEqual(c.body.params[0].category, ['external']);
+  assert.equal(d.symbol, 'MON');
+  assert.equal(d.complete, false, 'no internal transfers on Monad, so never complete');
+  await rejectsWith(a.nativeTransfers({ network: { ...NET.monad, chainId: 10143 }, address: WALLET, window: WINDOW }), 'unsupported_network');
 });

@@ -8,6 +8,7 @@ export const SUPPORTED_CHAINS = {
   42161: { id: "arbitrum", name: "Arbitrum" },
   137: { id: "polygon", name: "Polygon" },
   56: { id: "bnb-smart-chain", name: "BNB Smart Chain" },
+  143: { id: "monad", name: "Monad" },
 };
 
 // A Reown project id is 32 hex characters. It is public by design (it ships to the browser) and grants no signing authority.
@@ -28,6 +29,6 @@ export function connectionProblem({ address, chainId, wallet }) {
   if (!address) return "Your wallet did not share an address.";
   if (!sameAddress(address, wallet.address)) return `Your wallet shared a different address than ${wallet.address}. Switch to that account in your wallet and try again.`;
   const c = chainOf(chainId);
-  if (!c.supported) return "Your wallet is on a network CUPA does not support. Switch to Ethereum, Base, Arbitrum, Polygon or BNB Smart Chain.";
+  if (!c.supported) return "Your wallet is on a network CUPA does not support. Switch to Ethereum, Base, Arbitrum, Polygon, BNB Smart Chain or Monad.";
   return null;
 }

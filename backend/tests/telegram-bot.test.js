@@ -23,6 +23,7 @@ const NETWORKS = [
   { id: 'arbitrum', ecosystem: 'evm', name: 'Arbitrum One' },
   { id: 'bnb-smart-chain', ecosystem: 'evm', name: 'BNB Smart Chain' },
   { id: 'polygon', ecosystem: 'evm', name: 'Polygon PoS' },
+  { id: 'monad', ecosystem: 'evm', name: 'Monad' },
 ];
 
 function fakePrisma({ verified = true, status = 'active' } = {}) {
@@ -368,8 +369,8 @@ test('/add with no network watches an EVM address on every EVM network and a Sol
   const bot = createTelegramBot({ prisma: fakePrisma(), services });
 
   const evm = textOf(await say(bot, LINKED_CHAT, `/add ${NEW_ADDR} savings`));
-  assert.deepEqual(calls.find((c) => c[0] === 'add')[1].networks, ['ethereum', 'base', 'arbitrum', 'bnb-smart-chain', 'polygon']);
-  assert.match(evm, /on Ethereum, Base, Arbitrum, BNB Chain, Polygon\./);
+  assert.deepEqual(calls.find((c) => c[0] === 'add')[1].networks, ['ethereum', 'base', 'arbitrum', 'bnb-smart-chain', 'polygon', 'monad']);
+  assert.match(evm, /on Ethereum, Base, Arbitrum, BNB Chain, Polygon, Monad\./);
   assert.match(evm, /on every network above/);
   assert.doesNotMatch(evm, /send \/add/);
   assert.deepEqual(calls.at(-1), ['monitor', 'w2', { enabled: true }]);
@@ -397,9 +398,23 @@ test('/add on a saved address adds the networks it is missing instead of refusin
   assert.deepEqual(calls.find((c) => c[0] === 'monitor'), ['monitor', 'w1', { enabled: true, networks: ['base'] }]);
 
   const rest = textOf(await say(bot, LINKED_CHAT, `/add ${ADDR}`));
-  assert.match(rest, /^Added Arbitrum, BNB Chain, Polygon to Main/);
-  assert.deepEqual(calls.filter((c) => c[0] === 'addNetworks').at(-1), ['addNetworks', 'w1', ['arbitrum', 'bnb-smart-chain', 'polygon']]);
+  assert.match(rest, /^Added Arbitrum, BNB Chain, Polygon, Monad to Main/);
+  assert.deepEqual(calls.filter((c) => c[0] === 'addNetworks').at(-1), ['addNetworks', 'w1', ['arbitrum', 'bnb-smart-chain', 'polygon', 'monad']]);
 
-  assert.match(textOf(await say(bot, LINKED_CHAT, `/add ${ADDR}`)), /^Already watching Main .* on Ethereum, Base, Arbitrum, BNB Chain, Polygon\./);
+  assert.match(textOf(await say(bot, LINKED_CHAT, `/add ${ADDR}`)), /^Already watching Main .* on Ethereum, Base, Arbitrum, BNB Chain, Polygon, Monad\./);
   assert.equal(calls.filter((c) => c[0] === 'addNetworks').length, 2);
+});
+
+test('/add with monad or mon watches the address on Monad only', async () => {
+  for (const word of ['monad', 'mon']) {
+    const calls = [];
+    const services = fakeServices(calls);
+    services.security.requestAssessment = async () => ({ queued: 1, networks: 1 });
+    services.monitoring = { setEnabled: async () => ({}) };
+    services.wallets.registerWatchOnly = async (auth, body) => { calls.push(['add', body]); return { id: 'w2', label: null, address: body.address }; };
+    const bot = createTelegramBot({ prisma: fakePrisma(), services });
+    const text = textOf(await say(bot, LINKED_CHAT, `/add ${NEW_ADDR} ${word}`));
+    assert.deepEqual(calls.find((c) => c[0] === 'add')[1].networks, ['monad']);
+    assert.match(text, /on Monad\./);
+  }
 });

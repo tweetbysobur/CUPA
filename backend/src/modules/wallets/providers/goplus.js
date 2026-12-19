@@ -30,6 +30,11 @@ export const GOPLUS_NETWORKS = {
   'bnb-smart-chain': { ecosystem: 'evm', chainId: 56, capabilities: EVM },
   arbitrum: { ecosystem: 'evm', chainId: 42161, capabilities: EVM },
   polygon: { ecosystem: 'evm', chainId: 137, capabilities: EVM },
+  // Monad (chain 143) added 19 December 2026 from GoPlus's own chain list, which names
+  // Monad, and its Monad mainnet launch note (malicious address and approval checks).
+  // Not yet confirmed with a live call. An unsupported answer (code 2022) stays an
+  // unavailable check, never a clean one.
+  monad: { ecosystem: 'evm', chainId: 143, capabilities: EVM },
   'solana-mainnet': { ecosystem: 'solana', chainId: null, capabilities: ['token_security'] },
 };
 
