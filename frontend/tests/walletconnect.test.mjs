@@ -9,8 +9,11 @@ test("project id: 32 hex characters only, so a malformed or empty value hides Wa
   for (const bad of [undefined, null, "", "abc", "7474e5a6383801d75ab4e381592a125", "7474e5a6383801d75ab4e381592a12511", "zzzze5a6383801d75ab4e381592a1251", 123]) assert.equal(isProjectId(bad), false, String(bad));
 });
 
-test("networks: exactly the five CUPA EVM networks are supported, by number or hex", () => {
-  assert.deepEqual(Object.values(SUPPORTED_CHAINS).map((c) => c.id).sort(), ["arbitrum", "base", "bnb-smart-chain", "ethereum", "polygon"]);
+test("networks: exactly the six CUPA EVM networks are supported, by number or hex", () => {
+  assert.deepEqual(Object.values(SUPPORTED_CHAINS).map((c) => c.id).sort(), ["arbitrum", "base", "bnb-smart-chain", "ethereum", "monad", "polygon"]);
+  assert.equal(chainOf(143).id, "monad");
+  assert.equal(chainOf("0x8f").id, "monad");
+  assert.equal(chainOf(10143).supported, false, "Monad testnet is not supported");
   assert.equal(chainOf(1).id, "ethereum");
   assert.equal(chainOf("0x2105").id, "base");
   assert.equal(chainOf("42161").id, "arbitrum");

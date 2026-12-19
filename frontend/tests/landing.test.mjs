@@ -10,18 +10,29 @@ import { SUPPORTED_NETWORKS } from "../src/lib/networks.js";
 const root = new URL("../", import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), "utf8");
 
+// Every network row any migration inserts, in migration order. The first seeds six, later ones add one each (Monad, 19 December 2026).
+const networkInserts = () =>
+  readdirSync(new URL("../backend/prisma/migrations/", root), { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name)
+    .sort()
+    .flatMap((name) => {
+      const sql = read(`../backend/prisma/migrations/${name}/migration.sql`);
+      const at = sql.indexOf("INSERT INTO network ");
+      if (at < 0) return [];
+      const block = sql.slice(at);
+      return [block.slice(0, block.indexOf(";"))];
+    });
+
 test("the landing page lists exactly the networks the database seeds", () => {
-  const sql = read("../backend/prisma/migrations/20261207000000_wallet_intelligence/migration.sql");
-  const block = sql.slice(sql.indexOf("INSERT INTO network"));
-  const seeded = [...block.slice(0, block.indexOf(";")).matchAll(/\('([a-z0-9-]+)',\s*'(evm|solana)'/g)].map((m) => `${m[1]}:${m[2]}`);
-  assert.equal(seeded.length, 6);
+  const seeded = networkInserts().flatMap((b) => [...b.matchAll(/\('([a-z0-9-]+)',\s*'(evm|solana)'/g)].map((m) => `${m[1]}:${m[2]}`));
+  assert.equal(seeded.length, 7);
+  assert.ok(seeded.includes("monad:evm"));
   assert.deepEqual(SUPPORTED_NETWORKS.map((n) => `${n.id}:${n.ecosystem}`).sort(), seeded.sort());
 });
 
 test("each network's currency matches the seed and its explorer is an https site", () => {
-  const sql = read("../backend/prisma/migrations/20261207000000_wallet_intelligence/migration.sql");
-  const block = sql.slice(sql.indexOf("INSERT INTO network"));
-  const seeded = Object.fromEntries([...block.slice(0, block.indexOf(";")).matchAll(/\('([a-z0-9-]+)',[^)]*'([A-Z]+)'\)/g)].map((m) => [m[1], m[2]]));
+  const seeded = Object.fromEntries(networkInserts().flatMap((b) => [...b.matchAll(/\('([a-z0-9-]+)',[^)]*'([A-Z]+)'\)/g)].map((m) => [m[1], m[2]])));
   for (const n of SUPPORTED_NETWORKS) {
     assert.equal(n.currency, seeded[n.id], n.id);
     assert.match(n.explorer.url, /^https:\/\/[a-z.]+$/, n.id);

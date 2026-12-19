@@ -566,6 +566,18 @@ EVM networks are identified by name and chain ID. The returned chain ID is check
 - `lastSuccessAt` and data freshness are shown wherever data is presented.
 - Coverage differences between networks are visible to the user (PRD 6).
 
+### 7.4 Monad (added 19 December 2026)
+
+Monad mainnet, chain ID 143, native MON, explorer Monadscan. Added at the owner's request. Every Monad capability below is `unverified`: it comes from each provider's own documentation, not yet from a live call. An unsupported or failed answer is an unavailable check, never a clean one.
+
+| Provider | Claimed on Monad | Not claimed | Source |
+|---|---|---|---|
+| CoinGecko | `native_balance`, `token_balances`, `token_market` (on-chain token endpoint, network `monad`) | `activity` (token transfers endpoint does not list Monad), `dex_trades` (trades endpoint names no networks). No coin platform id is documented, so market data skips `/coins/{platform}/contract`. | Wallet token balances and wallet token transfers reference pages |
+| Alchemy | `native_transfers` (external only, always partial), `allowance`, `tx_receipt`, `evm_contract`, `simulation` (asset-change simulation is not listed for Monad, so it may fall back to the plain `eth_call` revert check) | Internal transfers (not on Alchemy's internal-transfer list), trace | Alchemy Monad network page (host `monad-mainnet`) |
+| GoPlus | `token_security`, `address_security`, `approvals` (chain 143) | None | GoPlus chain list names Monad 143; GoPlus Monad mainnet launch note names malicious address and approval checks |
+
+To do before Monad's `support_status` leaves `planned`: one live call per claimed capability with the production keys.
+
 ## 8. Failure and Recovery Strategy
 
 | Condition | Handling | User-visible result |

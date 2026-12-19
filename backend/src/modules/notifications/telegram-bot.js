@@ -21,6 +21,7 @@ const NETWORK_ALIASES = {
   sol: 'solana-mainnet', solana: 'solana-mainnet', 'solana-mainnet': 'solana-mainnet',
   eth: 'ethereum', ethereum: 'ethereum', base: 'base', arbitrum: 'arbitrum', arb: 'arbitrum',
   bnb: 'bnb-smart-chain', bsc: 'bnb-smart-chain', 'bnb-smart-chain': 'bnb-smart-chain', polygon: 'polygon', matic: 'polygon',
+  monad: 'monad', mon: 'monad',
 };
 const REASON = {
   rate_limited: 'the data provider is busy',
@@ -128,7 +129,7 @@ function helpText(linked) {
       '• a token or contract, for flags such as a honeypot or freeze authority',
       '• a transaction, for what it did and any approval it granted',
       '',
-      'Networks: solana, ethereum, base, arbitrum, bnb, polygon. Solana input scans on Solana. A 0x address or hash scans on Ethereum unless you name another network.',
+      'Networks: solana, ethereum, base, arbitrum, bnb, polygon, monad. Solana input scans on Solana. A 0x address or hash scans on Ethereum unless you name another network.',
       '',
       `${b('To use your account here:')} ${LINK_HOW.replace('To see your wallets and alerts here, open', 'open')}`,
     ].join('\n');
@@ -264,7 +265,7 @@ export function createTelegramBot({ prisma, limiter = null, services, log = null
   }
 
   const usd = (v) => `$${Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  const networkLabel = (id) => ({ 'solana-mainnet': 'Solana', ethereum: 'Ethereum', base: 'Base', arbitrum: 'Arbitrum', 'bnb-smart-chain': 'BNB Chain', polygon: 'Polygon' }[id] ?? id);
+  const networkLabel = (id) => ({ 'solana-mainnet': 'Solana', ethereum: 'Ethereum', base: 'Base', arbitrum: 'Arbitrum', 'bnb-smart-chain': 'BNB Chain', polygon: 'Polygon', monad: 'Monad' }[id] ?? id);
 
   async function portfolioText(auth) {
     if (!portfolio) return 'The portfolio cannot be read from this chat yet. Open Portfolio in CUPA.';
@@ -337,9 +338,28 @@ export function createTelegramBot({ prisma, limiter = null, services, log = null
 
   const EVM_RE = /^0x[0-9a-fA-F]{40}$/;
   const SOL_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+  // Every network CUPA has for this kind of address, Solana first, read from the same list the
+  // app's Add wallet form shows. Adding from Telegram picks all of them, like Select all in the app.
+  async function networksFor(ecosystem) {
+    return (await wallets.listNetworks()).filter((n) => n.ecosystem === ecosystem).map((n) => n.id);
+  }
+
+  // The saved wallet with this address, if any. Addresses are compared without case.
+  async function savedWallet(auth, address) {
+    const a = address.toLowerCase();
+    let cursor;
+    for (let page = 0; page < 10; page += 1) {
+      const { items, nextCursor } = await wallets.listWallets(auth, { limit: 100, ...(cursor ? { cursor } : {}) });
+      const hit = items.find((w) => w.address.toLowerCase() === a);
+      if (hit || !nextCursor) return hit ?? null;
+      cursor = nextCursor;
+    }
+    return null;
+  }
+
   async function addText(auth, args) {
     const [address, ...rest] = args.split(/\s+/).filter(Boolean);
-    if (!address) return `Add an address after /add, for example ${b('/add <Solana address> savings')} or ${b('/add 0x… base trading')}.`;
+    if (!address) return `Add an address after /add, for example ${b('/add <Solana address> savings')} or ${b('/add 0x… trading')}.`;
     const evm = EVM_RE.test(address);
     if (!evm && !SOL_RE.test(address)) return 'Enter a public Solana or EVM (0x…) wallet address. CUPA never needs a seed phrase or private key.';
     const nets = [];
@@ -350,8 +370,38 @@ export function createTelegramBot({ prisma, limiter = null, services, log = null
     }
     if (nets.includes('solana-mainnet') && evm) return 'That is an EVM address. Name an EVM network, for example /add 0x… base.';
     if (!evm && nets.some((n) => n !== 'solana-mainnet')) return 'That is a Solana address. Send it without an EVM network.';
-    const networks = [...new Set(nets.length ? nets : [evm ? 'ethereum' : 'solana-mainnet'])];
-    const body = registerBody({ address, accessType: 'watch_only', networks, ...(words.length ? { label: words.join(' ') } : {}) });
+    const networks = [...new Set(nets.length ? nets : await networksFor(evm ? 'evm' : 'solana'))];
+    const label = words.length ? words.join(' ') : undefined;
+    const narrowed = evm && nets.length > 0;
+    const moreHint = narrowed ? ' To watch it on another network later, send /add with the address and that network.' : '';
+
+    // Already saved: add the networks it is missing instead of refusing the address.
+    const saved = await savedWallet(auth, address);
+    if (saved) {
+      const has = new Set((saved.networks ?? []).filter((n) => n.monitoringSelected !== false).map((n) => n.networkId));
+      const missing = networks.filter((n) => !has.has(n));
+      if (!missing.length) {
+        return [
+          `${b('Already watching')} ${nameOf(saved)} on ${networks.map(networkLabel).join(', ')}.`,
+          '',
+          `${b('Next:')} /wallets for its score.`,
+        ].join('\n');
+      }
+      await wallets.addNetworks(auth, saved.id, missing);
+      let started = false;
+      try { started = Boolean((await security.requestAssessment(auth, saved.id)).queued); } catch { /* the networks were added */ }
+      let live = false;
+      try { if (monitoring) { await monitoring.setEnabled(auth, saved.id, { enabled: true, networks: missing }); live = true; } } catch { /* the networks were added */ }
+      return [
+        `${b('Added')} ${missing.map(networkLabel).join(', ')} to ${nameOf(saved)}.`,
+        started ? 'Security checks are running on its networks.' : 'Send /check to run security checks on them.',
+        live ? 'Live monitoring is on for the added networks.' : 'Send /monitor to turn on live alerts for them.',
+        '',
+        `${b('Next:')} /wallets in about a minute for its score.`,
+      ].join('\n');
+    }
+
+    const body = registerBody({ address, accessType: 'watch_only', networks, ...(label ? { label } : {}) });
     const w = await wallets.registerWatchOnly(auth, body);
     let started = false;
     try { started = Boolean((await security.requestAssessment(auth, w.id)).queued); } catch { /* the add already succeeded */ }
@@ -361,9 +411,9 @@ export function createTelegramBot({ prisma, limiter = null, services, log = null
     return [
       `${b('Now watching')} ${nameOf(w)} on ${networks.map(networkLabel).join(', ')}.`,
       started ? 'The first security checks are running.' : 'Send /check to run the first security checks.',
-      live ? 'Live monitoring is on: each send, receive and swap is alerted, about every 5 minutes.' : 'Send /monitor to turn on live alerts for it.',
+      live ? `Live monitoring is on: each send, receive and swap is alerted, about every 5 minutes${networks.length > 1 ? ', on every network above' : ''}.` : 'Send /monitor to turn on live alerts for it.',
       '',
-      `${b('Next:')} /wallets in about a minute for its score.${evm && !nets.length ? ' To watch it on more networks, send /add again with base, arbitrum, bnb or polygon, or choose them in CUPA.' : ''}`,
+      `${b('Next:')} /wallets in about a minute for its score.${moreHint}`,
     ].join('\n');
   }
 
@@ -448,12 +498,12 @@ export function createTelegramBot({ prisma, limiter = null, services, log = null
 
   async function scanText(chatId, args, linked) {
     const [rawAddress, rawNetwork] = args.split(/\s+/).filter(Boolean);
-    if (!rawAddress) return 'Add an address or a transaction after /scan, for example: /scan <Solana address>, or /scan 0x… base. Networks: solana, ethereum, base, arbitrum, bnb, polygon.';
+    if (!rawAddress) return 'Add an address or a transaction after /scan, for example: /scan <Solana address>, or /scan 0x… base. Networks: solana, ethereum, base, arbitrum, bnb, polygon, monad.';
     const evmShape = /^0x([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/.test(rawAddress);
     const solShape = /^([1-9A-HJ-NP-Za-km-z]{32,44}|[1-9A-HJ-NP-Za-km-z]{64,88})$/.test(rawAddress);
     if (!evmShape && !solShape) return 'Enter a wallet, token or contract address, or a transaction hash. Solana or EVM (0x…).';
     const networkId = rawNetwork ? NETWORK_ALIASES[rawNetwork.toLowerCase()] : evmShape ? 'ethereum' : 'solana-mainnet';
-    if (!networkId || !SCAN_NETWORKS.includes(networkId)) return 'The quick scan covers solana, ethereum, base, arbitrum, bnb and polygon.';
+    if (!networkId || !SCAN_NETWORKS.includes(networkId)) return 'The quick scan covers solana, ethereum, base, arbitrum, bnb, polygon and monad.';
     if (networkId === 'solana-mainnet' && !solShape) return 'That is an EVM address or hash. Name an EVM network, for example: /scan 0x… base.';
     if (networkId !== 'solana-mainnet' && !evmShape) return 'That is a Solana address or signature. Send it without a network, or add solana.';
     // Same limits as the landing page scan. The chat stands in for the visitor.

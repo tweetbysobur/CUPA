@@ -8,7 +8,7 @@ export const DOC_GROUPS = [
     pages: [
       { slug: "getting-started", title: "Getting started", summary: "Create an account and add your first wallet." },
       { slug: "adding-wallets", title: "Adding wallets", summary: "Connect a wallet you control, or watch any public address." },
-      { slug: "networks", title: "Networks", summary: "The six networks you can add wallets on." },
+      { slug: "networks", title: "Networks", summary: "The seven networks you can add wallets on." },
     ],
   },
   {

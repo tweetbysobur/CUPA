@@ -31,7 +31,7 @@ export function inputShape(input) {
 }
 
 // Solana first, then the EVM networks where GoPlus serves both address reputation and approvals.
-export const SCAN_NETWORKS = ['solana-mainnet', 'ethereum', 'base', 'arbitrum', 'bnb-smart-chain', 'polygon'];
+export const SCAN_NETWORKS = ['solana-mainnet', 'ethereum', 'base', 'arbitrum', 'bnb-smart-chain', 'polygon', 'monad'];
 export const SCAN_MAX_MINTS = 200;
 export const SCAN_MAX_ITEMS = 50;
 
@@ -218,7 +218,7 @@ export function createPublicScanService({ prisma, retrieval, now = () => new Dat
   return {
     async scan(networkId, input) {
       if (!SCAN_NETWORKS.includes(networkId)) {
-        throw new ValidationError('The quick scan covers Solana, Ethereum, Base, Arbitrum One, BNB Smart Chain and Polygon PoS.', [{ field: 'networkId', code: 'UNSUPPORTED_NETWORK' }]);
+        throw new ValidationError('The quick scan covers Solana, Ethereum, Base, Arbitrum One, BNB Smart Chain, Polygon PoS and Monad.', [{ field: 'networkId', code: 'UNSUPPORTED_NETWORK' }]);
       }
       const solana = networkId === 'solana-mainnet';
       const shape = inputShape(input);

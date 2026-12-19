@@ -23,7 +23,7 @@ export function loadAppKit() {
     ]);
     return createAppKit({
       adapters: [new EthersAdapter()],
-      networks: [nets.mainnet, nets.base, nets.arbitrum, nets.polygon, nets.bsc],
+      networks: [nets.mainnet, nets.base, nets.arbitrum, nets.polygon, nets.bsc, nets.monad],
       projectId: PROJECT_ID,
       metadata: {
         name: "CUPA",

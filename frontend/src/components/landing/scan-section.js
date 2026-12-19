@@ -4,7 +4,7 @@ import { QuickScan } from "@/components/landing/quick-scan";
 
 // What an account adds on top of the quick scan. Each line is a part of the app that works today.
 const ACCOUNT = [
-  { icon: "network", text: "All six networks, Solana first" },
+  { icon: "network", text: "All seven networks, Solana first" },
   { icon: "threat", text: "A risk score with every check and finding behind it" },
   { icon: "bell", text: "Background checks, with an alert in the app or on Telegram when something critical changes" },
   { icon: "investigator", text: "Ask the AI Investigator about your own addresses and download its report" },

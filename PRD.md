@@ -150,6 +150,7 @@ Users need one system that investigates these risks, explains the evidence, moni
 - BNB Smart Chain
 - Arbitrum
 - Polygon
+- Monad (chain 143, added 19 December 2026 at the owner's request; coverage in API_INTEGRATION.md 7.4)
 
 **Initial Solana network**
 

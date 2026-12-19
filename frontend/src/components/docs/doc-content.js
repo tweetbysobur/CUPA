@@ -75,6 +75,7 @@ function Networks() {
         ))}
       </ul>
       <p>Each wallet is scored on each network it is added on. Some checks, such as token delegates and mint authorities, only apply on Solana.</p>
+      <p>On Monad, CUPA reads balances, native MON transfers, address reputation and token approvals. Token transfers and DEX trades are not available there yet, so activity on Monad is always shown as incomplete.</p>
     </>
   );
 }
@@ -171,7 +172,7 @@ function KeysAndData() {
 }
 
 const PROVIDERS = [
-  { name: "CoinGecko", use: "Balances, token holdings, USD prices, token transfers and DEX trades on all six networks. Also token market data in Token lookup." },
+  { name: "CoinGecko", use: "Balances, token holdings and USD prices on every network. Token transfers and DEX trades on every network except Monad. Also token market data in Token lookup." },
   { name: "Alchemy", use: "Native coin transfers on EVM networks, Solana RPC (SOL balance changes, token delegates and mint authority) and transaction simulation in Safe Trade." },
   { name: "GoPlus", use: "Address reputation, token security flags and EVM token approvals. Its flags are shown as external evidence, never as a CUPA finding on their own." },
   { name: "Sourcify", use: "Verified contract source code for contract analysis." },
@@ -253,7 +254,7 @@ export const FEATURE_DETAILS = {
         <li>/wallets shows your saved wallets with the score on each network.</li>
         <li>/portfolio shows your total value and largest holdings, read live.</li>
         <li>/approvals and a wallet number lists its approvals or token delegates, with a Revoke button under each that opens it in Approval Guardian. You sign the revoke in your own wallet.</li>
-        <li>/check and a wallet number runs its security checks now. /add and an address starts watching it, with live monitoring on.</li>
+        <li>/check and a wallet number runs its security checks now. /add and an address starts watching it on every network CUPA has for that address, with live monitoring on. Name a network, such as /add 0x… base, to watch it on that one only.</li>
         <li>/monitor and a wallet number turns live activity alerts on for it. Add off to stop them.</li>
         <li>/findings lists open findings, worst first.</li>
         <li>/alerts shows your latest alerts. /alerts_on and /alerts_off start and stop alerts in that chat.</li>

@@ -8,7 +8,7 @@ export function alertLabel(n, severityLabel) {
   return { text: severityLabel[n.severity] ?? n.severity, tone: SEVERITY_TONE[n.severity] ?? "unavailable" };
 }
 
-const EXPLORER_HOSTS = new Set(["solscan.io", "etherscan.io", "basescan.org", "arbiscan.io", "bscscan.com", "polygonscan.com"]);
+const EXPLORER_HOSTS = new Set(["solscan.io", "etherscan.io", "basescan.org", "arbiscan.io", "bscscan.com", "polygonscan.com", "monadscan.com"]);
 
 // Splits an alert body into lines. A "View on <explorer>: <url>" line becomes a link, only for
 // the block explorers CUPA itself writes; every other line stays plain text.

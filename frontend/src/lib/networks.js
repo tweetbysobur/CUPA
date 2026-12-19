@@ -8,6 +8,7 @@ export const SUPPORTED_NETWORKS = [
   { id: "arbitrum", name: "Arbitrum One", ecosystem: "evm", currency: "ETH", explorer: { name: "Arbiscan", url: "https://arbiscan.io" } },
   { id: "bnb-smart-chain", name: "BNB Smart Chain", ecosystem: "evm", currency: "BNB", explorer: { name: "BscScan", url: "https://bscscan.com" } },
   { id: "polygon", name: "Polygon PoS", ecosystem: "evm", currency: "POL", explorer: { name: "PolygonScan", url: "https://polygonscan.com" } },
+  { id: "monad", name: "Monad", ecosystem: "evm", currency: "MON", explorer: { name: "Monadscan", url: "https://monadscan.com" } },
 ];
 
 // The display name for a network id, such as "Solana Mainnet" for solana-mainnet. Unknown ids show as given.

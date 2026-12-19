@@ -2,12 +2,19 @@
 // Method: alchemy_getAssetTransfers (JSON-RPC POST to https://{subdomain}.g.alchemy.com/v2,
 // key in the Authorization: Bearer header, verified live on 7 December 2026).
 //
-// Covered networks: Ethereum, Base, Arbitrum, Polygon and BNB Smart Chain,
+// Covered networks: Ethereum, Base, Arbitrum, Polygon, BNB Smart Chain and Monad,
 // plus Solana as SOL balance changes (getSignaturesForAddress, then batched
 // getTransaction), verified live on 7 December 2026.
 // Block timestamps (withMetadata) and internal transfers were verified live on
 // BNB Smart Chain on 7 December 2026. Alchemy does not index internal
 // (contract-initiated) transfers on Arbitrum, so Arbitrum results are always partial.
+//
+// Monad (chain 143, monad-mainnet) added 19 December 2026 from Alchemy's Monad
+// network page, which lists the Transfers API and no Trace API. Not yet confirmed
+// with a live call. Alchemy lists no internal transfers on Monad, so Monad results
+// are always partial, as on Arbitrum. Monad is not on Alchemy's asset-change
+// simulation list, so a simulation there may fall back to the plain eth_call
+// revert check below, which says it lists no asset changes.
 //
 // Amounts come from rawContract.value (raw hex), never from the float `value`.
 // The key is sent only in the Authorization header, never in the URL, and is never logged or returned.
@@ -21,6 +28,7 @@ export const ALCHEMY_NETWORKS = {
   arbitrum: { subdomain: 'arb-mainnet', chainId: 42161, symbol: 'ETH', internal: false },
   polygon: { subdomain: 'polygon-mainnet', chainId: 137, symbol: 'POL', internal: true },
   'bnb-smart-chain': { subdomain: 'bnb-mainnet', chainId: 56, symbol: 'BNB', internal: true },
+  monad: { subdomain: 'monad-mainnet', chainId: 143, symbol: 'MON', internal: false },
 };
 const SOLANA = { subdomain: 'solana-mainnet', symbol: 'SOL' };
 const SOLANA_PAGE_SIZE = 50;
