@@ -75,6 +75,7 @@ function Networks() {
         ))}
       </ul>
       <p>Each wallet is scored on each network it is added on. Some checks, such as token delegates and mint authorities, only apply on Solana.</p>
+      <p>When CUPA adds a new EVM network, a wallet that already watches every EVM network gets it the next time you open your wallets, in the app or on Telegram, with background monitoring set the same as its other networks. A wallet you narrowed to some networks stays as you left it.</p>
       <p>On Monad, CUPA reads balances, native MON transfers, address reputation and token approvals. Token transfers and DEX trades are not available there yet, so activity on Monad is always shown as incomplete.</p>
     </>
   );

@@ -292,7 +292,7 @@ A GoPlus signal is an evidence input. It can support a confirmed finding or a po
 | ERC-20 approvals | `GET /api/v2/token_approval_security/{chainId}?addresses=` | Five EVM networks. No Solana endpoint. | `GET /api/v1/wallets/:id/approvals` |
 
 - Base URL `https://api.gopluslabs.io/api`. No key needed. An access token (`POST /api/v1/token`, `sha1(app_key + time + app_secret)`, `Authorization: Bearer`) is optional: set `GOPLUS_APP_KEY` and `GOPLUS_APP_SECRET` together to use it. The token is cached until shortly before expiry. If the token call fails, calls continue keyless. Only the keyless path was verified live. GoPlus does not document rate limits.
-- Envelope `{ code, message, result }`. Code 1 success. Code 2022 unsupported chain. Code 5000 and any other code are `outage`. HTTP 429 or code 4029 is `rate_limited` with a cooldown.
+- Envelope `{ code, message, result }`. Code 1 success. Code 2018 and 2022 unsupported chain. Code 2 (partial data, GoPlus still indexing the address) is `partial_response`, shown as unavailable with reason `missing_data` and not retried at once; the next scheduled check asks again. Code 5000 and any other code are `outage`. HTTP 429 or code 4029 is `rate_limited` with a cooldown.
 - Signals are reported raw: `"1"` true, `"0"` false, anything else or absent `null` (unknown). Unrecognised fields are kept raw. No score, no finding.
 - An empty token result means GoPlus has no data: `missing_data`, never clean. A result for a different address or chain is `invalid_response`.
 - Approvals are always `partial` (`provider_index_not_verified`): GoPlus's index is not an on-chain allowance read. An empty list means GoPlus reported none, not that none exist. Amounts are kept as GoPlus reports them (`amountAsReported`, can be `Unlimited`).
@@ -574,7 +574,7 @@ Monad mainnet, chain ID 143, native MON, explorer Monadscan. Added at the owner'
 |---|---|---|---|
 | CoinGecko | `native_balance`, `token_balances`, `token_market` (on-chain token endpoint, network `monad`) | `activity` (token transfers endpoint does not list Monad), `dex_trades` (trades endpoint names no networks). No coin platform id is documented, so market data skips `/coins/{platform}/contract`. | Wallet token balances and wallet token transfers reference pages |
 | Alchemy | `native_transfers` (external only, always partial), `allowance`, `tx_receipt`, `evm_contract`, `simulation` (asset-change simulation is not listed for Monad, so it may fall back to the plain `eth_call` revert check) | Internal transfers (not on Alchemy's internal-transfer list), trace | Alchemy Monad network page (host `monad-mainnet`) |
-| GoPlus | `token_security`, `address_security`, `approvals` (chain 143) | None | GoPlus chain list names Monad 143; GoPlus Monad mainnet launch note names malicious address and approval checks |
+| GoPlus | `token_security`, `address_security` (chain 143) | `approvals`: on 22 December 2026 GoPlus answered code 2018 (ChainID not supported) for chain 143, and its `supported_chains?name=token_approval_security` list names only chains 1, 56, 42161, 137 and 8453. Approvals on Monad show as not supported. | GoPlus chain list names Monad 143; live approval call and supported-chains list, 22 December 2026 |
 
 To do before Monad's `support_status` leaves `planned`: one live call per claimed capability with the production keys.
 

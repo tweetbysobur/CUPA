@@ -299,6 +299,33 @@ test('the webhook reply is sent in HTML mode with the verdict in bold', async ()
   assert.match(r.body.text, /<b>High<\/b>: Unlimited approval/);
 });
 
+test('/approvals says why a network could not be read: not supported, partial list, busy, or a glitch', async () => {
+  const calls = [];
+  const services = fakeServices(calls);
+  const net = (name, status, reason) => ({ name, list: { status, reason }, allowanceRead: { status: 'available', reason: null }, items: [] });
+  services.protection = {
+    approvals: async () => ({
+      ecosystem: 'evm',
+      connected: true,
+      networks: [
+        net('Ethereum', 'partial', null),
+        net('Arbitrum One', 'unavailable', 'missing_data'),
+        net('Monad', 'unavailable', 'unsupported_capability'),
+        net('Base', 'unavailable', 'rate_limited'),
+        net('Polygon', 'unavailable', 'provider_error'),
+      ],
+    }),
+  };
+  const bot = createTelegramBot({ prisma: fakePrisma(), limiter: fakeLimiter(), services, appUrl: 'https://app.test' });
+  const ap = textOf(await say(bot, LINKED_CHAT, '/approvals 1'));
+  assert.match(ap, /Not fully read\./);
+  assert.match(ap, /Arbitrum One: GoPlus only has part of this wallet's approvals right now, so the list is not shown\. CUPA asks again on the next check\./);
+  assert.match(ap, /Monad: approvals are not supported on this network yet, so CUPA cannot list them\./);
+  assert.match(ap, /Base: the data provider is busy\. Try \/approvals again in a minute\./);
+  assert.match(ap, /Polygon: could not be read just now\. That is not a sign there are none\./);
+  assert.doesNotMatch(ap, /Ethereum:/);
+});
+
 test('a linked chat can run the product: portfolio, approvals, check and add', async () => {
   const calls = [];
   const services = fakeServices(calls);

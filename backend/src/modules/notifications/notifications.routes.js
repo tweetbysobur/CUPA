@@ -6,6 +6,7 @@ import { ValidationError } from '../../utils/errors.js';
 import { createTelegramLinks, createTelegramSender } from './telegram.js';
 import { createTelegramBot } from './telegram-bot.js';
 import { createWalletService } from '../wallets/wallet.service.js';
+import { queueChecksFor } from '../wallets/wallet.routes.js';
 import { createProviderRegistry } from '../wallets/providers/registry.js';
 import { createWalletDataRetrieval } from '../wallets/providers/retrieval.js';
 import { createSecurityService } from '../security/security.service.js';
@@ -58,7 +59,7 @@ function botFor(deps) {
     limiter: deps.limiter,
     log: deps.logger?.child?.({ module: 'telegram' }) ?? deps.logger,
     services: {
-      wallets: deps.walletService ?? createWalletService({ prisma, audit, retrieval: null }),
+      wallets: deps.walletService ?? createWalletService({ prisma, audit, retrieval: null, onNetworksAdded: queueChecksFor(prisma, deps.queue ?? null) }),
       security: deps.securityService ?? createSecurityService({ prisma, audit, queue: deps.queue ?? apiQueue(prisma) }),
       publicScan: deps.publicScanService ?? createPublicScanService({ prisma, retrieval: createWalletDataRetrieval({ registry: createProviderRegistry(deps.providerAdapters ?? []) }) }),
       investigator: deps.investigatorService ?? createInvestigatorService({ prisma, queue: deps.queue ?? apiQueue(prisma) }),
