@@ -12,7 +12,7 @@ The approved product requirements document, PRD.md, is the source of truth for p
 
 Before making changes:
 
-1. Read PRD.md in full.
+1. Read the PRD.md sections your change touches, plus section 18 (decisions). Read all of PRD.md only when the change affects scope.
 2. Read the relevant technical and design documentation.
 3. Inspect the existing codebase and identify its current architecture and conventions.
 4. Identify the exact requirements affected by the proposed change.
@@ -31,7 +31,7 @@ Do not invent product decisions. Keep unresolved decisions visible and ask for c
 - Any protected action prepared by CUPA must remain unsigned and require the wallet owner's explicit approval and signing.
 - Do not describe a prepared action as executed.
 - Do not imply that a transaction is safe merely because available checks found no issue.
-- Prepare only the protected actions that PRD.md approves. Approval revocation is approved (FR-009). Solana action scope, asset transfers, other contract interactions, and whether CUPA constructs trade transactions are open decisions (D-14, D-15, D-16). Do not implement them until resolved.
+- Prepare only the protected actions that PRD.md approves. Approval revocation is the only one (FR-009, D-15): approve to zero on EVM, SPL Token and Token-2022 delegate revocation on Solana (D-16). CUPA does not construct trades (D-14). Anything else needs a new decision in PRD.md section 18.
 - Watch-only addresses support reading, investigation, and monitoring. Do not prepare protected actions for them without a connected wallet that the owner controls.
 
 ## 4. Supported ecosystems
@@ -71,7 +71,7 @@ Do not use a language model as the source of truth for:
 
 Validate factual claims against trusted data sources and deterministic application logic. Clearly distinguish model-generated explanations from verified findings.
 
-Keep model providers configurable where practical. The initial model provider is an open decision (D-4). Do not hard-code secrets or provider credentials. Do not send secrets or unnecessary personal data to model providers.
+Keep model providers configurable where practical. The model provider is user-supplied configuration, disabled by default (D-4). Do not hard-code secrets or provider credentials. Do not send secrets or unnecessary personal data to model providers.
 
 ## 7. Integrations and external providers
 
@@ -85,7 +85,7 @@ If a provider cannot perform a required check, report the check as unavailable. 
 
 ## 8. Engineering conventions
 
-Follow the existing repository architecture unless an approved technical decision says otherwise. The repository has no application architecture yet. Until ARCHITECTURE.md is approved, propose structure and library choices and wait for approval before adding them.
+Follow the existing architecture. `frontend/` is the Next.js app. `backend/` holds the Express API and the worker (`src/worker.js`), with features in `src/modules/`. Propose new structure or libraries and wait for approval before adding them.
 
 Preferred stack and conventions:
 
@@ -94,8 +94,7 @@ Preferred stack and conventions:
 - Backend: Node.js with Express.js.
 - Language: JavaScript. Do not introduce TypeScript unless the user explicitly approves it.
 - Database: PostgreSQL with Prisma ORM.
-- EVM interaction: use the project's approved EVM library and existing abstractions.
-- Solana interaction: use the project's approved Solana library and existing abstractions.
+- EVM and Solana: use the libraries and abstractions already in the repo (ethers and Reown AppKit for EVM wallets, Wallet Standard for Solana).
 
 Before adding a dependency, check whether the project already has a suitable dependency. Avoid unnecessary packages and duplicated abstractions.
 
@@ -129,15 +128,11 @@ Monitoring latency, advanced monitoring capabilities, and alert thresholds are o
 
 ## 11. Transaction and simulation analysis
 
-CUPA may analyse transaction or trade details and prepare a pre-signing risk report within the approved scope.
+CUPA analyses transaction data the user pastes and prepares a pre-signing risk report (D-21). The user signs in their own wallet.
 
-Simulation is conditional on supported provider availability. If simulation cannot run, display it as unavailable and explain the limitation.
+Simulation depends on provider support. If it cannot run, show it as unavailable and explain why. A simulation result is evidence of simulated behaviour only. It does not guarantee the real outcome.
 
-A simulation result is evidence of simulated behaviour only. It does not guarantee the outcome of the real transaction.
-
-How a transaction reaches CUPA for analysis, and whether a network without a simulation provider is blocked or shows simulation as unavailable, are open decisions (D-21, D-24).
-
-CUPA must not sign, submit, or execute the transaction or trade. The user signs through their own wallet.
+Whether a network without a simulation provider blocks release is open (D-24).
 
 ## 12. User experience and product language
 
@@ -162,16 +157,12 @@ Do not add hackathon, competition, event, prize, or reward references to product
 
 ## 13. Testing and verification
 
-For each change:
-
-1. Add or update tests for the affected behavior.
-2. Test normal, failure, partial-data, and unavailable-provider paths where relevant.
-3. Verify authorization boundaries for wallet and transaction operations.
-4. Run the relevant test suite and production build.
-5. Report the exact commands run and their results.
-6. State any checks that could not be completed.
-
-Never claim tests passed unless they were actually run and passed.
+- Add or update tests for the behavior you change. Cover failure, partial-data and unavailable-provider paths where relevant.
+- While working, run the tests for what you changed, once. At the end, run the full suite once, plus the frontend build if frontend code changed. Do not re-run passing tests or benchmark unless asked.
+- Exception: check as much as you need for wallet authorization, protective actions, risk scoring, authentication, migrations and bugs that are hard to reproduce.
+- Backend: `npm test` in `backend/`. Frontend: `npm test`, `npm run lint` and `npm run build` in `frontend/`.
+- `npm run test:db` deletes rows in most tables. Run it only against a disposable database.
+- Report the commands you ran, their results and any check you could not complete. Never claim a test passed unless you ran it and it passed.
 
 ## 14. Documentation and change control
 
@@ -185,19 +176,10 @@ Never claim tests passed unless they were actually run and passed.
 
 ## 15. Communication and reporting
 
-Before substantial work, briefly state:
+Before substantial work, say in one or two sentences what you plan to change, plus any blocking ambiguity. Give a short update when you start a major part, change the plan or launch something slow.
 
-- What you understood.
-- Which requirements or files are affected.
-- What you plan to change.
-- Any blocking ambiguity or risk.
+After work, report what changed, test results, known limits, and any deviation from PRD.md.
 
-After work, report:
-
-- Files changed.
-- What changed.
-- Tests and checks performed, with results.
-- Known limitations and unresolved decisions.
-- Any deviation from PRD.md, which must be explicitly identified.
+Do what was asked. List other work worth doing at the end and leave it alone.
 
 If a request conflicts with PRD.md or these instructions, stop and explain the conflict instead of choosing silently.
