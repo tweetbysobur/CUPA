@@ -12,8 +12,10 @@
 //   GET /api/v1/solana/token_security?contract_addresses=
 //   GET /api/v1/address_security/{address}?chain_id=
 //   GET /api/v2/token_approval_security/{chainId}?addresses=
-// Envelope: { code, message, result }. code 1 is success. code 2022 is an
-// unsupported chain. Any other code is a provider error.
+// Envelope: { code, message, result }. code 1 is success. code 2018 and 2022 are an
+// unsupported chain. code 2 is a partial answer (GoPlus is still indexing; its status
+// code page says to ask again in about 15 seconds): reported as partial, never as clean.
+// Any other code is a provider error.
 import { createHash } from 'node:crypto';
 import { ProviderError } from './provider-error.js';
 
@@ -31,10 +33,11 @@ export const GOPLUS_NETWORKS = {
   arbitrum: { ecosystem: 'evm', chainId: 42161, capabilities: EVM },
   polygon: { ecosystem: 'evm', chainId: 137, capabilities: EVM },
   // Monad (chain 143) added 19 December 2026 from GoPlus's own chain list, which names
-  // Monad, and its Monad mainnet launch note (malicious address and approval checks).
-  // Not yet confirmed with a live call. An unsupported answer (code 2022) stays an
-  // unavailable check, never a clean one.
-  monad: { ecosystem: 'evm', chainId: 143, capabilities: EVM },
+  // Monad. Token and address checks answered live on Monad. Approvals do not: on
+  // 22 December 2026 GoPlus answered code 2018 ("ChainID not supported") for chain 143,
+  // and its supported_chains list for token_approval_security names only Ethereum,
+  // BNB Smart Chain, Arbitrum, Polygon and Base. So approvals are not claimed on Monad.
+  monad: { ecosystem: 'evm', chainId: 143, capabilities: ['token_security', 'address_security'] },
   'solana-mainnet': { ecosystem: 'solana', chainId: null, capabilities: ['token_security'] },
 };
 
@@ -312,7 +315,11 @@ export function createGoPlusAdapter({
       }
       if (!isObject(body) || typeof body.code !== 'number') throw fail('invalid_response', 'GoPlus returned an unexpected response.');
       if (body.code === 1) return body.result;
-      if (body.code === 2022) throw fail('unsupported_network', 'GoPlus does not support this network.');
+      if (body.code === 2022 || body.code === 2018) throw fail('unsupported_network', 'GoPlus does not support this network.');
+      // Partial: GoPlus has not finished indexing this address. Whatever rows came back
+      // may be missing some, so none are used. Not retried here: GoPlus asks for about
+      // 15 seconds, longer than one check may wait. The next scheduled check asks again.
+      if (body.code === 2) throw fail('partial_response', 'GoPlus has only part of the data for this address right now.');
       if (body.code === 4029 || /too many|rate limit/i.test(String(body.message ?? ''))) {
         cooldownUntil = now() + DEFAULT_COOLDOWN_MS;
         throw fail('rate_limited', 'GoPlus rate limit reached. Try again later.');

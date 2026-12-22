@@ -292,6 +292,20 @@ export function createTelegramBot({ prisma, limiter = null, services, log = null
     return lines.join('\n');
   }
 
+  // Why a network's approvals could not be read, in plain words. A network the provider
+  // does not cover says so, so it is not mistaken for a passing glitch.
+  function unreadLine(n, solana) {
+    const reason = n.list?.status === 'unavailable' ? n.list.reason : n.allowanceRead?.reason;
+    if (!solana && (reason === 'unsupported_capability' || reason === 'unsupported_network')) {
+      return `${n.name}: approvals are not supported on this network yet, so CUPA cannot list them.`;
+    }
+    if (n.list?.status === 'unavailable' && reason === 'missing_data') {
+      return `${n.name}: GoPlus only has part of this wallet's approvals right now, so the list is not shown. CUPA asks again on the next check.`;
+    }
+    if (reason === 'rate_limited') return `${n.name}: the data provider is busy. Try /approvals again in a minute.`;
+    return `${n.name}: could not be read just now. That is not a sign there are none.`;
+  }
+
   async function approvalsText(auth, arg) {
     if (!protection) return 'Approvals cannot be read from this chat yet. Open Approval Guardian in CUPA.';
     const pick = await pickWallet(auth, arg, 'approvals');
@@ -315,7 +329,7 @@ export function createTelegramBot({ prisma, limiter = null, services, log = null
       }
       if (active.length > 8) lines.push(`${active.length - 8} more in Approval Guardian.`);
     }
-    for (const n of unread) lines.push('', `${n.name}: could not be read just now. That is not a sign there are none.`);
+    for (const n of unread) lines.push('', unreadLine(n, solana));
     const buttons = [];
     if (active.length) {
       const shown = active.slice(0, 8);

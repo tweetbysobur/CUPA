@@ -100,3 +100,17 @@ test("guardian: unlimited approvals warn, watch-only wallets are sent to connect
   const c = guardianSummary({ ecosystem: "evm", list: { status: "available" }, items }, { connected: true });
   assert.equal(c.steps[0].key, "revoke");
 });
+
+test("guardian: a network no provider covers says so, with no retry step", () => {
+  const s = guardianSummary({ ecosystem: "evm", list: { status: "unavailable", reason: "unsupported_capability" }, items: [] });
+  assert.equal(s.title, "Approvals not supported here yet");
+  assert.equal(s.tone, "unavailable");
+  assert.deepEqual(s.steps, []);
+});
+
+test("guardian: a partial provider list is not shown and not called clean", () => {
+  const s = guardianSummary({ ecosystem: "evm", list: { status: "unavailable", reason: "missing_data" }, items: [] });
+  assert.equal(s.title, "Approvals could not be checked");
+  assert.match(s.meaning, /only has part of this wallet's approvals/);
+  assert.equal(s.steps[0].key, "retry");
+});

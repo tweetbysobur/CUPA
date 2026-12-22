@@ -49,12 +49,12 @@ test('flags: "1" true, "0" false, anything else unknown', () => {
   assert.equal(flag('yes'), null);
 });
 
-test('coverage: token checks on six networks; address and approvals on EVM only', () => {
+test('coverage: token checks on every network; address checks on EVM; approvals on EVM except Monad', () => {
   const a = adapterWith(mockFetch(() => ok({})));
   assert.deepEqual(Object.keys(a.coverage).sort(), Object.keys(GOPLUS_NETWORKS).sort());
   assert.deepEqual(a.coverage['solana-mainnet'], ['token_security']);
   assert.deepEqual(a.coverage.ethereum, ['token_security', 'address_security', 'approvals']);
-  assert.deepEqual(a.coverage.monad, ['token_security', 'address_security', 'approvals']);
+  assert.deepEqual(a.coverage.monad, ['token_security', 'address_security']);
   assert.equal(GOPLUS_NETWORKS.monad.chainId, 143);
 });
 
@@ -135,6 +135,26 @@ test('unsupported chain, unsupported capability and envelope errors', async () =
   await rejectsWith(adapterWith(mockFetch(() => json(200, { code: 5000, message: 'system error', result: null }))).tokenSecurity({ network: NET.ethereum, address: USDT }), 'outage');
   await rejectsWith(adapterWith(mockFetch(() => json(200, { nope: 1 }))).tokenSecurity({ network: NET.ethereum, address: USDT }), 'invalid_response');
   await rejectsWith(adapterWith(mockFetch(() => ({ status: 200, ok: true, headers: new Headers(), json: async () => { throw new Error('bad'); } }))).tokenSecurity({ network: NET.ethereum, address: USDT }), 'invalid_response');
+});
+
+test('Monad approvals: not claimed, so no call is made', async () => {
+  const f = mockFetch(() => ok([]));
+  await rejectsWith(adapterWith(f).approvals({ network: { id: 'monad', ecosystem: 'evm', chainId: 143 }, address: WALLET }), 'unsupported_network');
+  assert.equal(f.calls.length, 0);
+});
+
+test('code 2018 (chain not supported, as GoPlus answered for Monad approvals) is an unsupported network', async () => {
+  await rejectsWith(adapterWith(mockFetch(() => json(200, { code: 2018, message: 'Main chain does not exist!', result: null }))).approvals({ network: NET.ethereum, address: WALLET }), 'unsupported_network');
+});
+
+test('code 2 (partial data, as GoPlus answered for one Arbitrum wallet) is partial, not clean and not an outage', async () => {
+  const f = mockFetch(() => json(200, { code: 2, message: 'partial data obtained', result: [] }));
+  await rejectsWith(adapterWith(f).approvals({ network: NET.ethereum, address: WALLET }), 'partial_response');
+  assert.equal(f.calls.length, 1, 'not retried at once: GoPlus asks for about 15 seconds');
+  const retrieval = createWalletDataRetrieval({ registry: createProviderRegistry([adapterWith(f)]) });
+  const n = (await retrieval.retrieve([{ network: NET.ethereum, address: WALLET }], 'approvals')).networks[0];
+  assert.equal(n.status, 'unavailable');
+  assert.equal(n.reason, 'missing_data');
 });
 
 test('a GoPlus system error (code 5000) is retried once, then reported as an outage', async () => {

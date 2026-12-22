@@ -200,6 +200,25 @@ export function guardianSummary(n, { connected = false, walletId = null } = {}) 
   ];
   const retry = { key: "retry", text: "Read the approvals again in a minute.", action: "check" };
 
+  const reason = n.list?.reason;
+  if (!solana && n.list?.status === "unavailable" && !items.length && (reason === "unsupported_capability" || reason === "unsupported_network")) {
+    return {
+      tone: "unavailable",
+      title: "Approvals not supported here yet",
+      meaning: "No data provider CUPA uses lists approvals on this network, so CUPA cannot show them. Nothing is shown as safe.",
+      steps: [],
+      counts,
+    };
+  }
+  if (!solana && n.list?.status === "unavailable" && !items.length && reason === "missing_data") {
+    return {
+      tone: "unavailable",
+      title: "Approvals could not be checked",
+      meaning: "GoPlus only has part of this wallet's approvals right now, so the list is not shown. Nothing is shown as safe.",
+      steps: [{ ...retry, text: "Read the approvals again later. GoPlus may need time to finish." }],
+      counts,
+    };
+  }
   if (n.list?.status === "unavailable" && !items.length) {
     return {
       tone: "unavailable",
